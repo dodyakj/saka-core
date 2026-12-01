@@ -189,7 +189,7 @@ export const AccountingView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {/* Odoo Control Panel Toolbar */}
+      {/* Control Panel Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
         <div className="flex items-center gap-2.5 flex-wrap">
           {subTab === 'balance-sheet' ? (
@@ -272,7 +272,7 @@ export const AccountingView: React.FC<Props> = ({
         </Space>
       </div>
 
-      {/* === ODOO-STYLE ACCOUNTING DASHBOARD === */}
+      {/* === ACCOUNTING DASHBOARD === */}
       {subTab === 'dashboard' && dashboard && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Sales Journal Card */}
@@ -427,7 +427,7 @@ export const AccountingView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* === ODOO-STYLE BALANCE SHEET === */}
+      {/* === BALANCE SHEET === */}
       {subTab === 'balance-sheet' && effectiveBs && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

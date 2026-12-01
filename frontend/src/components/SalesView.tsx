@@ -27,16 +27,16 @@ import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
 import { PendingRecord } from '../openRecord';
 import { Many2OneField } from './Many2OneLink';
 import { openRecord as goToRecord } from '../openRecord';
-import { OdooListView } from './OdooViewEngine';
+import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
-  OdooAutosaveControls,
-  OdooChatterStrip,
-  OdooDebugWrap,
-  OdooFieldLabel,
-  OdooSmartButton,
-  OdooStatusbar
-} from './OdooFormKit';
+  SakaAutosaveControls,
+  SakaChatterStrip,
+  SakaDebugWrap,
+  SakaFieldLabel,
+  SakaSmartButton,
+  SakaStatusbar
+} from './SakaFormKit';
 
 export type SalesSubTab = 'orders' | 'to-invoice';
 
@@ -441,7 +441,7 @@ export const SalesView: React.FC<Props> = ({
 
   if (!inFormView) {
     return (
-      <OdooListView<SalesOrderDto>
+      <SakaListView<SalesOrderDto>
         key={subTab}
         viewId="sales-orders"
         printDoc={salesOrderDoc}
@@ -538,7 +538,7 @@ export const SalesView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {/* Odoo Standardized Control Panel */}
+      {/* Standardized Control Panel */}
       <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
           {!inFormView ? (
@@ -558,7 +558,7 @@ export const SalesView: React.FC<Props> = ({
               : 'Quotations & Sales Orders'}
           </span>
           {inFormView && (
-            <OdooAutosaveControls
+            <SakaAutosaveControls
               status={saveStatus}
               lastSavedAt={lastSavedAt}
               isNewDraft={isCreatingNew}
@@ -586,7 +586,7 @@ export const SalesView: React.FC<Props> = ({
 
       {inFormView && (
         <div className="space-y-3 max-w-5xl mx-auto">
-          {/* Authentic Odoo Action Bar + Chevron Statusbar above the Sheet */}
+          {/* Action Bar + Chevron Statusbar above the Sheet */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Space wrap>
               {activeStatus === 'DRAFT' && (
@@ -616,7 +616,7 @@ export const SalesView: React.FC<Props> = ({
               )}
             </Space>
 
-            <OdooDebugWrap
+            <SakaDebugWrap
               model="sale.order"
               field="state"
               type="selection"
@@ -624,7 +624,7 @@ export const SalesView: React.FC<Props> = ({
               dbColumn="status"
               debugLevel={debugLevel}
             >
-              <OdooStatusbar
+              <SakaStatusbar
                 current={activeStatus}
                 stages={[
                   { key: 'DRAFT', label: 'Quotation' },
@@ -632,17 +632,17 @@ export const SalesView: React.FC<Props> = ({
                   { key: 'DELIVERED', label: 'Delivered' }
                 ]}
               />
-            </OdooDebugWrap>
+            </SakaDebugWrap>
           </div>
 
-          {/* Authentic Odoo Elevated Form Paper Sheet */}
-          <div className="odoo-form-sheet p-6 space-y-5">
+          {/* Elevated Form Paper Sheet */}
+          <div className="saka-form-sheet p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
                   Sales Order
                 </div>
-                <OdooDebugWrap
+                <SakaDebugWrap
                   model="sale.order"
                   field="name"
                   type="char"
@@ -653,13 +653,13 @@ export const SalesView: React.FC<Props> = ({
                   <h2 className="text-2xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
                     {selected ? selected.orderNumber : 'New Quotation'}
                   </h2>
-                </OdooDebugWrap>
+                </SakaDebugWrap>
               </div>
 
-              {/* Odoo Smart Buttons */}
+              {/* Smart Buttons */}
               <div className="flex flex-wrap gap-2">
                 {selected?.deliveryOrder && (
-                  <OdooSmartButton
+                  <SakaSmartButton
                     icon={<TruckOutlined />}
                     value={selected.deliveryOrder.number}
                     label={`Delivery (${selected.deliveryOrder.status})`}
@@ -667,7 +667,7 @@ export const SalesView: React.FC<Props> = ({
                   />
                 )}
                 {selected?.linkedInvoice && (
-                  <OdooSmartButton
+                  <SakaSmartButton
                     icon={<FileTextOutlined />}
                     value={selected.linkedInvoice.invoiceNumber}
                     label={`Invoice (${selected.linkedInvoice.status})`}
@@ -678,11 +678,11 @@ export const SalesView: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Clean 2-Column Odoo Form Group */}
+            {/* Clean 2-Column Form Group */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Customer"
                     model="sale.order"
                     field="partner_id"
@@ -712,7 +712,7 @@ export const SalesView: React.FC<Props> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Delivery Warehouse"
                     model="sale.order"
                     field="warehouse_id"
@@ -741,7 +741,7 @@ export const SalesView: React.FC<Props> = ({
 
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Order Date"
                     model="sale.order"
                     field="date_order"
@@ -764,7 +764,7 @@ export const SalesView: React.FC<Props> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Invoice Status"
                     model="sale.order"
                     field="invoice_status"
@@ -798,7 +798,7 @@ export const SalesView: React.FC<Props> = ({
                         columns={[
                           {
                             title: (
-                              <OdooFieldLabel
+                              <SakaFieldLabel
                                 label="SKU"
                                 model="sale.order.line"
                                 field="default_code"
@@ -818,7 +818,7 @@ export const SalesView: React.FC<Props> = ({
                           },
                           {
                             title: (
-                              <OdooFieldLabel
+                              <SakaFieldLabel
                                 label="Product"
                                 model="sale.order.line"
                                 field="product_id"
@@ -855,7 +855,7 @@ export const SalesView: React.FC<Props> = ({
                           },
                           {
                             title: (
-                              <OdooFieldLabel
+                              <SakaFieldLabel
                                 label="Qty"
                                 model="sale.order.line"
                                 field="product_uom_qty"
@@ -891,7 +891,7 @@ export const SalesView: React.FC<Props> = ({
                           },
                           {
                             title: (
-                              <OdooFieldLabel
+                              <SakaFieldLabel
                                 label="Unit Price"
                                 model="sale.order.line"
                                 field="price_unit"
@@ -927,7 +927,7 @@ export const SalesView: React.FC<Props> = ({
                           },
                           {
                             title: (
-                              <OdooFieldLabel
+                              <SakaFieldLabel
                                 label="Subtotal"
                                 model="sale.order.line"
                                 field="price_subtotal"
@@ -982,7 +982,7 @@ export const SalesView: React.FC<Props> = ({
                       <div className="mt-4 flex justify-end">
                         <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">
                           <div className="flex justify-between items-center">
-                            <OdooFieldLabel
+                            <SakaFieldLabel
                               label="Untaxed Amount:"
                               model="sale.order"
                               field="amount_untaxed"
@@ -995,7 +995,7 @@ export const SalesView: React.FC<Props> = ({
                             <span>Rp {formatIDR(liveSubtotal)}</span>
                           </div>
                           <div className="flex justify-between items-center">
-                            <OdooFieldLabel
+                            <SakaFieldLabel
                               label="PPN (11%):"
                               model="sale.order"
                               field="amount_tax"
@@ -1008,7 +1008,7 @@ export const SalesView: React.FC<Props> = ({
                             <span>Rp {formatIDR(liveTax)}</span>
                           </div>
                           <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">
-                            <OdooFieldLabel
+                            <SakaFieldLabel
                               label="Total:"
                               model="sale.order"
                               field="amount_total"
@@ -1031,7 +1031,7 @@ export const SalesView: React.FC<Props> = ({
                   children: (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                       <div>
-                        <OdooFieldLabel
+                        <SakaFieldLabel
                           label="Order UUID"
                           model="sale.order"
                           field="id"
@@ -1044,7 +1044,7 @@ export const SalesView: React.FC<Props> = ({
                         <div className="font-mono mt-1">{selected?.id ?? '(Unsaved New Draft)'}</div>
                       </div>
                       <div>
-                        <OdooFieldLabel
+                        <SakaFieldLabel
                           label="Payment Terms"
                           model="sale.order"
                           field="payment_term_id"
@@ -1055,7 +1055,7 @@ export const SalesView: React.FC<Props> = ({
                         <div className="mt-1">30 Days (Standard Commercial)</div>
                       </div>
                       <div>
-                        <OdooFieldLabel
+                        <SakaFieldLabel
                           label="Delivery Reference"
                           model="sale.order"
                           field="picking_ids"
@@ -1076,7 +1076,7 @@ export const SalesView: React.FC<Props> = ({
             />
           </div>
 
-          <OdooChatterStrip
+          <SakaChatterStrip
             docNumber={selected?.orderNumber ?? 'New Quotation'}
             subtitle={`Document status: ${activeStatus} · Autosave active on Draft`}
           />

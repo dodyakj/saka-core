@@ -26,16 +26,16 @@ import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
 import { PendingRecord } from '../openRecord';
 import { Many2OneField } from './Many2OneLink';
-import { OdooListView } from './OdooViewEngine';
+import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
-  OdooAutosaveControls,
-  OdooChatterStrip,
-  OdooDebugWrap,
-  OdooFieldLabel,
-  OdooSmartButton,
-  OdooStatusbar
-} from './OdooFormKit';
+  SakaAutosaveControls,
+  SakaChatterStrip,
+  SakaDebugWrap,
+  SakaFieldLabel,
+  SakaSmartButton,
+  SakaStatusbar
+} from './SakaFormKit';
 
 interface Props {
   token: string;
@@ -423,7 +423,7 @@ export const PurchaseView: React.FC<Props> = ({
 
   if (!inFormView) {
     return (
-      <OdooListView<PurchaseOrderDto>
+      <SakaListView<PurchaseOrderDto>
         viewId="purchase-orders"
         printDoc={purchaseOrderDoc}
         title="Requests for Quotation"
@@ -515,7 +515,7 @@ export const PurchaseView: React.FC<Props> = ({
             {inFormView ? `/ ${selected?.orderNumber ?? 'New RFQ'}` : 'Requests for Quotation & Purchase Orders'}
           </span>
           {inFormView && (
-            <OdooAutosaveControls
+            <SakaAutosaveControls
               status={saveStatus}
               lastSavedAt={lastSavedAt}
               isNewDraft={isCreatingNew}
@@ -607,7 +607,7 @@ export const PurchaseView: React.FC<Props> = ({
                 )}
               </Space>
 
-              <OdooDebugWrap
+              <SakaDebugWrap
                 model="purchase.order"
                 field="state"
                 type="selection"
@@ -615,7 +615,7 @@ export const PurchaseView: React.FC<Props> = ({
                 dbColumn="status"
                 debugLevel={debugLevel}
               >
-                <OdooStatusbar
+                <SakaStatusbar
                   current={activeStatus}
                   stages={[
                     { key: 'DRAFT', label: 'RFQ' },
@@ -623,16 +623,16 @@ export const PurchaseView: React.FC<Props> = ({
                     { key: 'RECEIVED', label: 'Received' }
                   ]}
                 />
-              </OdooDebugWrap>
+              </SakaDebugWrap>
             </div>
 
-            <div className="odoo-form-sheet p-6 space-y-5">
+            <div className="saka-form-sheet p-6 space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
                     Request for Quotation
                   </div>
-                  <OdooDebugWrap
+                  <SakaDebugWrap
                     model="purchase.order"
                     field="name"
                     type="char"
@@ -643,12 +643,12 @@ export const PurchaseView: React.FC<Props> = ({
                     <h2 className="text-2xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
                       {selected?.orderNumber ?? 'New RFQ'}
                     </h2>
-                  </OdooDebugWrap>
+                  </SakaDebugWrap>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   {selected?.goodsReceipt && (
-                    <OdooSmartButton
+                    <SakaSmartButton
                       icon={<InboxOutlined />}
                       value={selected.goodsReceipt.number}
                       label={`Receipt (${selected.goodsReceipt.status})`}
@@ -661,7 +661,7 @@ export const PurchaseView: React.FC<Props> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-3">
                   <div className="space-y-1">
-                    <OdooFieldLabel
+                    <SakaFieldLabel
                       label="Vendor"
                       model="purchase.order"
                       field="partner_id"
@@ -690,7 +690,7 @@ export const PurchaseView: React.FC<Props> = ({
                   </div>
 
                   <div className="space-y-1">
-                    <OdooFieldLabel
+                    <SakaFieldLabel
                       label="Receipt Warehouse"
                       model="purchase.order"
                       field="picking_type_id"
@@ -719,7 +719,7 @@ export const PurchaseView: React.FC<Props> = ({
 
                 <div className="space-y-3">
                   <div className="space-y-1">
-                    <OdooFieldLabel
+                    <SakaFieldLabel
                       label="Order Deadline"
                       model="purchase.order"
                       field="date_order"
@@ -751,7 +751,7 @@ export const PurchaseView: React.FC<Props> = ({
                 columns={[
                   {
                     title: (
-                      <OdooFieldLabel
+                      <SakaFieldLabel
                         label="SKU"
                         model="purchase.order.line"
                         field="default_code"
@@ -767,7 +767,7 @@ export const PurchaseView: React.FC<Props> = ({
                   },
                   {
                     title: (
-                      <OdooFieldLabel
+                      <SakaFieldLabel
                         label="Product"
                         model="purchase.order.line"
                         field="product_id"
@@ -804,7 +804,7 @@ export const PurchaseView: React.FC<Props> = ({
                   },
                   {
                     title: (
-                      <OdooFieldLabel
+                      <SakaFieldLabel
                         label="Qty"
                         model="purchase.order.line"
                         field="product_qty"
@@ -840,7 +840,7 @@ export const PurchaseView: React.FC<Props> = ({
                   },
                   {
                     title: (
-                      <OdooFieldLabel
+                      <SakaFieldLabel
                         label="Unit Cost"
                         model="purchase.order.line"
                         field="price_unit"
@@ -876,7 +876,7 @@ export const PurchaseView: React.FC<Props> = ({
                   },
                   {
                     title: (
-                      <OdooFieldLabel
+                      <SakaFieldLabel
                         label="Subtotal"
                         model="purchase.order.line"
                         field="price_subtotal"
@@ -931,22 +931,22 @@ export const PurchaseView: React.FC<Props> = ({
               <div className="flex justify-end">
                 <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">
                   <div className="flex justify-between items-center">
-                    <OdooFieldLabel label="Untaxed:" model="purchase.order" field="amount_untaxed" type="monetary" dbTable="commercial.purchase_orders" dbColumn="subtotal" readonly debugLevel={debugLevel} />
+                    <SakaFieldLabel label="Untaxed:" model="purchase.order" field="amount_untaxed" type="monetary" dbTable="commercial.purchase_orders" dbColumn="subtotal" readonly debugLevel={debugLevel} />
                     <span>Rp {formatIDR(liveSubtotal)}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <OdooFieldLabel label="PPN Masukan (11%):" model="purchase.order" field="amount_tax" type="monetary" dbTable="commercial.purchase_orders" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
+                    <SakaFieldLabel label="PPN Masukan (11%):" model="purchase.order" field="amount_tax" type="monetary" dbTable="commercial.purchase_orders" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
                     <span>Rp {formatIDR(liveTax)}</span>
                   </div>
                   <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">
-                    <OdooFieldLabel label="Total:" model="purchase.order" field="amount_total" type="monetary" dbTable="commercial.purchase_orders" dbColumn="grand_total" readonly debugLevel={debugLevel} />
+                    <SakaFieldLabel label="Total:" model="purchase.order" field="amount_total" type="monetary" dbTable="commercial.purchase_orders" dbColumn="grand_total" readonly debugLevel={debugLevel} />
                     <span className="text-[#00A1FF]">Rp {formatIDR(liveGrandTotal)}</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <OdooChatterStrip
+            <SakaChatterStrip
               docNumber={selected?.orderNumber ?? 'New RFQ'}
               subtitle={`Document status: ${activeStatus} · Autosave active on Draft`}
             />

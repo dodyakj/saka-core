@@ -3,7 +3,7 @@ import { Alert, Button, Card, Input, Space, Spin, Table, Tag } from 'antd';
 import { CrownOutlined, ReloadOutlined, RobotOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel } from '../types';
-import { OdooFieldLabel } from './OdooFormKit';
+import { SakaFieldLabel } from './SakaFormKit';
 
 export type PrimeModuleKind = 'mrp' | 'consolidation' | 'studio' | 'insight' | 'indonesia-pack' | 'helpdesk-sign';
 
@@ -160,7 +160,7 @@ export const PrimeWorkspaceView: React.FC<Props> = ({
         <Card size="small" title="Consolidated Intercompany Summary">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <OdooFieldLabel label="Entities" model="account.consolidation" field="company_ids" type="many2many" debugLevel={debugLevel} />
+              <SakaFieldLabel label="Entities" model="account.consolidation" field="company_ids" type="many2many" debugLevel={debugLevel} />
               <div className="mt-1 space-y-1">
                 {((data.consolidatedEntities as string[]) ?? []).map((c) => (
                   <Tag key={c} color="purple">{c}</Tag>
@@ -168,13 +168,13 @@ export const PrimeWorkspaceView: React.FC<Props> = ({
               </div>
             </div>
             <div>
-              <OdooFieldLabel label="Intercompany Eliminations" model="account.consolidation" field="elimination_amount" type="monetary" debugLevel={debugLevel} />
+              <SakaFieldLabel label="Intercompany Eliminations" model="account.consolidation" field="elimination_amount" type="monetary" debugLevel={debugLevel} />
               <div className="font-mono font-bold text-base mt-1">
                 Rp {formatIDR(Number(data.intercompanyEliminations ?? 0))}
               </div>
             </div>
             <div>
-              <OdooFieldLabel label="Consolidated Equity" model="account.consolidation" field="equity_total" type="monetary" debugLevel={debugLevel} />
+              <SakaFieldLabel label="Consolidated Equity" model="account.consolidation" field="equity_total" type="monetary" debugLevel={debugLevel} />
               <div className="font-mono font-bold text-base text-emerald-400 mt-1">
                 Rp {formatIDR(Number(data.consolidatedEquity ?? 0))}
               </div>
@@ -249,7 +249,7 @@ export const PrimeWorkspaceView: React.FC<Props> = ({
           )}
           <Card size="small" title={<Space><SafetyCertificateOutlined /><span>Test Webhook Outbound (SSRF Guarded)</span></Space>}>
             <div className="space-y-2">
-              <OdooFieldLabel label="Endpoint URL" model="l10n_id.coretax" field="webhook_url" type="char" debugLevel={debugLevel} />
+              <SakaFieldLabel label="Endpoint URL" model="l10n_id.coretax" field="webhook_url" type="char" debugLevel={debugLevel} />
               <div className="flex gap-2">
                 <Input value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} />
                 <Button type="primary" onClick={() => void testCoretaxWebhook()}>Validate Webhook</Button>

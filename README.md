@@ -3,7 +3,7 @@
 > **"The Pillar of Modern Enterprise"**  
 > Sistem ERP modern **web-based** berbasis **C# (.NET 9)**, **PostgreSQL 16+**, dan **React + TypeScript + Tailwind CSS**.
 
-**SAKA Core** adalah edisi *open-source* (setara *Odoo Community Edition*) yang berdiri pada repository terpisah dari **SAKA Prime** (*Enterprise Edition*, setara *Odoo Enterprise Edition*).
+**SAKA Core** adalah edisi *open-source* (Community) yang berdiri pada repository terpisah dari **SAKA Prime** (*Enterprise Edition*).
 
 ---
 

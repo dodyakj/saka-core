@@ -23,7 +23,8 @@ interface DocArticle {
   section: 'user' | 'developer' | 'admin' | 'security';
   sectionLabel: string;
   title: string;
-  odooRef: string;
+  /** Short reference shown under the title (module / area). */
+  ref: string;
   summary: string;
   highlights: string[];
   sections: {
@@ -35,253 +36,530 @@ interface DocArticle {
   }[];
 }
 
+const T = (columns: string[], rows: string[][]) => ({
+  columns,
+  rows: rows.map((r) => Object.fromEntries(columns.map((c, i) => [c, r[i] ?? ''])))
+});
+
 const DOC_ARTICLES: DocArticle[] = [
+  // ============================== GETTING STARTED / USER ==============================
   {
     id: 'release-notes',
     section: 'user',
-    sectionLabel: 'Getting Started',
-    title: 'SAKABETA0.1 Release Notes & Overview',
-    odooRef: 'Odoo 19.0 / 20.0 Parity Release',
+    sectionLabel: 'Mulai',
+    title: 'Mulai Menggunakan SAKA ERP',
+    ref: 'SAKABETA0.1 · Ringkasan',
     summary:
-      'SAKA ERP SAKABETA0.1 adalah rilis Beta pertama dengan arsitektur Dual-Repository (SAKA Core Open Edition & SAKA Prime Enterprise), antarmuka Odoo 19/20 inline autosave form, Developer Mode field inspector (?debug=1), Database Manager (/web/database/manager), dan SAKA AI Chat.',
+      'SAKA ERP adalah sistem ERP berbasis web untuk penjualan, pembelian, stok, faktur, dan akuntansi. Halaman ini menjelaskan cara masuk, berpindah aplikasi, dan istilah dasar yang dipakai di seluruh dokumentasi.',
     highlights: [
-      'Version Tag: SAKABETA0.1',
-      'Core Edition (Gratis): Sales, Purchase, Inventory, Invoicing, CRM & Partners, SAKA AI Chat, SAKA Apps Store',
-      'Prime Edition (RSA-SHA256): Full Accounting (Balance Sheet & Dashboard), MRP II, Consolidation, Studio, Insight BI AI, Indonesia Tax Pack'
+      'Dua edisi: SAKA Core (gratis) dan SAKA Prime (berlisensi)',
+      'Semua data otomatis tersimpan (autosave) — tidak ada tombol Edit terpisah',
+      'Tekan Ctrl+K di mana saja untuk mencari aplikasi, menu, atau perintah'
     ],
     sections: [
       {
-        heading: 'Apa yang Tersedia di SAKABETA0.1',
-        body: 'SAKA ERP menyatukan kecepatan .NET 9 Minimal API + PostgreSQL/SQLite dengan ergonomi UI/UX Odoo 19/20. Semua transaksi utama menggunakan Form Sheet inline dengan Autosave otomatis (tanpa modal Edit terpisah), lengkap dengan Debug Field Inspector saat Developer Mode (?debug=1) diaktifkan.',
-        table: {
-          columns: ['Area', 'Odoo 20.0 Equivalent', 'SAKA Module / Feature', 'Edition'],
-          rows: [
-            { Area: 'Sales', 'Odoo 20.0 Equivalent': 'Sales + To Invoice', 'SAKA Module / Feature': 'sales (SO, Delivery, To Invoice inside Sales)', Edition: 'CORE (Free)' },
-            { Area: 'Purchase', 'Odoo 20.0 Equivalent': 'Purchase (RFQ, PO, Receipt)', 'SAKA Module / Feature': 'purchase (RFQ, Split Proforma, Goods Receipt)', Edition: 'CORE (Free)' },
-            { Area: 'Inventory', 'Odoo 20.0 Equivalent': 'Inventory (Products, Quants, Moves)', 'SAKA Module / Feature': 'inventory (Balances RowVersion, Stock Ledger)', Edition: 'CORE (Free)' },
-            { Area: 'Invoicing', 'Odoo 20.0 Equivalent': 'Invoicing (CE)', 'SAKA Module / Feature': 'invoicing (Customer Invoice, Vendor Bill, Basic Journals/COA)', Edition: 'CORE (Free)' },
-            { Area: 'Accounting', 'Odoo 20.0 Equivalent': 'Accounting (EE)', 'SAKA Module / Feature': 'accounting (Dashboard, Balance Sheet, Consolidation)', Edition: 'PRIME (Licensed)' },
-            { Area: 'AI Copilot', 'Odoo 20.0 Equivalent': 'Odoo AI / Ask AI Reports', 'SAKA Module / Feature': 'ai-chat (Natural Language Live ERP Reports)', Edition: 'CORE / PRIME' },
-            { Area: 'Apps & DB', 'Odoo 20.0 Equivalent': 'Apps & /web/database/manager', 'SAKA Module / Feature': 'addons + DatabaseManager (Demo/Clean DB)', Edition: 'CORE (System)' }
+        heading: '1. Masuk & halaman Home',
+        body: 'Buka alamat SAKA ERP di browser, lalu masuk dengan email dan password yang diberikan admin. Setelah masuk, halaman Home menampilkan ikon semua aplikasi yang sudah diinstal. Arahkan kursor ke ikon untuk melihat namanya, klik untuk membuka, dan seret ikon untuk mengubah urutan (urutan disimpan di browser Anda).'
+      },
+      {
+        heading: '2. Navigasi di dalam aplikasi',
+        body: 'Setiap aplikasi punya bar menu di bawah header. Menu berisi dropdown (misalnya Orders, Configuration) yang dikelompokkan per bagian. Tombol 9 titik di kiri atas selalu membawa Anda kembali ke Home. Ikon AI Chat di header membuka SAKA-AI dari halaman mana pun.'
+      },
+      {
+        heading: '3. Edisi & aplikasi',
+        body: 'Aplikasi Core bisa dipakai tanpa lisensi. Aplikasi Prime membutuhkan plugin SAKA Prime dan file lisensi saka-prime.lic yang valid.',
+        table: T(
+          ['Edisi', 'Aplikasi', 'Lisensi'],
+          [
+            ['SAKA Core', 'Sales, Purchase, Inventory, Invoicing, Contacts, SAKA AI Chat, Apps, Settings', 'Gratis'],
+            ['SAKA Prime', 'Accounting lengkap, Manufacturing, Consolidation, Studio, Insight BI, Coretax & Bank H2H, Helpdesk & Sign', 'saka-prime.lic (RSA-SHA256)'],
+            ['Add-on', 'MinIO Storage, Ekspedisi (JNE/J&T/SiCepat), POS dasar', 'Sesuai manifest add-on']
           ]
-        }
+        )
+      },
+      {
+        heading: '4. Istilah yang sering dipakai',
+        body: 'Istilah berikut muncul di seluruh aplikasi:',
+        table: T(
+          ['Istilah', 'Arti'],
+          [
+            ['Record', 'Satu data, misalnya satu Sales Order atau satu kontak'],
+            ['List / Kanban / Pivot / Graph', 'Cara menampilkan kumpulan record (tabel, kartu, tabel analisis, grafik)'],
+            ['Form', 'Halaman detail satu record; perubahan tersimpan otomatis'],
+            ['Many2one (→)', 'Field yang menunjuk ke record lain, misalnya Customer pada SO. Klik → untuk membuka record tujuan'],
+            ['Debug mode', 'Tambahkan ?debug=1 di URL untuk menampilkan informasi teknis dan menu Technical']
+          ]
+        )
+      }
+    ]
+  },
+  {
+    id: 'user-views',
+    section: 'user',
+    sectionLabel: 'Panduan Pengguna',
+    title: 'Mencari, Memfilter & Menganalisis Data',
+    ref: 'Semua aplikasi · List, Kanban, Pivot, Graph',
+    summary:
+      'Semua daftar di SAKA memakai panel kontrol yang sama: kotak pencarian, Filters, Group By, pengalih tampilan, Actions, Export, dan Print.',
+    highlights: ['Ketik lalu pilih “Search <field> for: …”', 'Filter dalam satu grup = ATAU, antar grup = DAN', 'Pivot & Graph: klik angka untuk melihat record di baliknya'],
+    sections: [
+      {
+        heading: 'Pencarian',
+        body: 'Ketik kata kunci di kotak pencarian, lalu pilih field yang ingin dicari (misalnya Customer atau Product). Hasilnya menjadi “chip” yang bisa dihapus dengan tanda × atau tombol Backspace. Beberapa chip bisa dipakai sekaligus.'
+      },
+      {
+        heading: 'Filters, Group By & Favorites',
+        body: 'Klik panah di ujung kotak pencarian. Filters menyaring data (misalnya “To Invoice”, “Bulan ini”). Group By mengelompokkan data, bisa bertingkat, lengkap dengan subtotal. Favorites → “Reset” mengembalikan tampilan awal.'
+      },
+      {
+        heading: 'Tampilan',
+        body: 'Gunakan tombol di kanan atas untuk berpindah tampilan. Pilihan terakhir diingat per daftar.',
+        table: T(
+          ['Tampilan', 'Gunanya'],
+          [
+            ['List', 'Tabel dengan sort kolom, total, kolom opsional, centang untuk Actions'],
+            ['Kanban', 'Kartu per status, dengan progress nilai per kolom'],
+            ['Pivot', 'Tabel silang: pilih Measure, Baris, Kolom; tombol tukar; Download CSV; klik sel untuk drill-down'],
+            ['Graph', 'Grafik Bar (bisa ditumpuk), Line, atau Pie; klik batang untuk drill-down']
+          ]
+        )
+      },
+      {
+        heading: 'Actions, Export & Print',
+        body: 'Centang beberapa baris lalu buka Actions untuk Export CSV, Print dokumen, atau aksi khusus aplikasi (misalnya Create Invoices). Print membuka preview laporan di tab baru; tekan “Print / Save PDF” di toolbar untuk mencetak atau menyimpan PDF. Ikon ⚙ di sebelah judul daftar berisi “Print daftar” untuk mencetak seluruh daftar sesuai filter dan grup yang aktif.'
+      },
+      {
+        heading: 'Lampiran',
+        body: 'Di form SO, PO, dan Invoice, klik tombol 📎 Lampiran. Tarik file ke kotak upload (maks 25 MB per file). Klik nama file untuk preview PDF, gambar, atau teks; dari preview Anda bisa membuka di tab baru, mencetak, atau mengunduh.'
       }
     ]
   },
   {
     id: 'user-sales-purchase',
     section: 'user',
-    sectionLabel: 'User Docs · Applications',
-    title: 'Sales, To Invoice, Purchase & Inventory',
-    odooRef: 'Odoo 20.0 · User Docs / Sales & Supply Chain',
-    summary:
-      'Alur operasional end-to-end mulai dari Quotation (Sales Order), Konfirmasi & Surat Jalan (Auto-Jurnal HPP), menu To Invoice di dalam modul Sales, RFQ/Purchase Order dengan Split Vendor Proforma Preview, hingga mutasi stok real-time.',
-    highlights: [
-      'Menu To Invoice tetap berada di dalam Sales (tidak loncat ke Accounting)',
-      'Edit Sales Order, Purchase Order, Invoice, Partner, dan Produk langsung inline pada Form Sheet dengan Autosave otomatis (650ms debounce + Cloud Save Ctrl+S)',
-      'Shortcut Form: Alt+N untuk menambah baris order, Ctrl+S untuk flush simpan langsung'
-    ],
+    sectionLabel: 'Panduan Pengguna',
+    title: 'Sales, Purchase & Inventory',
+    ref: 'Aplikasi sales · purchase · inventory',
+    summary: 'Alur penjualan dari penawaran sampai faktur, alur pembelian sampai penerimaan barang, dan cara stok ikut bergerak.',
+    highlights: ['Quotation → Sales Order → Delivery → Invoice', 'RFQ → Purchase Order → Receipt', 'Stok & jurnal HPP dibuat otomatis'],
     sections: [
       {
-        heading: '1. Inline Autosave Form View (Odoo 16–20 Behavior)',
-        body: 'Saat Anda membuka dokumen berstatus DRAFT (atau menekan + New / New RFQ), semua field (Customer/Vendor, Warehouse, Order Date, dan Order Lines SKU/Qty/Unit Price) langsung dapat diedit di dalam lembaran form tanpa popup Edit modal. Perubahan disinkronkan otomatis ke backend melalui PUT/POST API dengan indikator Saved / Autosaving di header dokumen.',
-        note: 'Menekan Confirm, Cancel, atau Back to List saat masih ada perubahan belum tersimpan akan otomatis mem-flush autosave terlebih dahulu sebelum transisi status.'
+        heading: 'Alur penjualan',
+        body: 'Sales → New membuat Quotation. Pilih Customer, gudang, dan produk; data tersimpan otomatis. Confirm mengubahnya menjadi Sales Order dan menyiapkan Delivery. Setelah barang dikirim, order muncul di menu To Invoice; gunakan Create Invoice (satu order) atau Actions → Create Invoices (banyak order).',
+        table: T(
+          ['Status', 'Arti', 'Langkah berikutnya'],
+          [
+            ['Quotation', 'Penawaran, masih bisa diubah', 'Confirm'],
+            ['Sales Order', 'Pesanan disetujui', 'Kirim barang (Delivery)'],
+            ['Delivered', 'Barang sudah dikirim, stok berkurang', 'Create Invoice'],
+            ['Invoiced', 'Faktur sudah dibuat', 'Pembayaran di Invoicing']
+          ]
+        )
       },
       {
-        heading: '2. Alur Sales → Delivery → Invoicing (Core Free)',
-        body: 'Buat Quotation (DRAFT) → Confirm Sales Order (membuat Surat Jalan DRAFT) → Post Surat Jalan (mengurangi stok & membuat jurnal HPP otomatis) → Klik To Invoice pada menu Sales untuk menerbitkan Customer Invoice di modul Invoicing.'
+        heading: 'Alur pembelian',
+        body: 'Purchase → New membuat RFQ (permintaan penawaran). Confirm Order menjadikannya Purchase Order. Saat barang datang klik Receive Products; stok bertambah dan nilai persediaan diperbarui. Tombol Vendor Proforma Split menampilkan form dan dokumen vendor berdampingan.'
+      },
+      {
+        heading: 'Inventory',
+        body: 'Inventory → Products menampilkan saldo per gudang, nilai stok, dan filter Stok Menipis (≤ 10). Update Qty dipakai untuk penyesuaian stok (stock opname). Moves History mencatat semua mutasi masuk dan keluar.'
+      },
+      {
+        heading: 'Berpindah antar dokumen',
+        body: 'Tombol → di samping Customer/Vendor membuka kontak tersebut. Smart button Invoice di Sales Order membuka fakturnya. Source Document di faktur (misalnya SO/2026/12/0001) juga bisa diklik.'
       }
     ]
   },
   {
     id: 'user-invoicing-vs-accounting',
     section: 'user',
-    sectionLabel: 'User Docs · Finance',
-    title: 'Invoicing (Core) vs Accounting Full EE (Prime)',
-    odooRef: 'Odoo 20.0 · Finance / Accounting vs Invoicing',
-    summary:
-      'Pemisahan lisensi identik dengan Odoo Community vs Enterprise: modul Invoicing (faktur pelanggan, tagihan vendor, pembayaran, daftar jurnal & COA dasar) gratis di SAKA Core, sedangkan Accounting Dashboard & Balance Sheet penuh berada di SAKA Prime.',
-    highlights: [
-      'Invoicing (invoicing) = CORE (Free & Terinstal Default)',
-      'Accounting (accounting) = PRIME (RequiresPrimeEdition FULL_ACCOUNTING)',
-      'Ekspor CSV aman dilengkapi mitigasi Formula Injection (=, +, -, @ prefix escaping)'
-    ],
+    sectionLabel: 'Panduan Pengguna',
+    title: 'Invoicing & Accounting',
+    ref: 'Aplikasi invoicing (Core) · accounting (Prime)',
+    summary: 'Invoicing mengelola faktur pelanggan, tagihan vendor, dan pembayaran. Accounting (Prime) menambahkan dashboard, neraca, buku besar, dan jurnal manual.',
+    highlights: ['Faktur → Post → Register Payment', 'Klik akun COA untuk melihat buku besar', 'Jurnal manual wajib seimbang (debit = kredit)'],
     sections: [
       {
-        heading: 'Perbandingan Fitur Finance Core vs Prime',
-        body: 'Organisasi yang hanya membutuhkan penagihan dan kontrol piutang/hutang cukup menggunakan SAKA Core (Invoicing). Jika memerlukan laporan Neraca (Balance Sheet), Dashboard Akuntansi real-time, e-Faktur/CoreTax Indonesia, dan konsolidasi multi-perusahaan, aktifkan lisensi SAKA Prime.',
-        table: {
-          columns: ['Fitur', 'SAKA Core (Invoicing)', 'SAKA Prime (Accounting EE)'],
-          rows: [
-            { Fitur: 'Customer Invoices & Vendor Bills', 'SAKA Core (Invoicing)': 'Tersedia (Gratis)', 'SAKA Prime (Accounting EE)': 'Tersedia' },
-            { Fitur: 'Register Payment & CSV Aman', 'SAKA Core (Invoicing)': 'Tersedia (Gratis)', 'SAKA Prime (Accounting EE)': 'Tersedia' },
-            { Fitur: 'Accounting Dashboard & Balance Sheet', 'SAKA Core (Invoicing)': 'Terkunci (Prime)', 'SAKA Prime (Accounting EE)': 'Aktif Penuh' },
-            { Fitur: 'Multi-Company Consolidation & CoreTax', 'SAKA Core (Invoicing)': 'Terkunci (Prime)', 'SAKA Prime (Accounting EE)': 'Aktif Penuh' }
-          ]
-        }
+        heading: 'Faktur & tagihan',
+        body: 'Invoicing → Customers → Invoices untuk faktur penjualan, Vendors → Bills untuk tagihan pemasok. Isi partner, tanggal, subtotal, dan PPN, lalu Post. Register Payment mencatat pembayaran sehingga status menjadi Paid. Print membuat dokumen faktur A4.'
+      },
+      {
+        heading: 'Jurnal & Chart of Accounts',
+        body: 'Accounting → Journal Entries menampilkan semua jurnal. Klik jurnal untuk melihat baris debit/kredit, klik nama akun untuk membuka buku besar (General Ledger) dengan saldo berjalan. Configuration → Chart of Accounts berisi daftar akun.'
+      },
+      {
+        heading: 'Fitur Accounting (Prime)',
+        body: 'Dashboard per jurnal, Balance Sheet (bisa menyertakan draft), General Ledger per akun, dan form Journal Entry manual. Tombol Save pada jurnal manual hanya aktif jika total debit sama dengan total kredit.'
+      }
+    ]
+  },
+  {
+    id: 'user-contacts',
+    section: 'user',
+    sectionLabel: 'Panduan Pengguna',
+    title: 'Contacts: Pelanggan, Vendor, Tag & Rekening',
+    ref: 'Aplikasi crm (Contacts)',
+    summary: 'Satu tempat untuk data pelanggan dan vendor, termasuk credit limit, termin pembayaran, NPWP, tag, dan rekening bank.',
+    highlights: ['Kode partner harus unik', 'Contact Tags & Bank Accounts di menu Configuration', 'Archive menyembunyikan kontak tanpa menghapusnya'],
+    sections: [
+      {
+        heading: 'Mengelola kontak',
+        body: 'Contacts menampilkan kartu kontak. Klik kartu untuk membuka form, atau New untuk menambah. Centang “Is Customer” dan/atau “Is Vendor” agar kontak muncul di Sales atau Purchase.'
+      },
+      {
+        heading: 'Tag & rekening bank',
+        body: 'Configuration → Contact Tags untuk membuat tag (misalnya VIP, Distributor). Configuration → Bank Accounts untuk rekening bank per kontak. Kontak yang masih dipakai dokumen lain tidak bisa dihapus — gunakan Archive.'
       }
     ]
   },
   {
     id: 'user-ai-chat',
     section: 'user',
-    sectionLabel: 'User Docs · Productivity & AI',
-    title: 'SAKA AI Chat (Live ERP Report Copilot)',
-    odooRef: 'Odoo 20.0 · AI & Reporting Assistant',
+    sectionLabel: 'Panduan Pengguna',
+    title: 'SAKA-AI: Tanya Jawab Data ERP',
+    ref: 'Aplikasi ai-chat',
     summary:
-      'Modul SAKA AI Chat (ai-chat) memungkinkan pengguna menanyakan laporan Sales, To Invoice, Purchase, Saldo Stok & Low-Stock, Faktur Belum Lunas, Neraca/Jurnal, dan Audit Trail dalam bahasa natural langsung dari App Launcher atau Drawer Topbar.',
-    highlights: [
-      'Endpoint: POST /api/ai/chat dilindungi Tenant Guard, Installed Module check, dan RBAC per laporan',
-      'Mengembalikan narasi ringkas + KPI Statistic Cards + Tabel Interaktif + Suggested Follow-ups',
-      'Tersedia juga endpoint Prime POST /api/prime/insight/ai-chat untuk analitik lanjutan Insight BI'
-    ],
+      'SAKA-AI menjawab pertanyaan tentang data perusahaan (penjualan, pembelian, stok, piutang, laba rugi, kas) dan memandu cara memakai aplikasi. Bisa dipakai tanpa model AI eksternal.',
+    highlights: ['Mode bawaan: tanpa API key', 'Mode model: OpenRouter, OpenAI, Anthropic, atau server sendiri', 'Angka selalu dihitung dari data ERP live'],
     sections: [
       {
-        heading: 'Contoh Pertanyaan yang Didukung',
-        body: 'AI Chat memetakan intent pertanyaan Anda ke query EF Core real-time yang terisolasi berdasarkan CompanyId dan hak akses (permissions) pengguna yang sedang login:',
-        code: `POST /api/ai/chat
-Authorization: Bearer <jwt_token>
-Content-Type: application/json
-
-{
-  "message": "Ringkasan penjualan & order To Invoice bulan ini"
-}`
+        heading: 'Contoh pertanyaan',
+        body: 'Ketik pertanyaan di kotak bawah lalu tekan Enter (Shift+Enter untuk baris baru).',
+        table: T(
+          ['Pertanyaan', 'Hasil'],
+          [
+            ['Laporan keuangan tahun ini: pendapatan, laba bersih & kas?', 'Ringkasan laba rugi & neraca + tabel'],
+            ['Faktur belum lunas & tagihan vendor', 'Piutang, faktur lunas, tagihan vendor'],
+            ['Cek stok gudang & persediaan menipis', 'Saldo per SKU & nilai persediaan'],
+            ['Cara membuat invoice', 'Panduan langkah demi langkah']
+          ]
+        )
       },
       {
-        heading: 'Keamanan & Isolasi Data AI Chat',
-        body: 'Pengguna tanpa izin sales.order.read, purchase.order.read, inventory.stock.read, atau invoicing.invoice.read tidak akan menerima data pada domain tersebut (cross-tenant & RBAC-safe secara bawaan).',
-        note: 'Modul ai-chat dapat di-install atau di-uninstall kapan saja dari SAKA Apps Store oleh Admin/SuperAdmin.'
+        heading: 'Mode SAKA-AI bawaan vs model AI',
+        body: 'Tanpa API key, SAKA-AI bawaan menjawab sapaan, panduan, dan laporan dari data ERP. Dengan model AI (Settings → General Settings → SAKA-AI), jawabannya lebih luwes, tetap memakai data ERP sebagai sumber angka. Jika model tidak dapat dihubungi, jawaban otomatis kembali ke mode bawaan.'
+      },
+      {
+        heading: 'Hak akses',
+        body: 'SAKA-AI hanya menampilkan data yang boleh dilihat user. Bagian yang tidak diizinkan ditandai 🔒.'
+      }
+    ]
+  },
+
+  // ============================== ADMINISTRATION ==============================
+  {
+    id: 'admin-db-rbac',
+    section: 'admin',
+    sectionLabel: 'Administrasi',
+    title: 'Settings, Users, Hak Akses & Database',
+    ref: 'Aplikasi settings',
+    summary: 'Cara mengatur perusahaan, user, grup hak akses, SAKA-AI, storage lampiran, dan database.',
+    highlights: ['General Settings: SAKA-AI & Storage', 'Users & Companies: user, perusahaan, grup', 'Database Manager: /web/database/manager'],
+    sections: [
+      {
+        heading: 'Struktur menu Settings',
+        body: 'Menu Settings terdiri dari:',
+        table: T(
+          ['Menu', 'Isi'],
+          [
+            ['General Settings → SAKA-AI', 'Mode asisten, provider & model AI, API key (disimpan terenkripsi), uji koneksi'],
+            ['General Settings → Storage', 'Lokasi penyimpanan lampiran (lokal atau MinIO/S3 bila add-on terpasang)'],
+            ['General Settings → Developer Tools & License', 'Debug mode dan status lisensi Prime'],
+            ['Users & Companies', 'Users, Companies, Groups (hak akses per model)'],
+            ['Translations', 'Bahasa (dalam pengembangan)'],
+            ['Database Manager', 'Buat, backup, duplikat, dan pilih database'],
+            ['Technical (debug)', 'Menu Items, Models, System Parameters, Audit Logs, dll.']
+          ]
+        )
+      },
+      {
+        heading: 'User & grup',
+        body: 'Setiap user punya satu atau lebih grup. Grup menentukan izin per model (baca, tulis, buat, hapus), misalnya sales.order.read. Menu dan aplikasi yang tidak diizinkan otomatis tersembunyi.'
+      },
+      {
+        heading: 'Database Manager',
+        body: 'Buka /web/database/manager. Semua aksi membutuhkan master password (SAKA_DB_MASTER_PASSWORD di file .env server). Database baru bisa diisi data demo untuk uji coba.'
+      },
+      {
+        heading: 'Konfigurasi server (.env)',
+        body: 'Rahasia dan pengaturan awal disimpan di file .env (tidak ikut ke repository).',
+        code: `SAKA_DB_MASTER_PASSWORD=...
+SAKA_SUPERADMIN_EMAIL=...
+SAKA_SUPERADMIN_PASSWORD=...
+# SAKA-AI: saka (bawaan) | openrouter | openai | anthropic | custom
+SAKA_AI_PROVIDER=openrouter
+SAKA_AI_MODEL=openrouter/free
+SAKA_AI_API_KEY=...
+# Lampiran (opsional, add-on MinIO)
+SAKA_MINIO_ENDPOINT=minio.example.com:9000
+SAKA_MINIO_BUCKET=saka-attachments
+SAKA_FILESTORE_PATH=/var/lib/saka/filestore`,
+        note: 'Pengaturan yang disimpan dari menu Settings (per perusahaan) menggantikan nilai .env.'
       }
     ]
   },
   {
-    id: 'dev-architecture',
-    section: 'developer',
-    sectionLabel: 'Developer · Architecture',
-    title: 'Dual-Repository Architecture (saka-core & saka-prime)',
-    odooRef: 'Odoo 20.0 · Developer / Server Framework',
-    summary:
-      'SAKA memisahkan kode Open Core (saka-core) dari modul komersial tertutup (saka-prime). Core hanya menyimpan RSA Public Key untuk verifikasi lisensi, sedangkan Private Key penandatangan lisensi hanya ada di saka-prime.',
-    highlights: [
-      'Backend: ASP.NET Core .NET 9 Minimal API + Entity Framework Core 9 (PostgreSQL 16+ / SQLite)',
-      'Frontend: React 18 + TypeScript + Vite + Ant Design + Recharts + Lucide + Tailwind CSS',
-      'Plugin Loading: Saka.Core.Api memindai DLL eksternal dari Plugins:Directory saat startup'
-    ],
+    id: 'admin-apps-addons',
+    section: 'admin',
+    sectionLabel: 'Administrasi',
+    title: 'Apps & Add-on',
+    ref: 'Aplikasi addons · folder addons/',
+    summary: 'Menginstal aplikasi dan add-on, serta cara add-on menambahkan menu dan pengaturan sendiri.',
+    highlights: ['Install/uninstall dari SAKA Apps tanpa restart', 'Add-on dideskripsikan oleh saka-addon.json', 'Add-on bisa menambah menu'],
     sections: [
       {
-        heading: 'Struktur Direktori & Modul',
-        body: 'Setiap bounded context diimplementasikan sebagai proyek .NET modular yang mengimplementasikan ISakaModule.',
-        code: `SAKA/
-├── saka-core/
-│   ├── backend/src/
-│   │   ├── Saka.SharedKernel/           # Contracts, Attributes, Module Catalog
-│   │   ├── Saka.Core.Infrastructure/    # SakaDbContext, Seeder, RSA Verifier, DB Manager
-│   │   ├── Saka.Core.Api/               # Host, Security Gate, SPA Fallback, Swagger
-│   │   └── Modules/
-│   │       ├── Saka.Modules.Identity/   # Auth, Users, Access Groups (ir.model.access)
-│   │       ├── Saka.Modules.Commercial/ # Sales, Purchase, Partners
-│   │       ├── Saka.Modules.Inventory/  # Warehouses, Items, RowVersion Stock, Ledger
-│   │       ├── Saka.Modules.Accounting/ # Invoicing (Core) + Prime Accounting Gate
-│   │       └── Saka.Modules.AiChat/     # SAKA AI Chat ERP Report Copilot
-│   └── frontend/                        # React + Vite + AntD Web UI -> wwwroot
-└── saka-prime/
-    └── backend/src/
-        ├── Saka.Prime.Module/           # Dynamic plugin entry
-        ├── Saka.Prime.Insight/          # Insight BI AI endpoint (/api/prime/insight/ai-chat)
-        └── Saka.Prime.Manufacturing/    # MRP II`
+        heading: 'Menginstal',
+        body: 'Buka Apps dari Home, cari aplikasi atau add-on, lalu klik Install. Aplikasi Prime hanya bisa diinstal jika plugin dan lisensi Prime aktif. Setelah diinstal, ikon dan menunya langsung muncul.'
+      },
+      {
+        heading: 'Add-on MinIO / S3 Storage',
+        body: 'Setelah add-on saka.addon.storage-minio diinstal, isi Endpoint, Access Key, Secret Key, Bucket, dan SSL di Settings → General Settings → Storage, lalu klik Test. Jika MinIO tidak dapat dihubungi, lampiran sementara disimpan di filestore lokal dan koneksi dicoba ulang setiap 5 menit.'
+      },
+      {
+        heading: 'Struktur manifest add-on',
+        body: 'Setiap add-on berada di folder addons/<id>/ dengan file saka-addon.json:',
+        code: `{
+  "id": "saka.addon.storage-minio",
+  "name": "MinIO / S3 Attachment Storage",
+  "version": "1.0.0",
+  "requiredEdition": "CORE",
+  "category": "Technical",
+  "dependencies": ["saka.core.attachments"],
+  "permissions": ["apps.manage"],
+  "menus": [
+    { "xmlId": "storage_minio.menu_settings", "parent": "base.menu_general_settings",
+      "name": "Object Storage (MinIO / S3)", "sequence": 3,
+      "action": "settings:storage", "permission": "apps.manage" }
+  ]
+}`
+      }
+    ]
+  },
+  {
+    id: 'admin-menus-technical',
+    section: 'admin',
+    sectionLabel: 'Administrasi',
+    title: 'Menu & Technical Settings',
+    ref: 'Settings → Technical (debug=1)',
+    summary: 'Semua menu disimpan sebagai data (ir.ui.menu) sehingga bisa diubah dari aplikasi. Menu Technical berisi alat untuk admin dan developer.',
+    highlights: ['Aktifkan dengan ?debug=1', 'Ubah nama, urutan, atau nonaktifkan menu', 'Perubahan tidak tertimpa saat update'],
+    sections: [
+      {
+        heading: 'Membuka menu Technical',
+        body: 'Tambahkan ?debug=1 di URL (misalnya https://saka.example.com/?debug=1), buka Settings, lalu pilih Technical. Isinya dikelompokkan: Discuss, Activities, Email, Phone/SMS, Actions, IAP, User Interface, Database Structure, Automation, Reporting, Sequences & Identifiers, Parameters, Security, Privacy, Resource, Calendar.'
+      },
+      {
+        heading: 'Yang sudah bisa dipakai',
+        body: 'Menu lain sudah terdaftar dan menampilkan halaman “belum tersedia” sampai fiturnya selesai.',
+        table: T(
+          ['Menu', 'Fungsi'],
+          [
+            ['User Interface → Menu Items', 'Daftar & form semua menu: nama, parent, urutan, aksi, izin, debug-only, aktif, dan tab Submenus'],
+            ['Database Structure → Models / Fields', 'Semua model data beserta field, tipe, dan relasinya; list & form generik untuk setiap model'],
+            ['Database Structure → Attachments', 'Pengaturan storage lampiran'],
+            ['Sequences & Identifiers → Sequences', 'Penomoran dokumen (prefix & padding)'],
+            ['Parameters → System Parameters', 'Pasangan key/value sistem (misalnya web.base.url)'],
+            ['Security → Access Rights / Audit Logs', 'Grup hak akses dan jejak audit semua perubahan']
+          ]
+        )
+      },
+      {
+        heading: 'Mengubah menu',
+        body: 'Buka Menu Items, cari menu, lalu ubah Name, Sequence, Parent, Required Permission, Debug Mode Only, atau Active. Menu bawaan memiliki External ID (misalnya base.menu_custom); saat aplikasi diperbarui, hanya menu yang belum ada yang ditambahkan, jadi perubahan Anda tetap tersimpan.'
+      }
+    ]
+  },
+
+  // ============================== DEVELOPER ==============================
+  {
+    id: 'dev-architecture',
+    section: 'developer',
+    sectionLabel: 'Developer',
+    title: 'Arsitektur SAKA ERP',
+    ref: 'saka-core · saka-prime',
+    summary: 'Struktur repository, teknologi, modul backend, dan cara database diperbarui.',
+    highlights: ['.NET 9 Minimal API + EF Core (SQLite / PostgreSQL)', 'React 18 + TypeScript + Vite + Tailwind + antd', 'Modul = ISakaModule; Prime dimuat sebagai plugin'],
+    sections: [
+      {
+        heading: 'Repository',
+        body: 'saka-core berisi edisi Core (open source). saka-prime berisi modul Prime yang dimuat sebagai plugin DLL dan dilindungi lisensi. Add-on berada di folder addons/.',
+        table: T(
+          ['Folder', 'Isi'],
+          [
+            ['backend/src/Saka.Core.Api', 'Host API, middleware keamanan, Database Manager, endpoint apps & menu'],
+            ['backend/src/Saka.SharedKernel', 'Kontrak modul, keamanan, lisensi, ORM (Orm/)'],
+            ['backend/src/Saka.Core.Infrastructure', 'EF Core DbContext, entity, seeder, SchemaUpgrader, MenuCatalog'],
+            ['backend/src/Modules/*', 'Identity, Inventory, Accounting, Commercial, AiChat, Attachments, Base (ORM API)'],
+            ['frontend/src', 'Web client React; komponen di components/, ORM client di orm.ts']
+          ]
+        )
+      },
+      {
+        heading: 'Upgrade database',
+        body: 'Database dibuat dengan EnsureCreated. Setiap kali server start, SchemaUpgrader membandingkan model dengan database dan hanya menambahkan tabel/kolom yang belum ada (tidak pernah menghapus). Kolom NOT NULL baru mendapat nilai default dari inisialisasi entity.'
+      },
+      {
+        heading: 'Menjalankan',
+        body: 'Backend menyajikan hasil build frontend dari wwwroot.',
+        code: `cd frontend && npm run build && cp -r dist/* ../backend/src/Saka.Core.Api/wwwroot/
+cd ../backend && dotnet run --project src/Saka.Core.Api --urls http://localhost:5080
+dotnet test tests/Saka.Core.Tests`
+      }
+    ]
+  },
+  {
+    id: 'dev-orm',
+    section: 'developer',
+    sectionLabel: 'Developer',
+    title: 'SAKA ORM: Model, Field & API',
+    ref: 'Saka.SharedKernel.Orm · /api/orm',
+    summary: 'Deklarasikan model dan field dengan atribut C#; SAKA menyediakan API generik untuk mencari, membaca, mengelompokkan, membuat, mengubah, dan menghapus data.',
+    highlights: ['[SakaModel] + atribut field', 'Domain filter berbasis JSON', 'Hooks: OnChange, Constrains, BeforeUnlink'],
+    sections: [
+      {
+        heading: 'Mendeklarasikan model',
+        body: 'Tambahkan atribut pada entity EF Core. Properti tanpa atribut otomatis dikenali dari tipe C#-nya.',
+        code: `[SakaModel("sale.order", "Sales Order", RecName = nameof(OrderNumber),
+    ReadPermission = "sales.order.read", WritePermission = "sales.order.write")]
+public sealed class SalesOrder
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }          // filter multi-company otomatis
+    [Many2One("res.partner", "Customer", Required = true)]
+    public Guid PartnerId { get; set; }
+    [Selection("Status", "DRAFT:Quotation", "CONFIRMED:Sales Order")]
+    public string Status { get; set; } = "DRAFT";
+    [Monetary("Total", Readonly = true)]
+    public decimal GrandTotal { get; set; }
+    [One2Many("sale.order.line", nameof(SalesOrderLine.SalesOrderId), "Order Lines")]
+    public List<SalesOrderLine> Lines { get; set; } = [];
+}`
+      },
+      {
+        heading: 'Tipe field',
+        body: 'Tipe yang tersedia:',
+        table: T(
+          ['Atribut', 'Tipe C#', 'Keterangan'],
+          [
+            ['[Char] / [Text]', 'string', 'Teks pendek / panjang'],
+            ['[Integer] / [Float] / [Monetary]', 'int · decimal', 'Angka; Monetary ditampilkan sebagai Rupiah'],
+            ['[Boolean] / [Date] / [Datetime]', 'bool · DateOnly · DateTimeOffset', ''],
+            ['[Selection]', 'string / enum', 'Pilihan "KEY:Label"'],
+            ['[Many2One]', 'Guid / Guid?', 'Relasi ke satu record'],
+            ['[One2Many]', 'List<T>', 'Baris anak dengan foreign key balik'],
+            ['[Many2Many]', 'List<T>', 'Relasi banyak-ke-banyak lewat tabel relasi']
+          ]
+        )
+      },
+      {
+        heading: 'Endpoint API',
+        body: 'Semua endpoint membutuhkan login dan otomatis dibatasi ke perusahaan user.',
+        table: T(
+          ['Endpoint', 'Fungsi'],
+          [
+            ['GET /api/orm/models', 'Daftar model'],
+            ['GET /api/orm/{model}/fields_get', 'Definisi field'],
+            ['GET /api/orm/{model}/name_search?name=', 'Pencarian nama untuk dropdown'],
+            ['POST /api/orm/{model}/search_read', '{ domain, fields, limit, offset, order }'],
+            ['POST /api/orm/{model}/read_group', '{ domain, groupby, fields } — total per grup'],
+            ['POST /api/orm/{model}/create | write | unlink', 'Ubah data (hanya model dengan AllowGenericWrite)'],
+            ['POST /api/orm/{model}/copy | action_archive', 'Duplikat / arsipkan']
+          ]
+        )
+      },
+      {
+        heading: 'Domain filter',
+        body: 'Domain adalah array kondisi [field, operator, nilai]. Operator awalan "|" (atau), "&" (dan), "!" (tidak). Path relasi didukung, misalnya partner_id.name.',
+        code: `["|", ["status", "=", "CONFIRMED"], ["partner_id.name", "ilike", "garuda"]]
+[["grand_total", ">", 50000000], ["order_date", ">=", "2026-01-01"]]`,
+        note: 'Dokumentasi lengkap (perintah one2many/many2many, hooks, archive, copy): docs/ORM.md di repository.'
       }
     ]
   },
   {
     id: 'dev-debug-fields',
     section: 'developer',
-    sectionLabel: 'Developer · Developer Mode',
-    title: 'Developer Mode (?debug=1) & Technical Field Inspector',
-    odooRef: 'Odoo 20.0 · Developer Mode / Inspect Field Attributes',
-    summary:
-      'Mengaktifkan ?debug=1, ?debug=assets, atau ?debug=tests pada URL membuka inspektor teknis identik Odoo Developer Mode: setiap label field dan kolom tabel menampilkan nama field teknis, object/model Odoo, tabel DB, kolom, tipe data, dan relasinya.',
-    highlights: [
-      '?debug=1: Menampilkan badge model, nama teknis field di samping label, dan Tooltip teknis Odoo saat hover',
-      '?debug=assets: Membuka daftar Vite JS/CSS asset bundles & .NET Assemblies yang aktif pada Debug Drawer',
-      '?debug=tests: Menampilkan diagnosa penyedia DB, Edition Gate, dan status kontrol keamanan'
-    ],
+    sectionLabel: 'Developer',
+    title: 'Komponen UI & Developer Mode',
+    ref: 'frontend/src/components',
+    summary: 'Komponen siap pakai untuk membuat layar baru yang konsisten: daftar, label field dengan inspector, field relasi, lampiran, dan print.',
+    highlights: ['SakaListView: list/kanban/pivot/graph', 'SakaFieldLabel: label + inspector saat ?debug=1', 'printDocuments(): laporan di tab baru'],
     sections: [
       {
-        heading: 'Pemetaan Field & Object Utama (Odoo ↔ SAKA DB)',
-        body: 'Gunakan tabel referensi berikut saat melakukan debugging field di mode ?debug=1:',
-        table: {
-          columns: ['Odoo Model', 'Field Name', 'Type / Relation', 'SAKA DB Table.Column'],
-          rows: [
-            { 'Odoo Model': 'sale.order', 'Field Name': 'partner_id', 'Type / Relation': 'many2one (res.partner)', 'SAKA DB Table.Column': 'commercial.sales_orders.partner_id' },
-            { 'Odoo Model': 'sale.order', 'Field Name': 'warehouse_id', 'Type / Relation': 'many2one (stock.warehouse)', 'SAKA DB Table.Column': 'commercial.sales_orders.warehouse_id' },
-            { 'Odoo Model': 'sale.order', 'Field Name': 'date_order', 'Type / Relation': 'date', 'SAKA DB Table.Column': 'commercial.sales_orders.order_date' },
-            { 'Odoo Model': 'sale.order.line', 'Field Name': 'product_uom_qty / price_unit', 'Type / Relation': 'float / monetary', 'SAKA DB Table.Column': 'commercial.sales_order_lines.(qty, unit_price)' },
-            { 'Odoo Model': 'purchase.order', 'Field Name': 'partner_id / date_order', 'Type / Relation': 'many2one / date', 'SAKA DB Table.Column': 'commercial.purchase_orders.(partner_id, order_date)' },
-            { 'Odoo Model': 'account.move', 'Field Name': 'amount_untaxed / invoice_date_due', 'Type / Relation': 'monetary / date', 'SAKA DB Table.Column': 'commercial.invoices.(subtotal, due_date)' },
-            { 'Odoo Model': 'product.template', 'Field Name': 'default_code / list_price', 'Type / Relation': 'char / monetary', 'SAKA DB Table.Column': 'inventory.items.(sku, sales_price)' },
-            { 'Odoo Model': 'res.partner', 'Field Name': 'ref / credit_limit', 'Type / Relation': 'char / monetary', 'SAKA DB Table.Column': 'commercial.partners.(code, credit_limit)' }
-          ]
-        }
+        heading: 'Daftar data (SakaListView)',
+        body: 'Satu komponen untuk panel kontrol, list, kanban, pivot, dan graph.',
+        code: `<SakaListView<SalesOrderDto>
+  viewId="sales-orders" title="Quotations" records={orders} rowKey={(o) => o.id}
+  columns={[{ key: 'total', title: 'Total', sum: true, value: (o) => o.grandTotal }]}
+  searchFields={[{ key: 'customer', label: 'Customer', value: (o) => o.partnerName }]}
+  groupBys={[{ key: 'stage', label: 'Status', value: (o) => o.status }]}
+  printDoc={salesOrderDoc}
+  onOpen={(o) => setSelectedId(o.id)}
+/>`
       },
       {
-        heading: 'Cara Menggunakan <OdooFieldLabel> pada Komponen Baru',
-        body: 'Setiap komponen React di SAKA ERP menggunakan OdooFormKit agar konsisten saat Developer Mode diaktifkan:',
-        code: `<OdooFieldLabel
-  label="Customer"
-  model="sale.order"
-  field="partner_id"
-  type="many2one"
-  relation="res.partner"
-  dbTable="commercial.sales_orders"
-  dbColumn="partner_id"
-  required
-  debugLevel={debugLevel}
+        heading: 'Label field (SakaFieldLabel)',
+        body: 'Saat ?debug=1 aktif, label menampilkan nama field teknis dan tooltip berisi model, tipe, relasi, tabel, dan kolom database.',
+        code: `<SakaFieldLabel
+  label="Customer" model="sale.order" field="partner_id"
+  type="many2one" relation="res.partner"
+  dbTable="commercial.sales_orders" dbColumn="partner_id"
+  required debugLevel={debugLevel}
 />`
-      }
-    ]
-  },
-  {
-    id: 'admin-db-rbac',
-    section: 'admin',
-    sectionLabel: 'Administration · System & Databases',
-    title: 'Database Manager, SuperAdmin & Access Groups',
-    odooRef: 'Odoo 20.0 · Administration / Maintain & Security Groups',
-    summary:
-      'Mengelola multi-database SQLite/PostgreSQL lengkap dengan toggle Load Demo Data di /web/database/manager, konfigurasi System Access Groups (ir.model.access) per model (Read/Write/Create/Delete), serta Install/Uninstall modul di SAKA Apps Store.',
-    highlights: [
-      'Akses Database Manager di /web/database/manager atau tab Settings → Database Manager',
-      'Master Password diatur lewat SAKA_DB_MASTER_PASSWORD di file .env (create, backup .db, duplicate, select, delete)',
-      'SUPERADMIN memiliki kontrol penuh Switch Company dan Access Groups; modul Apps dipaksa di level middleware API'
-    ],
-    sections: [
+      },
       {
-        heading: 'Opsi Load Demo Data saat Membuat Database',
-        body: 'Identik dengan Odoo Database Selector/Manager, saat membuat database baru Anda dapat mencentang Load Demo Data (untuk mengisi perusahaan, gudang, 12 SKU demo, Customer/Vendor, Sales/Purchase order awal) atau mengosongkannya untuk database produksi bersih.',
-        note: 'Hanya SuperAdmin/Admin dengan izin module.manage yang dapat melakukan Install/Uninstall modul di SAKA Apps Store.'
+        heading: 'Relasi, lampiran & print',
+        body: 'Many2OneField menambahkan tombol → di samping dropdown relasi. AttachmentsButton menambahkan lampiran ke record mana pun (model + id). printDocuments(docs) membuka preview laporan di tab baru.',
+        code: `<Many2OneField model="res.partner" id={partnerId} label="Customer">
+  <Select ... />
+</Many2OneField>
+<AttachmentsButton token={token} model="sale.order" resId={order.id} />
+printDocuments([salesOrderDoc(order)]);`
+      },
+      {
+        heading: 'Pemetaan field ke database',
+        body: 'Contoh field yang tampil di Developer Mode:',
+        table: T(
+          ['Model', 'Field', 'Tipe', 'Tabel.kolom'],
+          [
+            ['sale.order', 'partner_id', 'many2one', 'commercial.sales_orders.partner_id'],
+            ['purchase.order', 'partner_id', 'many2one', 'commercial.purchase_orders.partner_id'],
+            ['account.move', 'amount_untaxed', 'monetary', 'commercial.invoices.subtotal'],
+            ['res.partner', 'credit_limit', 'monetary', 'commercial.partners.credit_limit']
+          ]
+        )
       }
     ]
   },
+
+  // ============================== SECURITY ==============================
   {
     id: 'security-cve',
     section: 'security',
-    sectionLabel: 'Security & Contributing',
-    title: 'Security Architecture & Odoo CVE Non-Qualifying Policy',
-    odooRef: 'Odoo Security Disclosure (#non-qualifying) Parity',
-    summary:
-      'SAKA ERP menerapkan standar pengamanan identik dengan Odoo Responsible Disclosure Program (https://www.odoo.com/id_ID/security-report#non-qualifying) untuk mencegah False Positive sekaligus menutup kerentanan berdampak nyata.',
-    highlights: [
-      'PBKDF2-SHA512 per-user salt hashing + Tenant Isolation via Global Query Filters & JWT Claim Guard',
-      'SSRF IPv4/IPv6 loopback/private-range validator pada endpoint webhook',
-      'CSV Export Formula Sanitization, Upload Safe-List MIME/Extension, Security Headers (CSP, X-Frame-Options, nosniff)',
-      'Public Endpoint Policy: kebijakan #non-qualifying membedakan bug konfigurasi non-eksploitabel vs CVE valid'
-    ],
+    sectionLabel: 'Keamanan',
+    title: 'Keamanan & Pelaporan Celah',
+    ref: 'SecurityMiddleware · Security Policy',
+    summary: 'Lapisan keamanan bawaan SAKA dan cara melaporkan celah keamanan.',
+    highlights: ['Rahasia di .env dan terenkripsi di server', 'Izin per model & data per perusahaan', 'Audit log untuk setiap perubahan'],
     sections: [
       {
-        heading: 'Endpoint Keamanan & Kebijakan Publik',
-        body: 'Detail lengkap kebijakan keamanan dapat dilihat melalui API atau tab Settings → Security & CVE Policy di dalam aplikasi:',
-        code: `GET /api/security/policy
-POST /api/security/validate-webhook   # SSRF Protection check
-POST /api/security/validate-upload    # Safe-list extension/size check`
+        heading: 'Perlindungan bawaan',
+        body: 'Ringkasan lapisan keamanan:',
+        table: T(
+          ['Area', 'Perlindungan'],
+          [
+            ['Login', 'Password di-hash, JWT berumur terbatas'],
+            ['Data', 'Setiap query difilter ke perusahaan user; izin dicek per model'],
+            ['Rahasia', 'API key AI & secret MinIO dienkripsi (Data Protection), tidak pernah dikirim ke browser'],
+            ['Browser', 'CSP, X-Frame-Options DENY, nosniff; preview lampiran hanya PDF/gambar/teks'],
+            ['Export', 'CSV dilindungi dari formula injection'],
+            ['Jejak', 'Create/write/delete lewat ORM tercatat di Audit Logs']
+          ]
+        )
+      },
+      {
+        heading: 'Melaporkan celah',
+        body: 'Kirim laporan secara privat ke tim SAKA beserta langkah reproduksi dan dampaknya. Daftar temuan yang tidak dianggap celah (non-qualifying) ada di Settings → Security Policy.'
       }
     ]
   }
@@ -310,7 +588,7 @@ export const DocsPortalView: React.FC<Props> = ({
       (a) =>
         a.title.toLowerCase().includes(q) ||
         a.summary.toLowerCase().includes(q) ||
-        a.odooRef.toLowerCase().includes(q) ||
+        a.ref.toLowerCase().includes(q) ||
         a.highlights.some((h) => h.toLowerCase().includes(q)) ||
         a.sections.some(
           (s) =>
@@ -329,10 +607,10 @@ export const DocsPortalView: React.FC<Props> = ({
   const activeIdx = activeArticle ? DOC_ARTICLES.findIndex((a) => a.id === activeArticle.id) : -1;
 
   const sectionGroups: { key: DocArticle['section']; title: string; icon: React.ReactNode; badge: string }[] = [
-    { key: 'user', title: 'User Docs', icon: <BookOutlined className="text-pink-400" />, badge: 'Applications' },
-    { key: 'developer', title: 'Developer', icon: <CodeOutlined className="text-cyan-400" />, badge: 'Framework & Debug' },
-    { key: 'admin', title: 'Administration', icon: <SettingOutlined className="text-amber-400" />, badge: 'Ops & DB' },
-    { key: 'security', title: 'Security & Policy', icon: <SafetyCertificateOutlined className="text-emerald-400" />, badge: 'CVE Policy' }
+    { key: 'user', title: 'Panduan Pengguna', icon: <BookOutlined className="text-pink-400" />, badge: 'Aplikasi' },
+    { key: 'developer', title: 'Developer', icon: <CodeOutlined className="text-cyan-400" />, badge: 'ORM & UI' },
+    { key: 'admin', title: 'Administrasi', icon: <SettingOutlined className="text-amber-400" />, badge: 'Settings' },
+    { key: 'security', title: 'Keamanan', icon: <SafetyCertificateOutlined className="text-emerald-400" />, badge: 'Policy' }
   ];
 
   return (
@@ -341,7 +619,7 @@ export const DocsPortalView: React.FC<Props> = ({
         darkMode ? 'bg-[#171923] text-slate-100' : 'bg-slate-50 text-slate-900'
       }`}
     >
-      {/* Odoo.com/documentation/20.0 style top navigation bar */}
+      {/* Top navigation bar */}
       <header
         className={`sticky top-0 z-30 border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 ${
           darkMode ? 'bg-[#1f232e] border-slate-700/80' : 'bg-white border-slate-200 shadow-sm'
@@ -362,7 +640,7 @@ export const DocsPortalView: React.FC<Props> = ({
             {SAKA_VERSION}
           </Tag>
           <span className="hidden md:inline text-[11px] text-slate-400 font-mono">
-            /documentation/{SAKA_VERSION} (Odoo 19/20 Parity)
+            /documentation/{SAKA_VERSION}
           </span>
         </div>
 
@@ -446,25 +724,25 @@ export const DocsPortalView: React.FC<Props> = ({
                   <div className="space-y-2 max-w-2xl">
                     <Space wrap>
                       <Tag color="magenta" className="font-mono font-bold">{SAKA_VERSION}</Tag>
-                      <Tag color="blue">Odoo 20.0 Documentation Style</Tag>
-                      <Tag color="green">Core (Free) + Prime (EE)</Tag>
+                      <Tag color="blue">Panduan Resmi</Tag>
+                      <Tag color="green">Core + Prime</Tag>
                     </Space>
                     <h1 className="text-2xl font-bold tracking-tight m-0">
                       SAKA ERP Documentation Hub
                     </h1>
                     <p className="text-sm text-slate-400 m-0">
-                      Dokumentasi resmi pengguna, developer, dan administrator untuk <strong>SAKA ERP ({SAKA_VERSION})</strong>, disusun mengikuti struktur portal <strong>Odoo Documentation 20.0</strong> lengkap dengan panduan Debug Field Inspector, Inline Autosave Forms, SAKA AI Chat, dan Kebijakan Keamanan CVE.
+                      Panduan untuk pengguna, administrator, dan developer <strong>SAKA ERP ({SAKA_VERSION})</strong>: mulai dari cara memakai aplikasi sehari-hari, pengaturan sistem, sampai cara membangun modul baru.
                     </p>
                   </div>
                   <Space wrap>
                     <Button type="primary" onClick={() => setSelectedArticleId('release-notes')}>
-                      Baca Release {SAKA_VERSION}
+                      Mulai di sini
                     </Button>
                     <Button icon={<BugOutlined />} onClick={() => setSelectedArticleId('dev-debug-fields')}>
-                      Debug Fields (?debug=1)
+                      Komponen & Developer Mode
                     </Button>
                     <Button icon={<RobotOutlined />} onClick={() => setSelectedArticleId('user-ai-chat')}>
-                      SAKA AI Chat Guide
+                      Panduan SAKA-AI
                     </Button>
                   </Space>
                 </div>
@@ -496,7 +774,7 @@ export const DocsPortalView: React.FC<Props> = ({
                               <span className="font-semibold text-sm text-indigo-400">{art.title}</span>
                               <RightOutlined className="text-[10px] text-slate-400" />
                             </div>
-                            <div className="text-[11px] font-mono text-slate-400 mt-0.5">{art.odooRef}</div>
+                            <div className="text-[11px] font-mono text-slate-400 mt-0.5">{art.ref}</div>
                             <p className="text-xs text-slate-400 mt-1 mb-0 line-clamp-2">{art.summary}</p>
                           </div>
                         ))}
@@ -547,7 +825,7 @@ export const DocsPortalView: React.FC<Props> = ({
                   <span>/</span>
                   <span className="font-semibold">{activeArticle.title}</span>
                 </Space>
-                <Tag color="blue" className="font-mono text-[10px]">{activeArticle.odooRef}</Tag>
+                <Tag color="blue" className="font-mono text-[10px]">{activeArticle.ref}</Tag>
               </div>
 
               <div className="space-y-5">

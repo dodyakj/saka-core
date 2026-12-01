@@ -34,7 +34,7 @@ public sealed class ModelInfo
     public bool AllowGenericWrite { get; init; }
     public required IReadOnlyDictionary<string, FieldInfo> Fields { get; init; }
 
-    /// <summary>Odoo display_name: "[CODE] Name" or rec name.</summary>
+    /// <summary>display_name: "[CODE] Name" or rec name.</summary>
     public string DisplayName(object record)
     {
         var name = RecName?.GetValue(record)?.ToString() ?? record.GetType().GetProperty("Id")?.GetValue(record)?.ToString() ?? "";
@@ -43,7 +43,7 @@ public sealed class ModelInfo
     }
 }
 
-/// <summary>Registry of all [SakaModel] classes (Odoo <c>env.registry</c>).</summary>
+/// <summary>Registry of all [SakaModel] classes (<c>env.registry</c>).</summary>
 public sealed class ModelRegistry
 {
     private readonly Dictionary<string, ModelInfo> _models = new(StringComparer.OrdinalIgnoreCase);

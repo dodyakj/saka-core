@@ -1,10 +1,10 @@
 namespace Saka.SharedKernel.Orm;
 
 /*
- * Business hooks for a model — the C# counterpart of Odoo decorators:
- *   @api.onchange / @api.depends (stored compute) → OnChange
- *   @api.constrains                               → ConstrainsAsync
- *   @api.ondelete(at_uninstall=False)             → BeforeUnlinkAsync
+ * Business hooks for a model — the C# model hooks (onchange / constrains / ondelete):
+ *   recompute dependent values after a change → OnChange
+ *   validation rules                          → ConstrainsAsync
+ *   block / prepare deletion                  → BeforeUnlinkAsync
  *
  *   public sealed class PartnerHooks : ModelHooks<Partner>
  *   {

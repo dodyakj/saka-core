@@ -174,7 +174,8 @@ public sealed class CommercialModule : ISakaModule
             var wh = await db.Warehouses.FirstOrDefaultAsync(w => w.Id == req.WarehouseId && w.CompanyId == tenant.CompanyId, ct);
             if (wh is null) return Results.BadRequest(new { error = "Gudang tidak ditemukan." });
 
-            var count = await db.SalesOrders.CountAsync(o => o.CompanyId == tenant.CompanyId, ct);
+            var soNumber = await SequenceService.NextAsync(db, tenant.CompanyId, "sale.order", req.OrderDate,
+                n => db.SalesOrders.AnyAsync(o => o.CompanyId == tenant.CompanyId && o.OrderNumber == n, ct), ct);
             var orderId = Guid.CreateVersion7();
             var lines = new List<SalesOrderLine>();
             decimal subtotal = 0m;
@@ -209,7 +210,7 @@ public sealed class CommercialModule : ISakaModule
                 BranchId = tenant.BranchId,
                 WarehouseId = wh.Id,
                 PartnerId = partner.Id,
-                OrderNumber = $"SO/{req.OrderDate:yyyy/MM}/{(count + 1):0000}",
+                OrderNumber = soNumber,
                 OrderDate = req.OrderDate,
                 Status = "DRAFT",
                 Subtotal = subtotal,
@@ -301,7 +302,8 @@ public sealed class CommercialModule : ISakaModule
             if (order.Status != "DRAFT") return Results.BadRequest(new { error = "Hanya Sales Order DRAFT yang dapat dikonfirmasi." });
 
             order.Status = "CONFIRMED";
-            var doCount = await db.DeliveryOrders.CountAsync(d => d.CompanyId == tenant.CompanyId, ct);
+            var doNumber = await SequenceService.NextAsync(db, tenant.CompanyId, "stock.picking.out", DateOnly.FromDateTime(DateTime.UtcNow),
+                n => db.DeliveryOrders.AnyAsync(d => d.CompanyId == tenant.CompanyId && d.Number == n, ct), ct);
             var doId = Guid.CreateVersion7();
             var itemsById = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, ct);
 
@@ -312,7 +314,7 @@ public sealed class CommercialModule : ISakaModule
                 BranchId = order.BranchId,
                 WarehouseId = order.WarehouseId,
                 SalesOrderId = order.Id,
-                Number = $"DO/{order.OrderDate:yyyy/MM}/{(doCount + 1):0000}",
+                Number = doNumber,
                 DeliveryDate = DateOnly.FromDateTime(DateTime.UtcNow),
                 Status = "DRAFT",
                 Items = order.Lines.Select(l =>
@@ -463,7 +465,8 @@ public sealed class CommercialModule : ISakaModule
             var wh = await db.Warehouses.FirstOrDefaultAsync(w => w.Id == req.WarehouseId && w.CompanyId == tenant.CompanyId, ct);
             if (wh is null) return Results.BadRequest(new { error = "Gudang tidak ditemukan." });
 
-            var count = await db.PurchaseOrders.CountAsync(o => o.CompanyId == tenant.CompanyId, ct);
+            var poNumber = await SequenceService.NextAsync(db, tenant.CompanyId, "purchase.order", req.OrderDate,
+                n => db.PurchaseOrders.AnyAsync(o => o.CompanyId == tenant.CompanyId && o.OrderNumber == n, ct), ct);
             var orderId = Guid.CreateVersion7();
             var lines = new List<PurchaseOrderLine>();
             decimal subtotal = 0m;
@@ -498,7 +501,7 @@ public sealed class CommercialModule : ISakaModule
                 BranchId = tenant.BranchId,
                 WarehouseId = wh.Id,
                 PartnerId = partner.Id,
-                OrderNumber = $"PO/{req.OrderDate:yyyy/MM}/{(count + 1):0000}",
+                OrderNumber = poNumber,
                 OrderDate = req.OrderDate,
                 Status = "DRAFT",
                 Subtotal = subtotal,
@@ -590,7 +593,8 @@ public sealed class CommercialModule : ISakaModule
             if (order.Status != "DRAFT") return Results.BadRequest(new { error = "Hanya Purchase Order DRAFT yang dapat dikonfirmasi." });
 
             order.Status = "CONFIRMED";
-            var grCount = await db.GoodsReceipts.CountAsync(r => r.CompanyId == tenant.CompanyId, ct);
+            var grNumber = await SequenceService.NextAsync(db, tenant.CompanyId, "stock.picking.in", DateOnly.FromDateTime(DateTime.UtcNow),
+                n => db.GoodsReceipts.AnyAsync(r => r.CompanyId == tenant.CompanyId && r.Number == n, ct), ct);
             var grId = Guid.CreateVersion7();
             var itemsById = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, ct);
             var apAccount = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2101-01", ct);
@@ -602,7 +606,7 @@ public sealed class CommercialModule : ISakaModule
                 BranchId = order.BranchId,
                 WarehouseId = order.WarehouseId,
                 PurchaseOrderId = order.Id,
-                Number = $"GR/{order.OrderDate:yyyy/MM}/{(grCount + 1):0000}",
+                Number = grNumber,
                 ReceiptDate = DateOnly.FromDateTime(DateTime.UtcNow),
                 Status = "DRAFT",
                 Items = order.Lines.Select(l =>

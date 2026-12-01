@@ -214,7 +214,7 @@ public sealed class Program
             timestamp = DateTimeOffset.UtcNow
         }));
 
-        // === ODOO-STYLE DATABASE MANAGER API ===
+        // === DATABASE MANAGER API ===
         var dbGroup = app.MapGroup("/api/databases").WithTags("Database Manager");
 
         dbGroup.MapGet("/", (IDatabaseManagerService dbMgr) => Results.Ok(new
@@ -301,7 +301,7 @@ public sealed class Program
             return Results.Ok(ErpModuleCatalog.GetCatalog(lic, reg.PrimePluginLoaded, installedSet, addonManifests));
         }).RequireAuthorization();
 
-        // ir.ui.menu tree for the current user (installed modules, edition, permissions). Odoo: load_menus
+        // ir.ui.menu tree for the current user (installed modules, edition, permissions). load_menus
         app.MapGet("/api/menus", async (HttpContext http, ITenantContext tenant, IConfiguration cfg, ILicenseService lic, PluginRegistry reg, SakaDbContext db, CancellationToken ct) =>
         {
             var addonsDirCfg = cfg["Plugins:AddonsDirectory"] ?? "../../../addons";
@@ -318,6 +318,7 @@ public sealed class Program
                 string.Equals(a.RequiredEdition, "PRIME", StringComparison.OrdinalIgnoreCase) ? "PRIME" : "CORE",
                 mm.Permission, mm.DebugOnly))));
             await MenuCatalog.SyncAsync(db, defs, ct);
+            await SequenceService.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             if (!await db.ConfigParameters.AnyAsync(ct))
             {
                 db.ConfigParameters.AddRange(

@@ -83,7 +83,7 @@ export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs, onOpenDbManage
 
           <p className="text-slate-300 text-base leading-relaxed font-normal m-0">
             Enterprise ERP modern berbasis Dual-Repository (<code className="text-[#5EC4FF]">saka-core</code> &amp;{' '}
-            <code className="text-[#5EC4FF]">saka-prime</code>) dengan alur kerja Odoo 19/20, Inline Autosave Forms,
+            <code className="text-[#5EC4FF]">saka-prime</code>) dengan alur kerja ERP modern, Inline Autosave Forms,
             Developer Field Inspector (<code className="text-[#5EC4FF]">?debug=1</code>), &amp; AI Financial Copilot.
           </p>
 

@@ -1,7 +1,7 @@
 namespace Saka.SharedKernel.Orm;
 
 /*
- * SAKA ORM — Odoo-style model & field declarations for C#.
+ * SAKA ORM — model & field declarations for C#.
  *
  *   [SakaModel("sale.order", "Sales Order", RecName = nameof(OrderNumber), ReadPermission = "sales.order.read")]
  *   public class SalesOrder
@@ -13,34 +13,34 @@ namespace Saka.SharedKernel.Orm;
  *       [One2Many("sale.order.line", "SalesOrderId", "Order Lines")] public List<SalesOrderLine> Lines { get; set; }
  *   }
  *
- * Python Odoo          → SAKA C#
- *   fields.Char        → [Char]        string
- *   fields.Text        → [Text]        string
- *   fields.Integer     → [Integer]     int / long
- *   fields.Float       → [Float]       decimal / double
- *   fields.Monetary    → [Monetary]    decimal
- *   fields.Boolean     → [Boolean]     bool
- *   fields.Date        → [Date]        DateOnly
- *   fields.Datetime    → [Datetime]    DateTimeOffset / DateTime
- *   fields.Selection   → [Selection]   string
- *   fields.Many2one    → [Many2One]    Guid / Guid?  (FK column)
- *   fields.One2many    → [One2Many]    List<T>       (inverse FK on comodel)
- *   fields.Many2many   → [Many2Many]   List<Guid>    (relation table)
- *   fields.Binary      → [Binary]      attachment-backed
+ * Field types → C#:
+ *   Char          → [Char]        string
+ *   Text          → [Text]        string
+ *   Integer       → [Integer]     int / long
+ *   Float         → [Float]       decimal / double
+ *   Monetary      → [Monetary]    decimal
+ *   Boolean       → [Boolean]     bool
+ *   Date          → [Date]        DateOnly
+ *   Datetime      → [Datetime]    DateTimeOffset / DateTime
+ *   Selection     → [Selection]   string
+ *   Many2one      → [Many2One]    Guid / Guid?  (FK column)
+ *   One2many      → [One2Many]    List<T>       (inverse FK on comodel)
+ *   Many2many     → [Many2Many]   List<Guid>    (relation table)
+ *   Binary        → [Binary]      attachment-backed
  * Properties without an attribute are inferred from their CLR type.
  */
 
-/// <summary>Marks an entity as a SAKA model (Odoo <c>_name</c>).</summary>
+/// <summary>Marks an entity as a SAKA model (technical name).</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class SakaModelAttribute(string name, string description) : Attribute
 {
     public string Name { get; } = name;
     public string Description { get; } = description;
-    /// <summary>Property used as display_name (Odoo <c>_rec_name</c>).</summary>
+    /// <summary>Property used as display_name (display name).</summary>
     public string? RecName { get; init; }
     /// <summary>Extra property shown before the rec name, e.g. code → "[C001] Name".</summary>
     public string? CodeField { get; init; }
-    /// <summary>Default ordering, e.g. "OrderDate desc" (Odoo <c>_order</c>).</summary>
+    /// <summary>Default ordering, e.g. "OrderDate desc" .</summary>
     public string? Order { get; init; }
     public string? ReadPermission { get; init; }
     public string? WritePermission { get; init; }
@@ -68,7 +68,7 @@ public abstract class FieldAttribute(FieldType type, string? label) : Attribute
     public bool Technical { get; init; }
     /// <summary>Technical field name override (default: snake_case of the property), e.g. "category_ids".</summary>
     public string? Name { get; init; }
-    /// <summary>Copied by copy() (Odoo <c>copy=</c>). Required strings with Copy=false get a "-COPY" suffix.</summary>
+    /// <summary>Copied by copy() (<c>copy=</c>). Required strings with Copy=false get a "-COPY" suffix.</summary>
     public bool Copy { get; init; } = true;
 }
 
@@ -93,7 +93,7 @@ public sealed class SelectionAttribute(string? label, params string[] options) :
 public sealed class Many2OneAttribute(string comodel, string? label = null) : FieldAttribute(FieldType.Many2One, label)
 {
     public string Comodel { get; } = comodel;
-    /// <summary>"restrict" | "cascade" | "set null" (Odoo ondelete).</summary>
+    /// <summary>"restrict" | "cascade" | "set null" (ondelete).</summary>
     public string OnDelete { get; init; } = "restrict";
 }
 

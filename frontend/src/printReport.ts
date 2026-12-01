@@ -83,7 +83,7 @@ table.lines tr.grp td { background: #EEF2F7; font-weight: 700; }
 .sign .line { border-top: 1px solid #9ca3af; margin-top: 48px; padding-top: 4px; color: #6b7280; }
 .foot { position: fixed; bottom: 0; left: 0; right: 0; font-size: 9px; color: #9ca3af; display: flex; justify-content: space-between; }
 
-/* ---- screen: Odoo-style report preview (A4 sheets on grey) ---- */
+/* ---- screen: report preview (A4 sheets on grey) ---- */
 @media screen {
   body { background: #525659; padding: 64px 0 40px; }
   .doc { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto 24px; padding: 14mm; box-shadow: 0 8px 30px rgba(0,0,0,.35); border-radius: 2px; }
@@ -159,7 +159,7 @@ function printViaIframe(html: string) {
   }, 250);
 }
 
-/** Opens the report preview in a new tab (Odoo-style), with Print / Save PDF in its toolbar. */
+/** Opens the report preview in a new tab , with Print / Save PDF in its toolbar. */
 function openPrint(title: string, body: string, pages = 1) {
   const html = buildHtml(title, body, pages);
   const w = window.open('', '_blank');

@@ -17,7 +17,7 @@ public sealed record UnlinkRequest(List<Guid> Ids);
 public sealed record CopyRequest(Guid Id, Dictionary<string, JsonElement>? Default);
 
 /// <summary>
-/// Odoo-style ORM operations over EF Core (env['model'].search_read / read_group / create / write / unlink).
+/// ORM operations over EF Core (env['model'].search_read / read_group / create / write / unlink).
 /// All operations are company-scoped and permission-checked.
 /// </summary>
 public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenantContext tenant, IEnumerable<IModelHooks> hooks)
@@ -85,7 +85,7 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
     private Task<int> CountTyped<T>(ModelInfo m, JsonElement? domain, CancellationToken ct) where T : class =>
         Filtered<T>(m, domain, false).CountAsync(ct);
 
-    /// <summary>Company scope + domain + implicit [('active','=',True)] unless the domain mentions active (Odoo active_test).</summary>
+    /// <summary>Company scope + domain + implicit [('active','=',True)] unless the domain mentions active.</summary>
     private IQueryable<T> Filtered<T>(ModelInfo m, JsonElement? domain, bool tracking) where T : class
     {
         var q = (IQueryable<T>)Scoped(m, tracking);
@@ -129,7 +129,7 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
 
     public static Guid IdOf(object r) => (Guid)r.GetType().GetProperty("Id")!.GetValue(r)!;
 
-    /// <summary>Odoo read() format; many2one = [id, display_name] resolved in one query per comodel.</summary>
+    /// <summary>read() format; many2one = [id, display_name] resolved in one query per comodel.</summary>
     public async Task<List<Dictionary<string, object?>>> FormatAsync(ModelInfo m, IReadOnlyList<object> rows, IReadOnlyCollection<string>? fields, CancellationToken ct)
     {
         var wanted = (fields is { Count: > 0 } ? fields.Select(f => m.Fields.GetValueOrDefault(f) ?? throw new OrmException($"Field '{f}' tidak ada.")) : m.Fields.Values).ToList();
@@ -271,7 +271,7 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
     // ------------------------------------------------------------------ x2many commands
 
     /// <summary>
-    /// Odoo x2many commands: [0,0,vals] create · [1,id,vals] update · [2,id] delete · [3,id] unlink ·
+    /// x2many commands: [0,0,vals] create · [1,id,vals] update · [2,id] delete · [3,id] unlink ·
     /// [4,id] link · [5] clear · [6,0,ids] replace. Links (3/4/5/6) are many2many only.
     /// </summary>
     private async Task ApplyX2ManyAsync(FieldInfo f, object record, JsonElement raw, CancellationToken ct)
@@ -393,7 +393,7 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
         {
             if (f.Name is "id" or "company_id" || f.Readonly || !f.Stored || f.Property.SetMethod is not { IsPublic: true }) continue;
             var v = f.Property.GetValue(src);
-            if (f.Type == FieldType.One2Many) continue; // Odoo: one2many copy=False by default
+            if (f.Type == FieldType.One2Many) continue; // one2many lines are not duplicated by copy()
             if (f.Type == FieldType.Many2Many)
             {
                 var ids = ((System.Collections.IEnumerable?)v)?.Cast<object>().Select(IdOf).ToList() ?? [];
@@ -534,7 +534,7 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
         }
         catch
         {
-            // all-or-nothing (like an Odoo transaction rollback): drop every pending change, incl. x2many children
+            // all-or-nothing (like a transaction rollback): drop every pending change, incl. x2many children
             db.ChangeTracker.Clear();
             throw;
         }

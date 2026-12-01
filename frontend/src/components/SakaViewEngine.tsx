@@ -44,7 +44,7 @@ import {
 } from '@ant-design/icons';
 
 /* ------------------------------------------------------------------ *
- * SAKA Odoo View Engine
+ * SAKA View Engine
  * Control panel (search facets, filters, group by, favorites, pager,
  * view switcher) + List view (selection, sort, groups with subtotals)
  * + Kanban view (grouped columns). Client-side over a record array.
@@ -57,7 +57,7 @@ const CHART_COLORS = ['#00A1FF', '#714B67', '#13DEB9', '#FFAE1F', '#FA896B', '#5
 const compactNum = (n: number) =>
   Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(1)}M` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}jt` : Math.abs(n) >= 1e3 ? `${(n / 1e3).toFixed(0)}rb` : String(n);
 
-export interface OdooColumn<T> {
+export interface SakaColumn<T> {
   key: string;
   title: string;
   /** Raw value for sort / CSV / subtotal. */
@@ -74,28 +74,28 @@ export interface OdooColumn<T> {
   optional?: 'show' | 'hide';
 }
 
-export interface OdooSearchField<T> {
+export interface SakaSearchField<T> {
   key: string;
   label: string;
   value: (r: T) => string | null | undefined;
 }
 
-export interface OdooFilter<T> {
+export interface SakaFilter<T> {
   key: string;
   label: string;
   predicate: (r: T) => boolean;
-  /** Filters in the same group are OR-ed, different groups AND-ed (Odoo rule). */
+  /** Filters in the same group are OR-ed, different groups AND-ed (rule). */
   group?: string;
   defaultOn?: boolean;
 }
 
-export interface OdooGroupBy<T> {
+export interface SakaGroupBy<T> {
   key: string;
   label: string;
   value: (r: T) => string | null | undefined;
 }
 
-export interface OdooAction<T> {
+export interface SakaAction<T> {
   key: string;
   label: string;
   danger?: boolean;
@@ -103,16 +103,16 @@ export interface OdooAction<T> {
   onClick: (rows: T[]) => void | Promise<void>;
 }
 
-export interface OdooListViewProps<T> {
+export interface SakaListViewProps<T> {
   /** Unique key used to remember view mode etc. */
   viewId: string;
   title: string;
   records: T[];
   rowKey: (r: T) => string;
-  columns: OdooColumn<T>[];
-  searchFields: OdooSearchField<T>[];
-  filters?: OdooFilter<T>[];
-  groupBys?: OdooGroupBy<T>[];
+  columns: SakaColumn<T>[];
+  searchFields: SakaSearchField<T>[];
+  filters?: SakaFilter<T>[];
+  groupBys?: SakaGroupBy<T>[];
   kanbanCard?: (r: T) => React.ReactNode;
   /** Group-by key used for kanban columns when no group by is active. */
   kanbanGroupBy?: string;
@@ -120,9 +120,9 @@ export interface OdooListViewProps<T> {
   onOpen?: (r: T) => void;
   onNew?: () => void;
   newLabel?: string;
-  actions?: OdooAction<T>[];
+  actions?: SakaAction<T>[];
   extraButtons?: React.ReactNode;
-  /** Business-document template for Print action (Odoo report). */
+  /** Business-document template for Print action (report). */
   printDoc?: (r: T) => PrintDoc;
   debugTag?: React.ReactNode;
   pageSize?: number;
@@ -149,7 +149,7 @@ const readStoredView = (id: string, fallback: ViewMode): ViewMode => {
   return v === 'list' || v === 'kanban' || v === 'pivot' || v === 'graph' ? v : fallback;
 };
 
-export function OdooListView<T>(props: OdooListViewProps<T>) {
+export function SakaListView<T>(props: SakaListViewProps<T>) {
   const {
     viewId,
     title,
@@ -273,7 +273,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
   const visibleCols = columns.filter((c) => !hiddenCols.has(c.key));
   const optionalCols = columns.filter((c) => c.optional);
   const sumCols = visibleCols.filter((c) => c.sum && c.value);
-  const sumOf = (rows: T[], c: OdooColumn<T>) => rows.reduce((acc, r) => acc + (Number(c.value!(r)) || 0), 0);
+  const sumOf = (rows: T[], c: SakaColumn<T>) => rows.reduce((acc, r) => acc + (Number(c.value!(r)) || 0), 0);
 
   // ---- search facets ----
   const addSearchFacet = (fieldKey: string, text: string) => {
@@ -291,7 +291,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     setActiveSearchIdx(0);
   };
 
-  const toggleFilter = (f: OdooFilter<T>) => {
+  const toggleFilter = (f: SakaFilter<T>) => {
     const group = f.group ?? f.key;
     setFacets((fs) => {
       const existing = fs.find((x) => x.type === 'filter' && x.group === group) as Extract<Facet, { type: 'filter' }> | undefined;
@@ -301,7 +301,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     });
   };
 
-  const toggleGroupBy = (g: OdooGroupBy<T>) => {
+  const toggleGroupBy = (g: SakaGroupBy<T>) => {
     setCollapsed(new Set());
     setFacets((fs) => {
       const existing = fs.find((x) => x.type === 'groupby') as Extract<Facet, { type: 'groupby' }> | undefined;
@@ -407,7 +407,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
 
   const printList = () => {
     const cols = visibleCols.filter((c) => c.value);
-    const cellText = (r: T, c: OdooColumn<T>) => {
+    const cellText = (r: T, c: SakaColumn<T>) => {
       const v = c.value!(r);
       if (typeof v === 'number' && c.formatSum) {
         const f = c.formatSum(v);
@@ -440,7 +440,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
   };
 
   const filterGroups = useMemo(() => {
-    const out: OdooFilter<T>[][] = [];
+    const out: SakaFilter<T>[][] = [];
     let current = '';
     filters.forEach((f) => {
       const g = f.group ?? f.key;
@@ -460,7 +460,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
       <tr
         key={id}
         onClick={() => onOpen?.(r)}
-        className={`odoo-row border-b border-[#EEF2F6] dark:border-slate-700/40 ${onOpen ? 'cursor-pointer' : ''} ${
+        className={`saka-row border-b border-[#EEF2F6] dark:border-slate-700/40 ${onOpen ? 'cursor-pointer' : ''} ${
           isSel ? 'bg-[#00A1FF]/8' : 'hover:bg-[#00A1FF]/5'
         }`}
       >
@@ -486,7 +486,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     return (
       <React.Fragment key={g.id}>
         <tr
-          className="odoo-group-row cursor-pointer bg-[#F4F7FB] dark:bg-slate-800/60 hover:bg-[#EAF2FB] dark:hover:bg-slate-800 border-b border-[#E0E6EB] dark:border-slate-700/60"
+          className="saka-group-row cursor-pointer bg-[#F4F7FB] dark:bg-slate-800/60 hover:bg-[#EAF2FB] dark:hover:bg-slate-800 border-b border-[#E0E6EB] dark:border-slate-700/60"
           onClick={() =>
             setCollapsed((s) => {
               const n = new Set(s);
@@ -531,7 +531,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     return [...map.entries()];
   }, [sorted, kanbanGroupDef]);
 
-  // ---- pivot / graph model (shared, like Odoo) ----
+  // ---- pivot / graph model (shared, by convention) ----
   const measures = columns.filter((c) => c.sum && c.value);
   const measureKey = measure ?? sumCols[0]?.key ?? measures[0]?.key ?? COUNT;
   const measureCol = measures.find((c) => c.key === measureKey);
@@ -709,7 +709,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
       key={rowKey(r)}
       onClick={() => onOpen?.(r)}
       style={{ animationDelay: `${Math.min(i, 20) * 25}ms` }}
-      className="saka-tile odoo-kanban-card cursor-pointer rounded-xl border border-[#E0E6EB] dark:border-slate-700/70 bg-white dark:bg-[#1A2537] p-3 hover:border-[#00A1FF]"
+      className="saka-tile saka-kanban-card cursor-pointer rounded-xl border border-[#E0E6EB] dark:border-slate-700/70 bg-white dark:bg-[#1A2537] p-3 hover:border-[#00A1FF]"
     >
       {kanbanCard!(r)}
     </div>
@@ -1107,7 +1107,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="odoo-pivot w-full border-collapse text-[13px]">
+              <table className="saka-pivot w-full border-collapse text-[13px]">
                 <thead>
                   {colDim && (
                     <tr className="bg-[#F4F7FB] dark:bg-slate-800/60">
@@ -1142,7 +1142,7 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
                   {pivot.rowLabels.map((rl, ri) => {
                     const rowTotal = measureOf(pivot.rowMap.get(rl)!);
                     return (
-                      <tr key={rl} className="odoo-row" style={{ animationDelay: `${Math.min(ri, 20) * 20}ms` }}>
+                      <tr key={rl} className="saka-row" style={{ animationDelay: `${Math.min(ri, 20) * 20}ms` }}>
                         <th
                           onClick={() => drill([[rowDim.key, rl]])}
                           className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-left font-medium cursor-pointer hover:text-[#00A1FF]"
@@ -1268,8 +1268,8 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
   );
 }
 
-/** Small helper: Odoo status badge colors. */
-export const OdooBadge: React.FC<{ status: string; map?: Record<string, string> }> = ({ status, map }) => {
+/** Small helper: status badge colors. */
+export const SakaBadge: React.FC<{ status: string; map?: Record<string, string> }> = ({ status, map }) => {
   const colors: Record<string, string> = {
     DRAFT: 'default',
     SENT: 'cyan',

@@ -257,7 +257,7 @@ export const AppLauncherView: React.FC<Props> = ({
           </button>
           {onOpenDocs && (
             <button onClick={onOpenDocs} className="text-[#8965E5] hover:underline font-semibold">
-              Buka SAKA Documentation (SAKABETA0.1 · Odoo 20 Parity) →
+              Buka SAKA Documentation (SAKABETA0.1) →
             </button>
           )}
         </div>

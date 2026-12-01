@@ -525,7 +525,7 @@ public sealed class UiMenu
     [Char("Required Permission", Help = "Kosong = semua user; atau kode izin, mis. sales.order.read")]
     public string? Permission { get; set; }
 
-    [Boolean("Debug Mode Only", Help = "Hanya tampil dengan ?debug=1 (Odoo group_no_one)")]
+    [Boolean("Debug Mode Only", Help = "Hanya tampil dengan ?debug=1 (Technical Features)")]
     public bool DebugOnly { get; set; }
 
     [Char("Icon")]
@@ -546,4 +546,41 @@ public sealed class ConfigParameter
     public string Key { get; set; } = string.Empty;
     [Text("Value")]
     public string Value { get; set; } = string.Empty;
+}
+
+[SakaModel("ir.sequence", "Sequence", Order = "Code", ReadPermission = "apps.manage", WritePermission = "apps.manage", AllowGenericWrite = true)]
+public sealed class Sequence
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+
+    [Char("Name", Required = true)]
+    public string Name { get; set; } = string.Empty;
+
+    [Char("Sequence Code", Required = true, Help = "Kode dokumen, mis. sale.order, purchase.order, account.move.out")]
+    public string Code { get; set; } = string.Empty;
+
+    [Char("Prefix", Help = "Token: {yyyy} {yy} {MM} {dd}, mis. SO/{yyyy}/{MM}/")]
+    public string Prefix { get; set; } = string.Empty;
+
+    [Char("Suffix")]
+    public string? Suffix { get; set; }
+
+    [Integer("Sequence Size", Help = "Jumlah digit nomor, mis. 4 → 0001")]
+    public int Padding { get; set; } = 4;
+
+    [Integer("Next Number")]
+    public int NumberNext { get; set; } = 1;
+
+    [Integer("Step")]
+    public int NumberIncrement { get; set; } = 1;
+
+    [Selection("Reset Counter", "none:Tidak pernah", "year:Setiap tahun", "month:Setiap bulan")]
+    public string ResetPeriod { get; set; } = "month";
+
+    [Char("Last Period", Readonly = true)]
+    public string? LastPeriod { get; set; }
+
+    [Boolean("Active")]
+    public bool Active { get; set; } = true;
 }

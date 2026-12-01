@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Saka.Core.Infrastructure.Persistence;
 
-/// <summary>A menu declared by a module (Odoo &lt;menuitem/&gt;).</summary>
+/// <summary>A menu declared by a module (&lt;menuitem/&gt;).</summary>
 public sealed record MenuDef(
     string XmlId,
     string? Parent,
@@ -15,7 +15,7 @@ public sealed record MenuDef(
     bool DebugOnly = false);
 
 /// <summary>
-/// Default menu tree, modelled on Odoo 18/19 (base CE first, then CE apps, then EE apps).
+/// Default menu tree, modelled on 18/19 (base CE first, then CE apps, then EE apps).
 /// Synced with noupdate semantics: missing XML ids are inserted, existing records (user edits) are left alone.
 /// Action keys are interpreted by the web client (see frontend/src/menuActions.ts).
 /// </summary>
@@ -42,7 +42,7 @@ public static class MenuCatalog
         new("base.menu_translation_terms", "base.menu_translation", "Translated Terms", 2, P + "translations", "settings", DebugOnly: true),
         new("base.menu_database_manager", "base.menu_administration", "Database Manager", 20, "dbmanager", "settings", Permission: "apps.manage"),
 
-        // ---- Technical (debug mode only, like group_no_one) ----
+        // ---- Technical (debug mode only) ----
         new("base.menu_custom", "base.menu_administration", "Technical", 100, null, "settings", DebugOnly: true),
         new("mail.menu_discuss", "base.menu_custom", "Discuss", 1, null, "settings", DebugOnly: true),
         new("mail.menu_messages", "mail.menu_discuss", "Messages", 1, P + "messages", "settings", DebugOnly: true),
@@ -73,7 +73,7 @@ public static class MenuCatalog
         new("base.reporting_menuitem", "base.menu_custom", "Reporting", 15, null, "settings", DebugOnly: true),
         new("base.menu_report_action", "base.reporting_menuitem", "Reports", 1, P + "reports", "settings", DebugOnly: true),
         new("base.next_id_5", "base.menu_custom", "Sequences & Identifiers", 21, null, "settings", DebugOnly: true),
-        new("base.menu_ir_sequence", "base.next_id_5", "Sequences", 1, P + "sequences", "settings", DebugOnly: true),
+        new("base.menu_ir_sequence", "base.next_id_5", "Sequences", 1, M + "ir.sequence", "settings", DebugOnly: true),
         new("base.menu_ir_model_data", "base.next_id_5", "External Identifiers", 2, P + "external-ids", "settings", DebugOnly: true),
         new("base.menu_ir_config", "base.menu_custom", "Parameters", 24, null, "settings", DebugOnly: true),
         new("base.ir_config_menu", "base.menu_ir_config", "System Parameters", 1, M + "ir.config_parameter", "settings", DebugOnly: true),
@@ -173,12 +173,22 @@ public static class MenuCatalog
         new("helpdesk.menu_overview", "helpdesk.menu_root", "Overview", 1, "app:helpdesk-sign", "helpdesk-sign", "PRIME")
     ];
 
-    /// <summary>Insert missing menus (noupdate=1). Parents are resolved by XML id; returns number of inserted menus.</summary>
+    /// <summary>Insert missing menus (user edits are kept) and upgrade placeholder actions. Returns the number of changes.</summary>
     public static async Task<int> SyncAsync(SakaDbContext db, IEnumerable<MenuDef> defs, CancellationToken ct = default)
     {
         var all = defs.ToList();
         var existing = await db.UiMenus.ToDictionaryAsync(m => m.XmlId, m => m.Id, StringComparer.OrdinalIgnoreCase, ct);
         var inserted = 0;
+
+        // placeholder menus get their real action once the feature ships (user-set actions are never touched)
+        var byXml = all.ToDictionary(d => d.XmlId, StringComparer.OrdinalIgnoreCase);
+        var placeholders = await db.UiMenus.Where(m => m.Action != null && m.Action.StartsWith("technical:page:")).ToListAsync(ct);
+        foreach (var m in placeholders)
+            if (byXml.TryGetValue(m.XmlId, out var d) && d.Action is { } a && !a.StartsWith("technical:page:"))
+            {
+                m.Action = a;
+                inserted++;
+            }
         // parents before children: keep looping while progress is made
         var pending = all.Where(d => !existing.ContainsKey(d.XmlId)).ToList();
         while (pending.Count > 0)

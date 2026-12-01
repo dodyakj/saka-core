@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Segmented, Spin, Switch, Table, Tag } from 'antd';
 import { DatabaseOutlined } from '@ant-design/icons';
-import { OdooColumn, OdooFilter, OdooGroupBy, OdooListView, OdooSearchField } from '../OdooViewEngine';
+import { SakaColumn, SakaFilter, SakaGroupBy, SakaListView, SakaSearchField } from '../SakaViewEngine';
 import { displayValue, FieldDef, Fields, ModelSummary, orm, OrmRecord } from '../../orm';
 import { GenericForm } from './GenericForm';
 
@@ -58,7 +58,7 @@ const TYPE_COLOR: Record<string, string> = {
   datetime: 'orange'
 };
 
-/** Generic list for any model, built from fields_get (Odoo default list/kanban). */
+/** Generic list for any model, built from fields_get (default list/kanban). */
 const GenericList: React.FC<{
   token: string;
   model: ModelSummary;
@@ -93,7 +93,7 @@ const GenericList: React.FC<{
     void load();
   }, [load]);
 
-  const columns: OdooColumn<OrmRecord>[] = listFields.map(([n, f]) => ({
+  const columns: SakaColumn<OrmRecord>[] = listFields.map(([n, f]) => ({
     key: n,
     title: f.string,
     align: ['monetary', 'float', 'integer'].includes(f.type) ? 'right' : 'left',
@@ -111,19 +111,19 @@ const GenericList: React.FC<{
       ),
     formatSum: f.type === 'monetary' ? (s) => `Rp ${Math.round(s).toLocaleString('id-ID')}` : undefined
   }));
-  const searchFields: OdooSearchField<OrmRecord>[] = listFields
+  const searchFields: SakaSearchField<OrmRecord>[] = listFields
     .filter(([, f]) => ['char', 'many2one', 'selection'].includes(f.type))
     .map(([n, f]) => ({ key: n, label: f.string, value: (r) => displayValue(f, r[n]) }));
-  const groupBys: OdooGroupBy<OrmRecord>[] = Object.entries(fields)
+  const groupBys: SakaGroupBy<OrmRecord>[] = Object.entries(fields)
     .filter(([n, f]) => ['many2one', 'selection', 'boolean'].includes(f.type) && listFields.some(([x]) => x === n))
     .map(([n, f]) => ({ key: n, label: f.string, value: (r) => displayValue(f, r[n]) }));
-  const filters: OdooFilter<OrmRecord>[] = Object.entries(fields)
+  const filters: SakaFilter<OrmRecord>[] = Object.entries(fields)
     .filter(([n, f]) => f.type === 'boolean' && n !== 'active' && listFields.some(([x]) => x === n))
     .map(([n, f]) => ({ key: n, label: f.string, group: n, predicate: (r) => !!r[n] }));
 
   if (!rows) return <div className="py-16 text-center"><Spin /></div>;
   return (
-    <OdooListView<OrmRecord>
+    <SakaListView<OrmRecord>
       key={`${model.model}-${showArchived}`}
       viewId={`technical-${model.model}`}
       title={model.name}
@@ -238,7 +238,7 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, 
         <div className="text-lg font-semibold">{page.label ?? page.key}</div>
         <div className="font-mono text-[12px] text-[#5A6A85]">{PAGE_INFO[page.key] ?? page.key}</div>
         <p className="text-[13px] text-[#5A6A85] max-w-lg mx-auto">
-          Menu ini sudah terdaftar di <code>ir.ui.menu</code> seperti Odoo, tetapi halamannya belum diimplementasikan di SAKA. Fitur ini
+          Menu ini sudah terdaftar di <code>ir.ui.menu</code>, tetapi halamannya belum diimplementasikan di SAKA. Fitur ini
           tercatat di roadmap (docs/ROADMAP.md). Menu dapat dinonaktifkan atau diubah di <strong>Technical → User Interface → Menu Items</strong>.
         </p>
         <Button onClick={() => setPage(null)}>← Models</Button>
@@ -251,7 +251,7 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, 
         <div className="flex items-center gap-2">
           <DatabaseOutlined className="text-[#714B67]" />
           <span className="font-semibold">Models</span>
-          <span className="text-xs text-[#5A6A85]">({models.length}) — setara Odoo Settings → Technical → Models (`ir.model`)</span>
+          <span className="text-xs text-[#5A6A85]">({models.length}) — semua model data yang terdaftar (`ir.model`)</span>
         </div>
         <Table
           size="small"

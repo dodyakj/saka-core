@@ -25,15 +25,15 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Login tanpa akun demo (kredensial di `.env`) | ✅ | ⬜ | ✅ | ⬜ |
 | Home Menu + Search installed apps | ✅ | ✅ | ⬜ | 🟡 |
 | Fix blank page setelah login (React #310) | ✅ | ✅ | ⬜ | 🟡 |
-| Header: hapus pill nav semua-app, bar Odoo *App · submenu* | ✅ | ✅ | ⬜ | 🟡 |
+| Header: hapus pill nav semua-app, bar *App · submenu* | ✅ | ✅ | ⬜ | 🟡 |
 | Sidebar mode: hapus icon rail kiri | ✅ | ⬜ | ⬜ | 🟡 |
 | Home: hapus hero welcome + kartu KPI, langsung grid app | ✅ | ✅ | ⬜ | 🟡 |
 | Animasi UI (transisi halaman, tile, kartu, tabel) | ✅ | 🟡 | ⬜ | 🟡 |
 | Database Manager di URL sendiri `/web/database/manager` | ✅ | ⬜ | ⬜ | ⬜ |
 | Master password DB Manager dari `.env` (tidak tampil di UI) | ✅ | ⬜ | ✅ | ⬜ |
 | Ctrl+K Command Palette, `?debug=1`, Docs portal | ✅ | 🟡 | ⬜ | 🟡 |
-| Breadcrumb Odoo (List › Record) + New/Save/Discard seragam | ⬜ | ⬜ | ⬜ | ⬜ |
-| **View engine Odoo** (`OdooViewEngine.tsx`): search facet + autocomplete, Filters (OR dalam grup, AND antar grup), Group By bertingkat + subtotal, Favorites, pager, List ⇄ Kanban, sort kolom, seleksi + Actions, export CSV aman, kolom opsional | ✅ | ✅ | ⬜ | 🟡 |
+| Breadcrumb (List › Record) + New/Save/Discard seragam | ⬜ | ⬜ | ⬜ | ⬜ |
+| **View engine** (`SakaViewEngine.tsx`): search facet + autocomplete, Filters (OR dalam grup, AND antar grup), Group By bertingkat + subtotal, Favorites, pager, List ⇄ Kanban, sort kolom, seleksi + Actions, export CSV aman, kolom opsional | ✅ | ✅ | ⬜ | 🟡 |
 | View engine dipakai di Sales, Purchase, Inventory (Products & Moves), Invoicing (Invoices, Bills, Journals, COA), Contacts | ✅ | ✅ | ⬜ | 🟡 |
 | Invoicing: klik Journal → drawer detail, klik akun COA → General Ledger | ✅ | ✅ | ⬜ | 🟡 |
 | View engine: Pivot (measure, baris/kolom, flip, heatmap, drill-down ke list, CSV) & Graph (bar/stacked, line, pie, klik → drill-down) | ✅ | ✅ | ⬜ | 🟡 |
@@ -42,15 +42,15 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Attachments: upload drag-drop, list, download, hapus; MinIO (`SAKA_MINIO_*`) atau filestore lokal `/tmp/saka-filestore` | ✅ | 🟡 lokal diuji, MinIO belum | ⬜ | 🟡 |
 | AI Chat: fix 500 (ORDER BY decimal di SQLite), setting provider/model/API key (OpenRouter free default, OpenAI, Anthropic, custom), test koneksi, riwayat percakapan, fallback rule-based | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
 | Home: ikon ramping, label saat hover, drag-drop urutan (animasi geser, tersimpan per browser) | ✅ | ✅ | ⬜ | ✅ |
-| SAKA ORM: atribut field Odoo (m2o, o2m, m2m, selection, monetary…), registry 15 model, API fields_get / name_search / name_get / read, filter company + izin | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
+| SAKA ORM: atribut field (m2o, o2m, m2m, selection, monetary…), registry 15 model, API fields_get / name_search / name_get / read, filter company + izin | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
 | Many2one klik → buka record (Customer/Vendor/Partner), smart button Invoice, Source Document → SO/PO | ✅ | ✅ (m2o & smart button), 🟡 Source Document butuh backend baru | ⬜ | 🟡 |
-| ORM tahap 2: search_read + domain Odoo, search_count, read_group (granularitas tanggal), create/write/unlink (validasi required/selection/m2o, hooks, ondelete restrict, audit, all-or-nothing) | ✅ | ✅ 8 unit test + smoke HTTP | ✅ | 🟡 butuh restart backend |
+| ORM tahap 2: search_read + domain, search_count, read_group (granularitas tanggal), create/write/unlink (validasi required/selection/m2o, hooks, ondelete restrict, audit, all-or-nothing) | ✅ | ✅ 8 unit test + smoke HTTP | ✅ | 🟡 butuh restart backend |
 | ORM tahap 3: command x2many (0–6), domain x2many, active/archive, copy(), schema upgrader aditif, model baru Tags (m2m) & Rekening Bank (o2m) | ✅ | ✅ 3 unit test baru (28 total) | ✅ | 🟡 butuh restart backend |
 | Settings → Technical → Models (debug=1): list & form generik dari fields_get | ✅ | 🟡 UI tampil; data butuh backend baru | ⬜ | 🟡 |
 | Settings → SAKA-AI & Storage; add-on `saka.addon.storage-minio` (MinIO per perusahaan, secret terenkripsi, test koneksi) | ✅ | ✅ API (lokal) · MinIO belum diuji | ⬜ | 🟡 |
-| Menu data-driven `ir.ui.menu` ala Odoo: katalog base CE (Settings + Technical lengkap), app CE & EE, menu dari manifest add-on, sync noupdate, filter modul/izin/debug, editor Menu Items + Submenus, System Parameters, Audit Logs | ✅ | ✅ 1 test (29 total) + browser | ✅ | ✅ live di 5080 |
+| Menu data-driven `ir.ui.menu`: katalog base CE (Settings + Technical lengkap), app CE & EE, menu dari manifest add-on, sync noupdate, filter modul/izin/debug, editor Menu Items + Submenus, System Parameters, Audit Logs | ✅ | ✅ 1 test (29 total) + browser | ✅ | ✅ live di 5080 |
 | Preview lampiran (PDF, gambar, teks) di modal + buka di tab baru / print / download; CSP `frame-src blob:` | ✅ | ✅ browser | ⬜ | ✅ |
-| Print = report preview di tab baru ala Odoo (halaman A4, toolbar Print / Save PDF) untuk SO, PO, Invoice, Journal, list | ✅ | ✅ browser | ⬜ | ✅ |
+| Print = report preview di tab baru (halaman A4, toolbar Print / Save PDF) untuk SO, PO, Invoice, Journal, list | ✅ | ✅ browser | ⬜ | ✅ |
 | SAKA-AI bawaan tanpa model: sapaan, identitas, bantuan, panduan cara pakai, laporan dengan kalimat natural | ✅ | ✅ | ⬜ | 🟡 |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |

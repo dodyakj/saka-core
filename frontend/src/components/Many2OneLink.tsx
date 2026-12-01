@@ -4,7 +4,7 @@ import { ArrowRightOutlined } from '@ant-design/icons';
 import { apiFetch } from '../api';
 import { canOpenModel, modelFromReference, openRecord } from '../openRecord';
 
-/** Odoo many2one "internal link" button (→) placed next to a many2one input. */
+/** many2one "internal link" button (→) placed next to a many2one input. */
 export const Many2OneLink: React.FC<{ model: string; id?: string | null; label?: string }> = ({ model, id, label }) => {
   if (!id || !canOpenModel(model)) return null;
   return (

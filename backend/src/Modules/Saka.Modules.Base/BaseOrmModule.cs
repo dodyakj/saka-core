@@ -11,7 +11,7 @@ using Saka.SharedKernel.Orm;
 namespace Saka.Modules.Base;
 
 /// <summary>
-/// Odoo "base" model API over EF Core — see docs/ORM.md.
+/// Base model API over EF Core — see docs/ORM.md.
 /// fields_get, name_search, name_get, read, search_read, search_count, read_group, create, write, unlink.
 /// </summary>
 public sealed class BaseOrmModule : ISakaModule
@@ -54,7 +54,7 @@ public sealed class BaseOrmModule : ISakaModule
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        var g = endpoints.MapGroup("/api/orm").RequireAuthorization().WithTags("SAKA ORM (Odoo base)");
+        var g = endpoints.MapGroup("/api/orm").RequireAuthorization().WithTags("SAKA ORM (base)");
 
         g.MapGet("/models", (ModelRegistry reg) =>
             Results.Ok(reg.Models.OrderBy(m => m.Name).Select(m => new

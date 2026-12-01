@@ -13,13 +13,13 @@ import {
 import { DeleteOutlined, HistoryOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, StockBalanceRow, StockLedgerRow, Warehouse } from '../types';
-import { OdooListView } from './OdooViewEngine';
+import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
-  OdooAutosaveControls,
-  OdooDebugWrap,
-  OdooFieldLabel
-} from './OdooFormKit';
+  SakaAutosaveControls,
+  SakaDebugWrap,
+  SakaFieldLabel
+} from './SakaFormKit';
 
 interface Props {
   token: string;
@@ -310,7 +310,7 @@ export const InventoryView: React.FC<Props> = ({
             {inFormView ? `/ ${selectedBalance?.sku ?? 'New Product'}` : 'Inventory & Stock Ledger'}
           </span>
           {inFormView && (
-            <OdooAutosaveControls
+            <SakaAutosaveControls
               status={saveStatus}
               lastSavedAt={lastSavedAt}
               isNewDraft={isCreatingNew}
@@ -325,7 +325,7 @@ export const InventoryView: React.FC<Props> = ({
       )}
 
       {tab === 'balances' && !inFormView && (
-        <OdooListView<StockBalanceRow>
+        <SakaListView<StockBalanceRow>
           viewId="inventory-products"
           title="Products"
           records={balances}
@@ -410,13 +410,13 @@ export const InventoryView: React.FC<Props> = ({
 
       {tab === 'balances' && inFormView && (
         <div className="max-w-4xl mx-auto">
-          <div className="odoo-form-sheet p-6 space-y-5">
+          <div className="saka-form-sheet p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
                   Product / SKU
                 </div>
-                <OdooDebugWrap
+                <SakaDebugWrap
                   model="product.template"
                   field="default_code"
                   type="char"
@@ -427,7 +427,7 @@ export const InventoryView: React.FC<Props> = ({
                   <h2 className="text-xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
                     {selectedBalance ? `${selectedBalance.sku} — ${selectedBalance.itemName}` : 'New Product'}
                   </h2>
-                </OdooDebugWrap>
+                </SakaDebugWrap>
               </div>
               {selectedBalance && (
                 <Space>
@@ -442,7 +442,7 @@ export const InventoryView: React.FC<Props> = ({
             </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="SKU / Internal Reference"
                 model="product.template"
                 field="default_code"
@@ -460,7 +460,7 @@ export const InventoryView: React.FC<Props> = ({
             </div>
 
             <div className="space-y-1 md:col-span-2">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Product Name"
                 model="product.template"
                 field="name"
@@ -477,7 +477,7 @@ export const InventoryView: React.FC<Props> = ({
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Unit of Measure (UoM)"
                 model="product.template"
                 field="uom_id"
@@ -495,7 +495,7 @@ export const InventoryView: React.FC<Props> = ({
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Cost (IDR)"
                 model="product.template"
                 field="standard_price"
@@ -515,7 +515,7 @@ export const InventoryView: React.FC<Props> = ({
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Sales Price (IDR)"
                 model="product.template"
                 field="list_price"
@@ -539,7 +539,7 @@ export const InventoryView: React.FC<Props> = ({
       )}
 
       {tab === 'ledgers' && (
-        <OdooListView<StockLedgerRow>
+        <SakaListView<StockLedgerRow>
           viewId="inventory-moves"
           title="Moves History"
           records={ledgers}
@@ -580,7 +580,7 @@ export const InventoryView: React.FC<Props> = ({
         <Form layout="vertical" className="mt-3">
           <Form.Item
             label={
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Perubahan Kuantitas (+ tambah / - kurang)"
                 model="stock.quant"
                 field="inventory_diff_quantity"
@@ -595,7 +595,7 @@ export const InventoryView: React.FC<Props> = ({
           </Form.Item>
           <Form.Item
             label={
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Alasan"
                 model="stock.move"
                 field="reference"

@@ -75,8 +75,8 @@ public sealed class AccountingModule : ISakaModule
             if (req.Subtotal <= 0) return Results.BadRequest(new { error = "Subtotal harus > 0." });
 
             var type = req.InvoiceType == "IN_INVOICE" ? "IN_INVOICE" : "OUT_INVOICE";
-            var count = await db.Invoices.CountAsync(i => i.CompanyId == tenant.CompanyId, ct);
-            var prefix = type == "OUT_INVOICE" ? "INV" : "BILL";
+            var invoiceNumber = await SequenceService.NextAsync(db, tenant.CompanyId, type == "OUT_INVOICE" ? "account.move.out" : "account.move.in", req.InvoiceDate,
+                n => db.Invoices.AnyAsync(i => i.CompanyId == tenant.CompanyId && i.InvoiceNumber == n, ct), ct);
             decimal tax = Math.Round(req.Subtotal * (req.TaxRatePercent / 100m), 4);
 
             var inv = new Invoice
@@ -85,7 +85,7 @@ public sealed class AccountingModule : ISakaModule
                 BranchId = tenant.BranchId,
                 PartnerId = partner.Id,
                 InvoiceType = type,
-                InvoiceNumber = $"{prefix}/{req.InvoiceDate:yyyy/MM}/{(count + 1):0000}",
+                InvoiceNumber = invoiceNumber,
                 InvoiceDate = req.InvoiceDate,
                 DueDate = req.DueDate < req.InvoiceDate ? req.InvoiceDate.AddDays(30) : req.DueDate,
                 Subtotal = req.Subtotal,
@@ -277,8 +277,8 @@ public sealed class AccountingModule : ISakaModule
             if (req.Lines is null || req.Lines.Count == 0)
                 return Results.BadRequest(new { error = "Minimal satu baris jurnal diperlukan." });
 
-            var count = await db.JournalEntries.CountAsync(j => j.CompanyId == tenant.CompanyId, ct);
-            var number = $"JRN/{req.PostingDate:yyyy/MM}/{(count + 1):0000}";
+            var number = await SequenceService.NextAsync(db, tenant.CompanyId, "account.journal.entry", req.PostingDate,
+                n => db.JournalEntries.AnyAsync(j => j.CompanyId == tenant.CompanyId && j.JournalNumber == n, ct), ct);
 
             var journal = new JournalEntry(
                 tenant.CompanyId, tenant.BranchId, number,

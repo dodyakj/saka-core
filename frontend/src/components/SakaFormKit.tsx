@@ -13,7 +13,7 @@ import { DebugLevel } from '../types';
 
 export type AutosaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
-export interface OdooFieldMetaProps {
+export interface SakaFieldMetaProps {
   label: string;
   model: string;
   field: string;
@@ -28,9 +28,9 @@ export interface OdooFieldMetaProps {
 }
 
 /**
- * Odoo-style field label with Developer Mode (?debug=1) technical inspector tooltip.
+ * field label with Developer Mode (?debug=1) technical inspector tooltip.
  */
-export const OdooFieldLabel: React.FC<OdooFieldMetaProps> = ({
+export const SakaFieldLabel: React.FC<SakaFieldMetaProps> = ({
   label,
   model,
   field,
@@ -117,7 +117,7 @@ export const OdooFieldLabel: React.FC<OdooFieldMetaProps> = ({
   );
 };
 
-interface OdooDebugValueProps {
+interface SakaDebugValueProps {
   children: React.ReactNode;
   model: string;
   field: string;
@@ -128,7 +128,7 @@ interface OdooDebugValueProps {
   debugLevel: DebugLevel;
 }
 
-export const OdooDebugWrap: React.FC<OdooDebugValueProps> = ({
+export const SakaDebugWrap: React.FC<SakaDebugValueProps> = ({
   children,
   model,
   field,
@@ -168,7 +168,7 @@ interface AutosaveControlsProps {
   onDiscard: () => void;
 }
 
-export const OdooAutosaveControls: React.FC<AutosaveControlsProps> = ({
+export const SakaAutosaveControls: React.FC<AutosaveControlsProps> = ({
   status,
   lastSavedAt,
   isNewDraft,
@@ -234,9 +234,9 @@ export const OdooAutosaveControls: React.FC<AutosaveControlsProps> = ({
 };
 
 /**
- * Authentic Odoo horizontal pill statusbar positioned above document sheets.
+ * horizontal pill statusbar positioned above document sheets.
  */
-export const OdooStatusbar: React.FC<{
+export const SakaStatusbar: React.FC<{
   stages: { key: string; label: string }[];
   current: string;
 }> = ({ stages, current }) => (
@@ -261,9 +261,9 @@ export const OdooStatusbar: React.FC<{
 );
 
 /**
- * Odoo top-right Smart Button box inside document form sheets.
+ * top-right Smart Button box inside document form sheets.
  */
-export const OdooSmartButton: React.FC<{
+export const SakaSmartButton: React.FC<{
   icon: React.ReactNode;
   value: string | number;
   label: string;
@@ -297,9 +297,9 @@ export const OdooSmartButton: React.FC<{
 };
 
 /**
- * Friendly Odoo Chatter / Activity strip shown beneath Form Sheets.
+ * Chatter / Activity strip shown beneath Form Sheets.
  */
-export const OdooChatterStrip: React.FC<{
+export const SakaChatterStrip: React.FC<{
   docNumber: string;
   subtitle: string;
 }> = ({ docNumber, subtitle }) => (

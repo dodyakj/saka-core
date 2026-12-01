@@ -34,6 +34,7 @@ public sealed class SakaDbContext : DbContext
     public DbSet<PartnerBank> PartnerBanks => Set<PartnerBank>();
     public DbSet<UiMenu> UiMenus => Set<UiMenu>();
     public DbSet<ConfigParameter> ConfigParameters => Set<ConfigParameter>();
+    public DbSet<Sequence> Sequences => Set<Sequence>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
     public DbSet<DeliveryOrder> DeliveryOrders => Set<DeliveryOrder>();
@@ -206,6 +207,13 @@ public sealed class SakaDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => x.XmlId).IsUnique();
             b.HasMany(x => x.Children).WithOne().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Sequence>(b =>
+        {
+            b.ToTable("sequences", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
         });
 
         modelBuilder.Entity<ConfigParameter>(b =>

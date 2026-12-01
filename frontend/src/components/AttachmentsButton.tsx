@@ -35,7 +35,7 @@ interface StorageInfo {
 
 interface Props {
   token: string;
-  /** Odoo-style res_model, e.g. sale.order, purchase.order, account.move */
+  /** res_model, e.g. sale.order, purchase.order, account.move */
   model: string;
   resId: string;
   title?: string;
@@ -70,7 +70,7 @@ const iconFor = (a: Attachment) => {
   return <FileOutlined className="text-[#5A6A85]" />;
 };
 
-/** Paperclip button (Odoo chatter style) + drawer with drag-drop upload. */
+/** Paperclip button (chatter style) + drawer with drag-drop upload. */
 export const AttachmentsButton: React.FC<Props> = ({ token, model, resId, title, onMessage }) => {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Attachment[]>([]);

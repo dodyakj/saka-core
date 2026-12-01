@@ -274,7 +274,7 @@ export const DatabaseManagerView: React.FC<Props> = ({
           </Form.Item>
           <Form.Item>
             <Checkbox checked={loadDemoData} onChange={(e) => setLoadDemoData(e.target.checked)}>
-              <strong>Load Demo Data</strong> (Centang untuk mengisi contoh Pelanggan, Vendor, SKU, Sales, Purchase &amp; Invoice seperti Odoo Demo)
+              <strong>Load Demo Data</strong> (Centang untuk mengisi contoh Pelanggan, Vendor, SKU, Sales, Purchase &amp; Invoice untuk uji coba)
             </Checkbox>
           </Form.Item>
         </Form>

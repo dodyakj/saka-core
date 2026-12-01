@@ -24,7 +24,7 @@ export interface ErpAppDescriptor {
   edition: 'CORE' | 'PRIME';
   featureCode: string;
   description: string;
-  odooEquivalent: string;
+  tagline: string;
   isFreeInCore: boolean;
   isActive: boolean;
   isInstalled: boolean;

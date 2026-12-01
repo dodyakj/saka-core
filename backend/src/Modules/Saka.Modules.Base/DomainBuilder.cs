@@ -12,7 +12,7 @@ public sealed class OrmException(string message, int status = 400) : Exception(m
 }
 
 /// <summary>
-/// Odoo domain → EF Core expression tree.
+/// domain → EF Core expression tree.
 /// Grammar: [ term, ... ] with prefix operators "&amp;", "|", "!" (Polish notation, implicit AND).
 /// Leaf: [ "field" | "m2o_field.sub_field", operator, value ].
 /// Operators: = != &gt; &gt;= &lt; &lt;= in "not in" like "not like" ilike "not ilike" "=like" "=ilike".
@@ -204,7 +204,7 @@ public sealed class DomainBuilder(ModelRegistry registry, Func<ModelInfo, IQuery
 
     private static ConstantExpression Constant(JsonElement v, Type t, string field) => Expression.Constant(ConvertValue(v, t, field), t);
 
-    /// <summary>JSON value → CLR value of the field type (false/null → null or default, like Odoo).</summary>
+    /// <summary>JSON value → CLR value of the field type (false/null → null or default, by convention).</summary>
     public static object? ConvertValue(JsonElement v, Type t, string field)
     {
         var under = Nullable.GetUnderlyingType(t);

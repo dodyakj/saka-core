@@ -1,8 +1,8 @@
-# SAKA ORM — Odoo-style models & fields in C#
+# SAKA ORM — Models & fields in C#
 
-SAKA declares models the way Odoo does, but as C# attributes on EF Core entities.
+SAKA declares business models as C# attributes on EF Core entities.
 The registry (`Saka.SharedKernel.Orm.ModelRegistry`) reads them at startup and the
-`saka.core.base` module (`Saka.Modules.Base`) exposes the generic Odoo base API.
+`saka.core.base` module (`Saka.Modules.Base`) exposes a generic model API (search, read, group, create, write, delete).
 
 ## Declaring a model
 
@@ -10,8 +10,8 @@ The registry (`Saka.SharedKernel.Orm.ModelRegistry`) reads them at startup and t
 using Saka.SharedKernel.Orm;
 
 [SakaModel("sale.order", "Sales Order",
-    RecName = nameof(OrderNumber),            // _rec_name
-    Order = "OrderDate desc",                 // _order
+    RecName = nameof(OrderNumber),            // field used as display name
+    Order = "OrderDate desc",                 // default sort
     ReadPermission = "sales.order.read",
     WritePermission = "sales.order.write")]
 public sealed class SalesOrder
@@ -38,21 +38,21 @@ public sealed class SalesOrder
 
 ## Field types
 
-| Odoo (Python)      | SAKA (C#)            | CLR type                     | Notes |
+| Field type         | SAKA (C#)            | CLR type                     | Notes |
 |--------------------|----------------------|------------------------------|-------|
-| `fields.Char`      | `[Char]`             | `string`                     | `Size` |
-| `fields.Text`      | `[Text]`             | `string`                     | |
-| `fields.Integer`   | `[Integer]`          | `int`, `long`                | |
-| `fields.Float`     | `[Float]`            | `decimal`, `double`          | `Digits` |
-| `fields.Monetary`  | `[Monetary]`         | `decimal`                    | `CurrencyField` |
-| `fields.Boolean`   | `[Boolean]`          | `bool`                       | |
-| `fields.Date`      | `[Date]`             | `DateOnly`                   | |
-| `fields.Datetime`  | `[Datetime]`         | `DateTimeOffset`, `DateTime` | |
-| `fields.Selection` | `[Selection]`        | `string` / enum              | `"KEY:Label"` pairs |
-| `fields.Many2one`  | `[Many2One(comodel)]`| `Guid` / `Guid?`             | `OnDelete` = restrict / cascade / set null |
-| `fields.One2many`  | `[One2Many(comodel, inverse)]` | `List<T>`          | inverse = FK property on the comodel |
-| `fields.Many2many` | `[Many2Many(comodel)]` | `List<Guid>`               | `Relation`, `Column1`, `Column2` |
-| `fields.Binary`    | `[Binary]`           | —                            | use Attachments (`ir.attachment`) |
+| Short text         | `[Char]`             | `string`                     | `Size` |
+| Long text          | `[Text]`             | `string`                     | |
+| Whole number       | `[Integer]`          | `int`, `long`                | |
+| Decimal number     | `[Float]`            | `decimal`, `double`          | `Digits` |
+| Amount (IDR)       | `[Monetary]`         | `decimal`                    | `CurrencyField` |
+| Yes / No           | `[Boolean]`          | `bool`                       | |
+| Date               | `[Date]`             | `DateOnly`                   | |
+| Date & time        | `[Datetime]`         | `DateTimeOffset`, `DateTime` | |
+| Choice list        | `[Selection]`        | `string` / enum              | `"KEY:Label"` pairs |
+| Link to one record | `[Many2One(comodel)]`| `Guid` / `Guid?`             | `OnDelete` = restrict / cascade / set null |
+| Child lines        | `[One2Many(comodel, inverse)]` | `List<T>`          | inverse = FK property on the comodel |
+| Link to many records | `[Many2Many(comodel)]` | `List<Guid>`               | `Relation`, `Column1`, `Column2` |
+| File               | `[Binary]`           | —                            | use Attachments (`ir.attachment`) |
 
 All attributes accept `Required`, `Readonly`, `Help`, and `Technical` (hide from the API).
 Properties without an attribute are inferred from their CLR type. A `Guid` without
@@ -61,7 +61,7 @@ or ApiKey are **never** exposed.
 
 ## Base API (`/api/orm`, JWT required)
 
-| Odoo                     | SAKA endpoint                                   | Body / result |
+| Operation                | SAKA endpoint                                   | Body / result |
 |--------------------------|-------------------------------------------------|---------------|
 | `ir.model`               | `GET /api/orm/models`                           | model, name, fields, rec_name, writable |
 | `fields_get()`           | `GET /api/orm/{model}/fields_get`               | `{ field: { type, string, required, readonly, store, relation, relation_field, selection } }` |
@@ -77,7 +77,7 @@ or ApiKey are **never** exposed.
 
 ### Domain
 
-Odoo Polish notation, with an implicit AND:
+Prefix (Polish) notation, with an implicit AND between terms:
 
 ```json
 ["|", ["status", "=", "CONFIRMED"], ["partner_id.name", "ilike", "garuda"]]
@@ -111,7 +111,7 @@ Odoo Polish notation, with an implicit AND:
 
 ### One2many / many2many commands
 
-Same as Odoo:
+Commands for relational fields:
 
 | Command        | Meaning                                    | o2m | m2m |
 |----------------|--------------------------------------------|-----|-----|
@@ -140,7 +140,7 @@ Same as Odoo:
 ### Archive & duplicate
 
 - **active:** models with an `active` field are filtered to `active = true` automatically, unless the
-  domain mentions `active` (Odoo `active_test`). For example, `["active", "in", [true, false]]` shows archived records too.
+  domain mentions `active`. For example, `["active", "in", [true, false]]` shows archived records too.
 - **Archive endpoints:** `POST /{model}/action_archive` and `/{model}/action_unarchive` take `{ "ids": [...] }`.
 - **copy():** `POST /{model}/copy` takes `{ "id": "...", "default": {...} }`.
   - Stored fields are duplicated and the rec name gets " (copy)".
@@ -151,12 +151,12 @@ Same as Odoo:
 
 The database is created with `EnsureCreated`. On every startup, `SchemaUpgrader` compares the EF model with the
 database and **only adds** what is missing (new tables with their indexes/FKs, new columns), much like
-`odoo -u module` for new fields.
+a module upgrade for new fields.
 - A new NOT NULL column gets its default from the entity initializer, e.g. `Active = true`.
 - Nothing is ever dropped or altered.
 - It works on SQLite and PostgreSQL, because the SQL comes from EF's own generator.
 
-### Hooks (`@api.onchange` / `@api.constrains` / `@api.ondelete`)
+### Hooks (OnChange / Constrains / BeforeUnlink)
 
 ```csharp
 public sealed class PartnerHooks : ModelHooks<Partner>
@@ -194,7 +194,7 @@ Errors are returned as `{ "error": "…" }` with status 400 (invalid input), 403
 
 ## Web client
 
-- **Settings → Technical → Models** (only with `?debug=1`, like Odoo) lists every model.
+- **Settings → Technical → Models** (only with `?debug=1`) lists every model.
   - Each model has a **Records** tab and a **Fields** tab.
   - Records use a generic list (list/kanban/pivot/graph view engine, filters and group-by from `fields_get`).
   - A generic form shows a widget per field type:
@@ -206,7 +206,7 @@ Errors are returned as `{ "error": "…" }` with status 400 (invalid input), 403
 
 - `openRecord(model, id)` (`frontend/src/openRecord.ts`) opens any record that has a form
   (`res.partner`, `sale.order`, `purchase.order`, `account.move`).
-- `<Many2OneField model id label>` wraps a many2one input with Odoo's internal-link (→) button.
+- `<Many2OneField model id label>` wraps a many2one input with an internal-link (→) button.
 - `<Many2OneValue>` renders a read-only many2one as a link.
 - `<ReferenceLink reference>` opens a Source Document such as `SO/…` or `PO/…` through `name_search`.
 
@@ -226,11 +226,11 @@ Errors are returned as `{ "error": "…" }` with status 400 (invalid input), 403
 
 ## Menus (`ir.ui.menu`)
 
-Menus are database records, as in Odoo: `name`, `parent_id`, `sequence`, `action`, `module_id`, `xml_id`,
+Menus are database records: `name`, `parent_id`, `sequence`, `action`, `module_id`, `xml_id`,
 `edition` (CE/EE), `permission`, `debug_only` and `active`, plus the one2many `child_ids` (Submenus).
 
 - **Declaration**
-  - Core modules: `MenuCatalog.Defaults` (`Saka.Core.Infrastructure/Persistence/MenuCatalog.cs`), modelled on the Odoo 18/19 tree.
+  - Core modules: `MenuCatalog.Defaults` (`Saka.Core.Infrastructure/Persistence/MenuCatalog.cs`), organised as: base Settings & Technical, Community apps, Prime apps.
     It covers base CE (Settings → General Settings, Users & Companies, Translations, **Technical** with Discuss, Activities,
     Email, Phone/SMS, Actions, IAP, User Interface, Database Structure, Automation, Reporting, Sequences & Identifiers,
     Parameters, Security, Privacy, Resource, Calendar), the CE apps (Sales, Purchase, Inventory, Invoicing, Contacts,
@@ -244,7 +244,7 @@ Menus are database records, as in Odoo: `name`, `parent_id`, `sequence`, `action
 - **Sync (noupdate=1):** missing XML ids are inserted on each `/api/menus` call. Existing records are never overwritten,
   so renaming, re-sequencing or deactivating a menu in **Technical → User Interface → Menu Items** is kept.
 - **Visibility** (`GET /api/menus`): the menu is active, its module/add-on is installed for the company, the user has
-  `permission`, and its parent is visible. `debug_only` menus show only with `?debug=1` (Odoo `group_no_one`).
+  `permission`, and its parent is visible. `debug_only` menus show only with `?debug=1` (Technical Features).
 - **Actions** (interpreted by `frontend/src/menuActions.ts`):
 
 | Action                        | Opens |
@@ -254,7 +254,7 @@ Menus are database records, as in Odoo: `name`, `parent_id`, `sequence`, `action
 | `settings:<tab>`              | a Settings tab (`ai`, `storage`, `groups`, `superadmin`, `general`, `security`, `technical`) |
 | `technical:models`            | Technical → Models |
 | `technical:model:<model>`     | the generic list/form of a model (inside the current app, e.g. Contacts → Contact Tags) |
-| `technical:page:<key>`        | a page that is not implemented yet (placeholder listing the Odoo model it corresponds to) |
+| `technical:page:<key>`        | a page that is not implemented yet (placeholder describing the planned feature) |
 | `dbmanager`                   | `/web/database/manager` |
 
 - **Other technical models:** `ir.config_parameter` (System Parameters) and `saka.audit.log` (Audit Logs, read-only).

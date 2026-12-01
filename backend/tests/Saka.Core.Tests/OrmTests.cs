@@ -324,4 +324,30 @@ public sealed class OrmTests : IAsyncLifetime
         var children = (await orm.FormatAsync(m, await orm.ByIdsAsync(m, [technical.Id], default, includeO2m: true), ["child_ids"], default))[0]["child_ids"];
         Assert.True(((List<Guid>)children!).Count >= 15);
     }
+
+    [Fact]
+    public async Task SequenceService_NumbersAreUnique_SkipExisting_AndResetMonthly()
+    {
+        var company = DatabaseSeeder.DefaultCompanyId;
+        Task<bool> Exists(string n) => _db.SalesOrders.AnyAsync(o => o.CompanyId == company && o.OrderNumber == n);
+        var dec = new DateOnly(2026, 12, 15);
+
+        // seed data already has SO/2026/12/0001 and 0002 → the sequence must skip them
+        var a = await SequenceService.NextAsync(_db, company, "sale.order", dec, Exists);
+        var b = await SequenceService.NextAsync(_db, company, "sale.order", dec, Exists);
+        Assert.Equal("SO/2026/12/0003", a);
+        Assert.Equal("SO/2026/12/0004", b);
+
+        // new month → counter resets
+        Assert.Equal("SO/2027/01/0001", await SequenceService.NextAsync(_db, company, "sale.order", new DateOnly(2027, 1, 2), Exists));
+        await _db.SaveChangesAsync();
+
+        // admin changes prefix & padding through the ORM; numbering follows
+        var orm = Orm([.. AllPerms, "apps.manage"]);
+        var m = orm.Model("ir.sequence", write: true);
+        var seq = await _db.Sequences.AsNoTracking().SingleAsync(x => x.CompanyId == company && x.Code == "sale.order");
+        await orm.WriteAsync(m, [seq.Id], V("""{"prefix":"PJ-{yy}{MM}-","padding":3}"""), default);
+        _db.ChangeTracker.Clear();
+        Assert.Equal("PJ-2701-002", await SequenceService.NextAsync(_db, company, "sale.order", new DateOnly(2027, 1, 20), Exists));
+    }
 }

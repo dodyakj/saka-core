@@ -212,7 +212,7 @@ public static class SecurityPolicyCatalog
         policyVersion = "2026.1",
         contact = "security@saka-erp.local",
         triageSlaHours = 48,
-        referenceStandard = "Odoo Security Model & Responsible Disclosure (#non-qualifying parity)",
+        referenceStandard = "SAKA Security Model & Responsible Disclosure (non-qualifying list)",
         hardeningControls = new[]
         {
             "Multi-Tenant CompanyId Query Isolation (Anti-IDOR)",

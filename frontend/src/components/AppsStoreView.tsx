@@ -119,7 +119,7 @@ export const AppsStoreView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {/* Odoo Apps Control Panel */}
+      {/* Apps Control Panel */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
         <div className="flex items-center gap-3 flex-wrap">
           <span className="text-base font-bold">SAKA Apps Store</span>
@@ -177,7 +177,7 @@ export const AppsStoreView: React.FC<Props> = ({
       </Space>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Odoo Apps Category Sidebar */}
+        {/* Apps Category Sidebar */}
         <div className="lg:col-span-3 space-y-1">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 pb-1">
             Categories
@@ -213,7 +213,7 @@ export const AppsStoreView: React.FC<Props> = ({
           </Card>
         </div>
 
-        {/* Odoo Apps Card Grid */}
+        {/* Apps Card Grid */}
         <div className="lg:col-span-9 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map((app) => {
             const lockedByPrime = app.edition === 'PRIME' && !app.isActive;
@@ -253,7 +253,7 @@ export const AppsStoreView: React.FC<Props> = ({
                 </div>
 
                 <div className="pt-3 border-t border-slate-700/20 flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono text-slate-400 truncate">{app.odooEquivalent}</span>
+                  <span className="text-[10px] font-mono text-slate-400 truncate">{app.tagline}</span>
                   <Space size="small">
                     {app.isInstalled ? (
                       <>

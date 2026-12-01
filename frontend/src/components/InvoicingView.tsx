@@ -25,15 +25,15 @@ import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
 import { PendingRecord } from '../openRecord';
 import { Many2OneField, ReferenceLink } from './Many2OneLink';
-import { OdooListView } from './OdooViewEngine';
+import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
-  OdooAutosaveControls,
-  OdooChatterStrip,
-  OdooDebugWrap,
-  OdooFieldLabel,
-  OdooStatusbar
-} from './OdooFormKit';
+  SakaAutosaveControls,
+  SakaChatterStrip,
+  SakaDebugWrap,
+  SakaFieldLabel,
+  SakaStatusbar
+} from './SakaFormKit';
 
 export type InvoicingSubTab = 'customer' | 'vendor' | 'journals' | 'coa';
 
@@ -402,7 +402,7 @@ export const InvoicingView: React.FC<Props> = ({
             {inFormView ? `/ ${selectedInvoice?.invoiceNumber ?? 'New Draft'}` : 'Invoicing (SAKA Core — Free)'}
           </span>
           {inFormView && (
-            <OdooAutosaveControls
+            <SakaAutosaveControls
               status={saveStatus}
               lastSavedAt={lastSavedAt}
               isNewDraft={isCreatingNew}
@@ -426,7 +426,7 @@ export const InvoicingView: React.FC<Props> = ({
       )}
 
       {(subTab === 'customer' || subTab === 'vendor') && !inFormView && (
-        <OdooListView<InvoiceDto>
+        <SakaListView<InvoiceDto>
           key={subTab}
           viewId={`invoicing-${subTab}`}
           printDoc={invoiceDoc}
@@ -541,7 +541,7 @@ export const InvoicingView: React.FC<Props> = ({
               )}
             </Space>
 
-            <OdooDebugWrap
+            <SakaDebugWrap
               model="account.move"
               field="state"
               type="selection"
@@ -549,7 +549,7 @@ export const InvoicingView: React.FC<Props> = ({
               dbColumn="status"
               debugLevel={debugLevel}
             >
-              <OdooStatusbar
+              <SakaStatusbar
                 current={activeStatus}
                 stages={[
                   { key: 'DRAFT', label: 'Draft' },
@@ -557,15 +557,15 @@ export const InvoicingView: React.FC<Props> = ({
                   { key: 'PAID', label: 'Paid' }
                 ]}
               />
-            </OdooDebugWrap>
+            </SakaDebugWrap>
           </div>
 
-          <div className="odoo-form-sheet p-6 space-y-5">
+          <div className="saka-form-sheet p-6 space-y-5">
             <div className="border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
                 {invoiceType === 'IN_INVOICE' ? 'Vendor Bill' : 'Customer Invoice'}
               </div>
-              <OdooDebugWrap
+              <SakaDebugWrap
                 model="account.move"
                 field="name"
                 type="char"
@@ -576,13 +576,13 @@ export const InvoicingView: React.FC<Props> = ({
                 <h2 className="text-2xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
                   {selectedInvoice ? selectedInvoice.invoiceNumber : `New ${invoiceType === 'IN_INVOICE' ? 'Vendor Bill' : 'Customer Invoice'}`}
                 </h2>
-              </OdooDebugWrap>
+              </SakaDebugWrap>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label={invoiceType === 'IN_INVOICE' ? 'Vendor' : 'Customer'}
                     model="account.move"
                     field="partner_id"
@@ -611,7 +611,7 @@ export const InvoicingView: React.FC<Props> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Untaxed Subtotal (IDR)"
                     model="account.move"
                     field="amount_untaxed"
@@ -637,7 +637,7 @@ export const InvoicingView: React.FC<Props> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Source Document"
                     model="account.move"
                     field="invoice_origin"
@@ -664,7 +664,7 @@ export const InvoicingView: React.FC<Props> = ({
 
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Invoice / Bill Date"
                     model="account.move"
                     field="invoice_date"
@@ -687,7 +687,7 @@ export const InvoicingView: React.FC<Props> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="Due Date"
                     model="account.move"
                     field="invoice_date_due"
@@ -710,7 +710,7 @@ export const InvoicingView: React.FC<Props> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <OdooFieldLabel
+                  <SakaFieldLabel
                     label="PPN (%)"
                     model="account.move"
                     field="tax_rate"
@@ -738,22 +738,22 @@ export const InvoicingView: React.FC<Props> = ({
             <div className="flex justify-end">
               <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <OdooFieldLabel label="Untaxed Amount:" model="account.move" field="amount_untaxed" type="monetary" readonly debugLevel={debugLevel} />
+                  <SakaFieldLabel label="Untaxed Amount:" model="account.move" field="amount_untaxed" type="monetary" readonly debugLevel={debugLevel} />
                   <span>Rp {formatIDR(subtotal)}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <OdooFieldLabel label={`PPN (${taxRate}%):`} model="account.move" field="amount_tax" type="monetary" dbTable="commercial.invoices" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
+                  <SakaFieldLabel label={`PPN (${taxRate}%):`} model="account.move" field="amount_tax" type="monetary" dbTable="commercial.invoices" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
                   <span>Rp {formatIDR(liveTaxAmount)}</span>
                 </div>
                 <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">
-                  <OdooFieldLabel label="Grand Total:" model="account.move" field="amount_total" type="monetary" dbTable="commercial.invoices" dbColumn="grand_total" readonly debugLevel={debugLevel} />
+                  <SakaFieldLabel label="Grand Total:" model="account.move" field="amount_total" type="monetary" dbTable="commercial.invoices" dbColumn="grand_total" readonly debugLevel={debugLevel} />
                   <span className="text-[#00A1FF]">Rp {formatIDR(liveGrandTotal)}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <OdooChatterStrip
+          <SakaChatterStrip
             docNumber={selectedInvoice?.invoiceNumber ?? 'New Draft'}
             subtitle={`Document status: ${activeStatus} · Auto-journal on Post & Payment`}
           />
@@ -761,7 +761,7 @@ export const InvoicingView: React.FC<Props> = ({
       )}
 
       {subTab === 'journals' && (
-        <OdooListView<JournalEntryDto>
+        <SakaListView<JournalEntryDto>
           viewId="invoicing-journals"
           printDoc={(j) => journalDoc(j, accounts)}
           title="Journal Entries"
@@ -799,7 +799,7 @@ export const InvoicingView: React.FC<Props> = ({
       )}
 
       {subTab === 'coa' && (
-        <OdooListView<ChartOfAccount>
+        <SakaListView<ChartOfAccount>
           viewId="invoicing-coa"
           title="Chart of Accounts"
           records={accounts}
@@ -846,7 +846,7 @@ export const InvoicingView: React.FC<Props> = ({
                 {detailJournal.lines.map((l) => {
                   const acc = accounts.find((x) => x.id === l.accountId);
                   return (
-                    <tr key={l.id} className="odoo-row border-b border-[#EEF2F6] dark:border-slate-700/40">
+                    <tr key={l.id} className="saka-row border-b border-[#EEF2F6] dark:border-slate-700/40">
                       <td className="py-2">
                         <button type="button" className="text-left hover:underline" onClick={() => acc && setDetailAccount(acc)}>
                           <span className="font-mono text-[#00A1FF] mr-1.5">{acc?.code}</span>
@@ -909,7 +909,7 @@ export const InvoicingView: React.FC<Props> = ({
                     <tr><td colSpan={6} className="py-8 text-center text-[#5A6A85]">Belum ada mutasi.</td></tr>
                   )}
                   {rows.map(({ j, l, balance }) => (
-                    <tr key={l.id} className="odoo-row border-b border-[#EEF2F6] dark:border-slate-700/40 cursor-pointer hover:bg-[#00A1FF]/5" onClick={() => { setDetailAccount(null); setDetailJournal(j); }}>
+                    <tr key={l.id} className="saka-row border-b border-[#EEF2F6] dark:border-slate-700/40 cursor-pointer hover:bg-[#00A1FF]/5" onClick={() => { setDetailAccount(null); setDetailJournal(j); }}>
                       <td className="py-2 font-mono">{j.postingDate}</td>
                       <td className="py-2 font-mono text-[#00A1FF]">{j.journalNumber}</td>
                       <td className="py-2 text-[#5A6A85]">{l.description || j.description || '—'}</td>

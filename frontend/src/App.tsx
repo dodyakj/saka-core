@@ -628,7 +628,7 @@ export function App() {
   const aiChatInstalled = apps.some((a) => a.id === 'ai-chat' && a.isInstalled);
 
   const commandActions: CommandAction[] = [
-    { id: 'home', label: 'Odoo Home App Menu (9-Dots)', category: 'Navigasi', onSelect: () => setActiveApp('home') },
+    { id: 'home', label: 'Home App Menu (9-Dots)', category: 'Navigasi', onSelect: () => setActiveApp('home') },
     { id: 'sales', label: 'Sales Orders & Quotations', category: 'Sales (Core)', onSelect: () => { setActiveApp('sales'); setSalesTab('orders'); } },
     { id: 'sales-inv', label: 'Sales: Orders to Invoice', category: 'Sales (Core)', onSelect: () => { setActiveApp('sales'); setSalesTab('to-invoice'); } },
     { id: 'purchase', label: 'Purchase Orders & Goods Receipt', category: 'Purchase (Core)', onSelect: () => setActiveApp('purchase') },
@@ -720,7 +720,7 @@ export function App() {
                 shape="circle"
                 icon={<AppstoreOutlined className="text-base text-[#00A1FF]" />}
                 onClick={() => setActiveApp(activeApp === 'home' ? 'sales' : 'home')}
-                title="Odoo Home App Menu (9-Dots)"
+                title="Home App Menu (9-Dots)"
                 className="bg-[#00A1FF]/10 hover:bg-[#00A1FF]/20 shrink-0"
               />
 
@@ -896,7 +896,7 @@ export function App() {
             </div>
           </div>
 
-          {/* Tier 2 MaterialM Horizontal Pill Navigation & Odoo Module Submenus */}
+          {/* Tier 2 MaterialM Horizontal Pill Navigation & Module Submenus */}
           {layoutMode === 'horizontal' && activeApp !== 'home' && (
             <div
               className={`border-t px-4 ${

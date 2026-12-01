@@ -12,13 +12,13 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Partner } from '../types';
 import { PendingRecord } from '../openRecord';
-import { OdooListView } from './OdooViewEngine';
+import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
-  OdooAutosaveControls,
-  OdooDebugWrap,
-  OdooFieldLabel
-} from './OdooFormKit';
+  SakaAutosaveControls,
+  SakaDebugWrap,
+  SakaFieldLabel
+} from './SakaFormKit';
 
 interface Props {
   token: string;
@@ -264,7 +264,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
 
   if (!inFormView) {
     return (
-      <OdooListView<Partner>
+      <SakaListView<Partner>
         viewId="contacts"
         title="Contacts"
         records={partners}
@@ -356,7 +356,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             {inFormView ? `/ ${selected?.name ?? 'New Contact'}` : 'CRM & Contacts (Customers / Vendors)'}
           </span>
           {inFormView && (
-            <OdooAutosaveControls
+            <SakaAutosaveControls
               status={saveStatus}
               lastSavedAt={lastSavedAt}
               isNewDraft={isCreatingNew}
@@ -371,14 +371,14 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
 
       {(
         <div className="max-w-4xl mx-auto">
-          <div className="odoo-form-sheet p-6 space-y-5">
+          <div className="saka-form-sheet p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#00A1FF] to-[#8965E5] text-white font-bold text-lg flex items-center justify-center shadow-xs">
                   {(name || 'C').charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <OdooDebugWrap
+                  <SakaDebugWrap
                     model="res.partner"
                     field="name"
                     type="char"
@@ -389,7 +389,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
                     <h2 className="text-xl font-bold text-[#111C2D] dark:text-white m-0">
                       {selected ? selected.name : 'New Contact'}
                     </h2>
-                  </OdooDebugWrap>
+                  </SakaDebugWrap>
                   <div className="text-xs font-mono text-[#5A6A85] dark:text-slate-400">{code || 'Kode belum diisi'}</div>
                 </div>
               </div>
@@ -401,7 +401,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Code"
                 model="res.partner"
                 field="ref"
@@ -419,7 +419,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Name"
                 model="res.partner"
                 field="name"
@@ -437,7 +437,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Email"
                 model="res.partner"
                 field="email"
@@ -453,7 +453,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Phone"
                 model="res.partner"
                 field="phone"
@@ -469,7 +469,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Credit Limit (IDR)"
                 model="res.partner"
                 field="credit_limit"
@@ -489,7 +489,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             </div>
 
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Payment Terms (Days)"
                 model="res.partner"
                 field="property_payment_term_id"
@@ -509,7 +509,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
 
           <div className="mt-4 pt-3 border-t border-slate-700/30 flex flex-wrap gap-6">
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Is Customer"
                 model="res.partner"
                 field="customer_rank"
@@ -525,7 +525,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
               </div>
             </div>
             <div className="space-y-1">
-              <OdooFieldLabel
+              <SakaFieldLabel
                 label="Is Vendor"
                 model="res.partner"
                 field="supplier_rank"

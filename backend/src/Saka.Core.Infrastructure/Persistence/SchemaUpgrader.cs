@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 namespace Saka.Core.Infrastructure.Persistence;
 
 /// <summary>
-/// Odoo "-u module"-style additive schema upgrade for databases created with EnsureCreated:
+/// Module-upgrade style additive schema upgrade for databases created with EnsureCreated:
 /// creates missing tables (with their indexes/FKs) and adds missing columns.
 /// Never drops or alters existing objects. Works for SQLite and PostgreSQL via EF's own SQL generator.
 /// </summary>

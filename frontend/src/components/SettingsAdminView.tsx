@@ -35,7 +35,7 @@ import {
 import { apiFetch } from '../api';
 import { AccessGroupDto, AdminOverviewDto, DebugLevel, ModelAccessRuleDto, SecurityPolicyDto } from '../types';
 import { DatabaseManagerView } from './DatabaseManagerView';
-import { OdooFieldLabel } from './OdooFormKit';
+import { SakaFieldLabel } from './SakaFormKit';
 
 interface Props {
   token: string;
@@ -51,7 +51,7 @@ interface Props {
   onDatabaseSwitched: () => void;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
-  /** Controlled tab (Odoo-style submenu). */
+  /** Controlled tab (submenu). */
   activeTab?: string;
   onChangeTab?: (key: string) => void;
   onOpenAppsStore?: () => void;
@@ -543,7 +543,7 @@ export const SettingsAdminView: React.FC<Props> = ({
             ),
             children: (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <Card size="small" title="Developer Tools (Odoo Debug Mode)">
+                <Card size="small" title="Developer Tools (Debug Mode)">
                   <p className="text-xs text-slate-400 mb-3">
                     Aktifkan mode debug (`?debug=1`, `?debug=assets`, `?debug=tests`) untuk menampilkan nama model,
                     UUIDv7, asset bundle Vite, &amp; assembly plugin.
@@ -616,7 +616,7 @@ export const SettingsAdminView: React.FC<Props> = ({
                         {policy.hardeningControls.map((c) => <li key={c}>{c}</li>)}
                       </ul>
                     </Card>
-                    <Card size="small" title="Non-Qualifying Vulnerabilities (Odoo Security Report Parity)">
+                    <Card size="small" title="Non-Qualifying Vulnerabilities">
                       <ul className="space-y-1 text-xs text-slate-400 list-disc pl-4 max-h-64 overflow-y-auto">
                         {policy.nonQualifyingCategories.map((c) => <li key={c}>{c}</li>)}
                       </ul>
@@ -660,28 +660,28 @@ export const SettingsAdminView: React.FC<Props> = ({
         <Form layout="vertical" className="mt-3">
           {!editingUserId && (
             <Form.Item
-              label={<OdooFieldLabel label="Email" model="res.users" field="login" type="char" dbTable="identity.users" dbColumn="email" required debugLevel={debugLevel} />}
+              label={<SakaFieldLabel label="Email" model="res.users" field="login" type="char" dbTable="identity.users" dbColumn="email" required debugLevel={debugLevel} />}
               required
             >
               <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="user@saka.local" />
             </Form.Item>
           )}
           <Form.Item
-            label={<OdooFieldLabel label="Nama Lengkap" model="res.users" field="name" type="char" dbTable="identity.users" dbColumn="full_name" required debugLevel={debugLevel} />}
+            label={<SakaFieldLabel label="Nama Lengkap" model="res.users" field="name" type="char" dbTable="identity.users" dbColumn="full_name" required debugLevel={debugLevel} />}
             required
           >
             <Input value={newFullName} onChange={(e) => setNewFullName(e.target.value)} />
           </Form.Item>
           {!editingUserId && (
             <Form.Item
-              label={<OdooFieldLabel label="Kata Sandi" model="res.users" field="password" type="char (PBKDF2)" dbTable="identity.users" dbColumn="password_hash" required debugLevel={debugLevel} />}
+              label={<SakaFieldLabel label="Kata Sandi" model="res.users" field="password" type="char (PBKDF2)" dbTable="identity.users" dbColumn="password_hash" required debugLevel={debugLevel} />}
               required
             >
               <Input.Password value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
             </Form.Item>
           )}
           <Form.Item
-            label={<OdooFieldLabel label="Role" model="res.users" field="role" type="selection" dbTable="identity.users" dbColumn="role" debugLevel={debugLevel} />}
+            label={<SakaFieldLabel label="Role" model="res.users" field="role" type="selection" dbTable="identity.users" dbColumn="role" debugLevel={debugLevel} />}
           >
             <Select
               value={newRole}
@@ -697,7 +697,7 @@ export const SettingsAdminView: React.FC<Props> = ({
           </Form.Item>
           {editingUserId && adminOverview && (
             <Form.Item
-              label={<OdooFieldLabel label="Assigned Access Groups" model="res.users" field="groups_id" type="many2many" relation="res.groups" dbTable="identity.user_access_groups" debugLevel={debugLevel} />}
+              label={<SakaFieldLabel label="Assigned Access Groups" model="res.users" field="groups_id" type="many2many" relation="res.groups" dbTable="identity.user_access_groups" debugLevel={debugLevel} />}
             >
               <Select
                 mode="multiple"
@@ -709,7 +709,7 @@ export const SettingsAdminView: React.FC<Props> = ({
           )}
           {!editingUserId && isSuperAdmin && adminOverview && (
             <Form.Item
-              label={<OdooFieldLabel label="Company" model="res.users" field="company_id" type="many2one" relation="res.company" dbTable="identity.users" dbColumn="company_id" debugLevel={debugLevel} />}
+              label={<SakaFieldLabel label="Company" model="res.users" field="company_id" type="many2one" relation="res.company" dbTable="identity.users" dbColumn="company_id" debugLevel={debugLevel} />}
             >
               <Select
                 value={newCompanyId}
@@ -731,21 +731,21 @@ export const SettingsAdminView: React.FC<Props> = ({
       >
         <Form layout="vertical" className="mt-3">
           <div className="grid grid-cols-3 gap-3">
-            <Form.Item label={<OdooFieldLabel label="Code" model="res.groups" field="code" type="char" dbTable="identity.access_groups" dbColumn="code" required debugLevel={debugLevel} />} required>
+            <Form.Item label={<SakaFieldLabel label="Code" model="res.groups" field="code" type="char" dbTable="identity.access_groups" dbColumn="code" required debugLevel={debugLevel} />} required>
               <Input value={grpCode} disabled={Boolean(editingGroup)} onChange={(e) => setGrpCode(e.target.value)} />
             </Form.Item>
-            <Form.Item label={<OdooFieldLabel label="Name" model="res.groups" field="name" type="char" dbTable="identity.access_groups" dbColumn="name" required debugLevel={debugLevel} />} required>
+            <Form.Item label={<SakaFieldLabel label="Name" model="res.groups" field="name" type="char" dbTable="identity.access_groups" dbColumn="name" required debugLevel={debugLevel} />} required>
               <Input value={grpName} onChange={(e) => setGrpName(e.target.value)} />
             </Form.Item>
-            <Form.Item label={<OdooFieldLabel label="Category" model="res.groups" field="category_id" type="char" dbTable="identity.access_groups" dbColumn="category" debugLevel={debugLevel} />}>
+            <Form.Item label={<SakaFieldLabel label="Category" model="res.groups" field="category_id" type="char" dbTable="identity.access_groups" dbColumn="category" debugLevel={debugLevel} />}>
               <Input value={grpCategory} onChange={(e) => setGrpCategory(e.target.value)} />
             </Form.Item>
           </div>
-          <Form.Item label={<OdooFieldLabel label="Permissions CSV" model="res.groups" field="permissions_csv" type="text" dbTable="identity.access_groups" dbColumn="permissions_csv" debugLevel={debugLevel} />}>
+          <Form.Item label={<SakaFieldLabel label="Permissions CSV" model="res.groups" field="permissions_csv" type="text" dbTable="identity.access_groups" dbColumn="permissions_csv" debugLevel={debugLevel} />}>
             <Input value={grpPerms} onChange={(e) => setGrpPerms(e.target.value)} className="font-mono text-xs" />
           </Form.Item>
           {adminOverview && (
-            <Form.Item label={<OdooFieldLabel label="Members (Users)" model="res.groups" field="users" type="many2many" relation="res.users" dbTable="identity.user_access_groups" debugLevel={debugLevel} />}>
+            <Form.Item label={<SakaFieldLabel label="Members (Users)" model="res.groups" field="users" type="many2many" relation="res.users" dbTable="identity.user_access_groups" debugLevel={debugLevel} />}>
               <Select
                 mode="multiple"
                 value={grpUserIds}

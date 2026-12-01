@@ -4,7 +4,7 @@ using Saka.SharedKernel.Orm;
 
 namespace Saka.Modules.Base;
 
-/// <summary>res.partner: @api.constrains('code') unique per company; trim name.</summary>
+/// <summary>res.partner: code is unique per company and normalised to upper case.</summary>
 public sealed class PartnerHooks : ModelHooks<Partner>
 {
     public override string Model => "res.partner";

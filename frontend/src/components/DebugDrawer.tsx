@@ -50,7 +50,7 @@ export const DebugDrawer: React.FC<Props> = ({
       }
     >
       <div className="space-y-5">
-        <Card size="small" title="Select Odoo-Style Debug Level">
+        <Card size="small" title="Pilih Level Developer Mode">
           <Space wrap>
             <Button
               size="small"
@@ -78,7 +78,7 @@ export const DebugDrawer: React.FC<Props> = ({
             </Button>
           </Space>
           <p className="text-xs text-slate-400 mt-3 mb-0">
-            • <strong>debug=1</strong>: Menampilkan nama model/tabel DB, technical field badge di samping label form, &amp; Odoo Field Inspector Tooltip saat hover.
+            • <strong>debug=1</strong>: Menampilkan nama model/tabel DB, technical field badge di samping label form, &amp; tooltip Field Inspector saat hover.
             <br />• <strong>debug=assets</strong>: Memeriksa bundle JS/CSS Vite, modul plugin .NET yang termuat, &amp; slot UI (vSAKABETA0.1).
             <br />• <strong>debug=tests</strong>: Menampilkan status kontrol keamanan, penyedia DB, &amp; diagnosa runtime.
           </p>

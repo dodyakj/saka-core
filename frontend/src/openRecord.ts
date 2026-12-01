@@ -1,4 +1,4 @@
-/* Global record navigation (Odoo "internal link" on many2one / smart buttons).
+/* Global record navigation ("internal link" on many2one / smart buttons).
  * Any component: openRecord('res.partner', id) → App switches app and opens that record's form. */
 
 export interface OpenRecordDetail {
