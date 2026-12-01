@@ -125,8 +125,79 @@ public sealed class Item
     [Many2One("account.account", "COGS Account")]
     public Guid CogsAccountId { get; set; }
 
+    // ---- General information
+    [Boolean("Can be Sold")]
+    public bool SaleOk { get; set; } = true;
+    [Boolean("Can be Purchased")]
+    public bool PurchaseOk { get; set; } = true;
+    [Many2One("product.category", "Product Category", OnDelete = "set null")]
+    public Guid? CategoryId { get; set; }
+    [Char("Barcode", Copy = false)]
+    public string? Barcode { get; set; }
+    [Float("Customer Taxes (%)", Help = "PPN keluaran, mis. 11")]
+    public decimal CustomerTaxRate { get; set; } = 11m;
+    [Float("Vendor Taxes (%)", Help = "PPN masukan, mis. 11")]
+    public decimal VendorTaxRate { get; set; } = 11m;
+    [Text("Internal Notes")]
+    public string? Description { get; set; }
+
+    // ---- Sales
+    [Selection("Invoicing Policy", "order:Ordered quantities", "delivery:Delivered quantities")]
+    public string InvoicePolicy { get; set; } = "order";
+    [Text("Sales Description", Help = "Dicetak di quotation / faktur")]
+    public string? DescriptionSale { get; set; }
+
+    // ---- Purchase
+    [Many2One("res.partner", "Main Vendor", OnDelete = "set null")]
+    public Guid? SellerId { get; set; }
+    [Integer("Vendor Lead Time (days)")]
+    public int VendorLeadTime { get; set; }
+    [Float("Minimum Purchase Qty")]
+    public decimal MinPurchaseQty { get; set; }
+    [Selection("Control Policy", "purchase:On ordered quantities", "receive:On received quantities")]
+    public string PurchaseMethod { get; set; } = "receive";
+    [Text("Purchase Description", Help = "Dicetak di RFQ / purchase order")]
+    public string? DescriptionPurchase { get; set; }
+
+    // ---- Inventory
+    [Selection("Tracking", "none:No tracking", "lot:By Lots", "serial:By Unique Serial Number")]
+    public string Tracking { get; set; } = "none";
+    [Float("Weight (kg)")]
+    public decimal Weight { get; set; }
+    [Float("Volume (m³)")]
+    public decimal Volume { get; set; }
+    [Integer("Customer Lead Time (days)")]
+    public int SaleDelay { get; set; }
+    [Float("Reorder Min Qty", Help = "Low Stock Report memberi peringatan bila stok ≤ nilai ini (0 = pakai batas default job)")]
+    public decimal ReorderMin { get; set; }
+    [Float("Reorder Max Qty")]
+    public decimal ReorderMax { get; set; }
+    [Text("Description for Receipts")]
+    public string? DescriptionPickingIn { get; set; }
+    [Text("Description for Delivery Orders")]
+    public string? DescriptionPickingOut { get; set; }
+
+    // ---- Accounting
+    [Many2One("account.account", "Income Account", OnDelete = "set null")]
+    public Guid? IncomeAccountId { get; set; }
+    [Many2One("account.account", "Expense Account", OnDelete = "set null")]
+    public Guid? ExpenseAccountId { get; set; }
+
     [Boolean("Active")]
     public bool Active { get; set; } = true;
+}
+
+[SakaModel("product.category", "Product Category", Order = "Name", ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write", AllowGenericWrite = true)]
+public sealed class ProductCategory
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+    [Char("Category", Required = true)]
+    public string Name { get; set; } = string.Empty;
+    [Many2One("product.category", "Parent Category", OnDelete = "restrict")]
+    public Guid? ParentId { get; set; }
+    [Selection("Costing Method", "AVERAGE:Average Cost (AVCO)", "FIFO:First In First Out (FIFO)")]
+    public string CostingMethod { get; set; } = "AVERAGE";
 }
 
 [SakaModel("stock.warehouse", "Warehouse", CodeField = nameof(Code), ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write", AllowGenericWrite = true)]
@@ -580,6 +651,44 @@ public sealed class Sequence
 
     [Char("Last Period", Readonly = true)]
     public string? LastPeriod { get; set; }
+
+    [Boolean("Active")]
+    public bool Active { get; set; } = true;
+}
+
+[SakaModel("mail.template", "Email Template", Order = "Model", ReadPermission = "apps.manage", WritePermission = "apps.manage", AllowGenericWrite = true)]
+public sealed class MailTemplate
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+
+    [Char("Name", Required = true)]
+    public string Name { get; set; } = string.Empty;
+
+    [Selection("Applies to", "sale.order:Sales Order", "purchase.order:Purchase Order", "account.move:Invoice / Bill", "res.partner:Contact", Required = true,
+        Help = "Model dokumen yang dipakai template ini")]
+    public string Model { get; set; } = "sale.order";
+
+    [Char("Subject", Required = true, Help = "Placeholder: {{ object.order_number }}, {{ object.partner_id.name }}, {{ company.name }}")]
+    public string Subject { get; set; } = string.Empty;
+
+    [Char("From", Help = "Kosong = alamat default mail server")]
+    public string? EmailFrom { get; set; }
+
+    [Char("To", Help = "Mis. {{ object.partner_id.email }}")]
+    public string? EmailTo { get; set; }
+
+    [Char("Cc")]
+    public string? EmailCc { get; set; }
+
+    [Text("Body", Help = "HTML. Placeholder {{ object.field }} — nilai otomatis di-escape. Tag script/iframe/event handler dibuang.")]
+    public string BodyHtml { get; set; } = string.Empty;
+
+    [Char("Description")]
+    public string? Description { get; set; }
+
+    [Boolean("Auto-delete", Help = "Hapus email terkirim dari antrian")]
+    public bool AutoDelete { get; set; } = true;
 
     [Boolean("Active")]
     public bool Active { get; set; } = true;

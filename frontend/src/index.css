@@ -46,6 +46,35 @@
   box-shadow: 0px 4px 20px -2px rgba(17, 28, 45, 0.06);
 }
 
+/* Form header: action buttons (left) + statusbar (right) docked on top of the sheet */
+.saka-form-header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 12px 8px 16px; min-height: 52px;
+  background: #ffffff; border: 1px solid #e0e6eb; border-bottom: none;
+  border-radius: 12px 12px 0 0;
+}
+.saka-form-header + .saka-form-sheet { margin-top: 0 !important; border-top-left-radius: 0; border-top-right-radius: 0; border-top: 1px solid #e9eef3; }
+.dark .saka-form-header { background: #1a2537; border-color: rgba(148, 163, 184, 0.2); }
+.dark .saka-form-header + .saka-form-sheet { border-top-color: rgba(148, 163, 184, 0.15); }
+.saka-form-header:has(> .ant-space:empty) { justify-content: flex-end; }
+
+/* Chevron statusbar */
+.saka-statusbar { display: inline-flex; align-items: stretch; height: 32px; }
+.saka-statusbar > span {
+  position: relative; display: inline-flex; align-items: center; padding: 0 14px 0 22px;
+  font-size: 12px; font-weight: 600; color: #5A6A85; background: #F3F6F9;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%);
+  margin-left: -6px;
+}
+.saka-statusbar > span:first-child { padding-left: 14px; margin-left: 0; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); border-radius: 6px 0 0 6px; }
+.saka-statusbar > span:last-child { padding-right: 16px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%); border-radius: 0 6px 6px 0; }
+.saka-statusbar > span:only-child { clip-path: none; border-radius: 6px; }
+.saka-statusbar > span.is-done { color: #714B67; background: #EFE7EE; }
+.saka-statusbar > span.is-active { color: #fff; background: #714B67; }
+.dark .saka-statusbar > span { background: #22304a; color: #94a3b8; }
+.dark .saka-statusbar > span.is-done { background: #3a2c3a; color: #e5c6dd; }
+.dark .saka-statusbar > span.is-active { background: #8f5f83; color: #fff; }
+
 .dark .saka-form-sheet {
   background-color: #1a2537;
   border-color: rgba(148, 163, 184, 0.2);
@@ -150,8 +179,11 @@
 .saka-app-placeholder .saka-app-label { opacity: 0 !important; }
 
 /* many2one internal link (o_external_button) */
-.saka-m2o-link { color: #5A6A85; transition: color .15s, border-color .15s, transform .15s; }
-.saka-m2o-link:hover { color: #00A1FF !important; border-color: #00A1FF !important; transform: translateX(2px); }
+/* many2one: the record name itself is the link (no arrow button) */
+.saka-m2o-value { color: #00A1FF; cursor: pointer; font-weight: 500; border-radius: 3px; }
+.saka-m2o-value:hover { text-decoration: underline; color: #0081cc; }
+.saka-m2o-value:focus-visible { outline: 2px solid #00A1FF55; }
+.saka-m2o-readonly { min-height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 14px; border-bottom: 1px dashed transparent; }
 
 /* ir.ui.menu dropdown sections (grouped submenus) */
 .saka-menu-dropdown .ant-dropdown-menu-item-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #714B67; padding-top: 8px; }

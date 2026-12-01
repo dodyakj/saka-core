@@ -587,7 +587,7 @@ export const SalesView: React.FC<Props> = ({
       {inFormView && (
         <div className="space-y-3 max-w-5xl mx-auto">
           {/* Action Bar + Chevron Statusbar above the Sheet */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="saka-form-header">
             <Space wrap>
               {activeStatus === 'DRAFT' && (
                 <Button size="small" type="primary" shape="round" icon={<CheckOutlined />} loading={busy} onClick={() => void handleConfirm()}>

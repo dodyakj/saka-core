@@ -52,6 +52,8 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Preview lampiran (PDF, gambar, teks) di modal + buka di tab baru / print / download; CSP `frame-src blob:` | ✅ | ✅ browser | ⬜ | ✅ |
 | Print = report preview di tab baru (halaman A4, toolbar Print / Save PDF) untuk SO, PO, Invoice, Journal, list | ✅ | ✅ browser | ⬜ | ✅ |
 | Scheduled Actions (`ir.cron`): runner 30 detik, 4 job bawaan, Run Manually, batas jumlah eksekusi, audit | ✅ | ✅ 1 test (31 total) + browser | ✅ | ✅ |
+| Email Templates (`mail.template`): placeholder aman `{{ object.x }}`, escape + sanitasi, 4 template bawaan, Preview di sandbox | ✅ | ✅ 1 test (33 total) + browser | ✅ | ✅ |
+| Form produk bertab (General, Sales, Purchase, Inventory, Accounting, Notes) + Product Categories; many2one klik nama record (tanpa panah); header form + statusbar chevron | ✅ | ✅ 1 test + browser | ✅ | ✅ |
 | SAKA-AI bawaan tanpa model: sapaan, identitas, bantuan, panduan cara pakai, laporan dengan kalimat natural | ✅ | ✅ | ⬜ | 🟡 |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |

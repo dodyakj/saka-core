@@ -41,6 +41,12 @@ public sealed class ProductHooks : ModelHooks<Item>
         if (!string.IsNullOrEmpty(i.Sku) && await others.AnyAsync(o => o.Id != i.Id && o.Sku == i.Sku, ct))
             errors.Add($"SKU '{i.Sku}' sudah dipakai.");
         if (i.SalesPrice < 0 || i.StandardCost < 0) errors.Add("Harga tidak boleh negatif.");
+        if (i.CustomerTaxRate is < 0 or > 100 || i.VendorTaxRate is < 0 or > 100) errors.Add("Pajak harus 0 – 100%.");
+        if (i.Weight < 0 || i.Volume < 0 || i.MinPurchaseQty < 0) errors.Add("Berat, volume, dan minimum pembelian tidak boleh negatif.");
+        if (i.VendorLeadTime < 0 || i.SaleDelay < 0) errors.Add("Lead time tidak boleh negatif.");
+        if (i.ReorderMin < 0 || (i.ReorderMax > 0 && i.ReorderMax < i.ReorderMin)) errors.Add("Reorder Max harus ≥ Reorder Min.");
+        if (!string.IsNullOrEmpty(i.Barcode) && await others.AnyAsync(o => o.Id != i.Id && o.Barcode == i.Barcode, ct))
+            errors.Add($"Barcode '{i.Barcode}' sudah dipakai produk lain.");
         return errors;
     }
 }
@@ -54,4 +60,31 @@ public sealed class AccountHooks : ModelHooks<ChartOfAccount>
         !string.IsNullOrEmpty(a.Code) && await others.AnyAsync(o => o.Id != a.Id && o.Code == a.Code, ct)
             ? [$"Kode akun '{a.Code}' sudah dipakai."]
             : [];
+}
+
+/// <summary>product.category: no cycles in the parent chain.</summary>
+public sealed class ProductCategoryHooks : ModelHooks<ProductCategory>
+{
+    public override string Model => "product.category";
+
+    public override async Task<IReadOnlyList<string>> ConstrainsAsync(ProductCategory c, IQueryable<ProductCategory> others, CancellationToken ct)
+    {
+        var seen = new HashSet<Guid> { c.Id };
+        for (var p = c.ParentId; p is Guid id; )
+        {
+            if (!seen.Add(id)) return ["Kategori tidak boleh menjadi induk dirinya sendiri (siklus)."];
+            p = await others.Where(o => o.Id == id).Select(o => o.ParentId).FirstOrDefaultAsync(ct);
+        }
+        return [];
+    }
+
+    public static async Task EnsureDefaultsAsync(SakaDbContext db, Guid companyId, CancellationToken ct = default)
+    {
+        if (await db.ProductCategories.AnyAsync(c => c.CompanyId == companyId, ct)) return;
+        var all = new ProductCategory { CompanyId = companyId, Name = "All" };
+        db.ProductCategories.AddRange(all,
+            new ProductCategory { CompanyId = companyId, Name = "Saleable", ParentId = all.Id },
+            new ProductCategory { CompanyId = companyId, Name = "Services", ParentId = all.Id });
+        await db.SaveChangesAsync(ct);
+    }
 }

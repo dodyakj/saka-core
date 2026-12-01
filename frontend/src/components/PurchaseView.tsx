@@ -583,7 +583,7 @@ export const PurchaseView: React.FC<Props> = ({
           )}
 
           <div className={splitView ? 'lg:col-span-7 space-y-3' : 'space-y-3'}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="saka-form-header">
               <Space wrap>
                 {activeStatus === 'DRAFT' && (
                   <Button size="small" type="primary" shape="round" icon={<CheckOutlined />} loading={busy} onClick={() => void handleConfirmPo()}>

@@ -51,7 +51,7 @@ public static class MenuCatalog
         new("mail.menu_activity_types", "mail.menu_activities", "Activity Types", 1, P + "activity-types", "settings", DebugOnly: true),
         new("base.menu_email", "base.menu_custom", "Email", 3, null, "settings", DebugOnly: true),
         new("mail.menu_mail_mail", "base.menu_email", "Emails", 1, P + "emails", "settings", DebugOnly: true),
-        new("mail.menu_email_templates", "base.menu_email", "Email Templates", 2, P + "email-templates", "settings", DebugOnly: true),
+        new("mail.menu_email_templates", "base.menu_email", "Email Templates", 2, M + "mail.template", "settings", DebugOnly: true),
         new("base.menu_mail_servers", "base.menu_email", "Outgoing Mail Servers", 3, P + "mail-servers", "settings", DebugOnly: true),
         new("sms.menu_sms", "base.menu_custom", "Phone / SMS", 3, null, "settings", DebugOnly: true),
         new("sms.menu_sms_sms", "sms.menu_sms", "SMS", 1, P + "sms", "settings", DebugOnly: true),
@@ -120,6 +120,7 @@ public static class MenuCatalog
         new("stock.menu_product_variant_config_stock", "stock.menu_stock_inventory_control", "Products", 1, "app:inventory", "inventory"),
         new("stock.menu_stock_config_settings", "stock.menu_stock_root", "Configuration", 5, null, "inventory", Permission: "apps.manage"),
         new("stock.menu_warehouse_config", "stock.menu_stock_config_settings", "Warehouses", 1, M + "stock.warehouse", "inventory", Permission: "apps.manage"),
+        new("stock.menu_product_category_config_stock", "stock.menu_stock_config_settings", "Product Categories", 2, M + "product.category", "inventory", Permission: "apps.manage"),
 
         new("account.menu_finance", null, "Invoicing", 40, "app:invoicing", "invoicing", Permission: "invoicing.invoice.read"),
         new("account.menu_finance_receivables", "account.menu_finance", "Customers", 1, null, "invoicing"),

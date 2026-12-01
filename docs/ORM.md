@@ -275,3 +275,35 @@ Menus are database records: `name`, `parent_id`, `sequence`, `action`, `module_i
   - Both need `apps.manage`.
 - **Adding a job:** implement `ICronJob`, register it with `services.AddSingleton<ICronJob, MyJob>()`,
   and add its code to the `[Selection]` of `ScheduledAction.JobCode`.
+
+## Email templates (`mail.template`)
+
+- **Model:** `mail.template` (per company): `name`, `model` (sale.order / purchase.order / account.move / res.partner),
+  `subject`, `email_from`, `email_to`, `email_cc`, `body_html`, `description`, `auto_delete`, `active`.
+  Menu: Settings → Technical → Email → Email Templates. Four defaults are created per company
+  (quotation, order confirmation, RFQ, invoice).
+- **Placeholders** are data-only — no code runs:
+  - `{{ object.order_number }}` — a field of the record; `{{ object.partner_id.email }}` follows many2one (max 3 hops).
+  - `{{ object.note || 'fallback' }}` — fallback text when empty.
+  - `{{ company.name }}`, `{{ company.tax_id }}`, `{{ ctx.today }}`.
+  - Values are formatted (Rp for monetary, Indonesian dates, selection labels) and HTML-escaped in the body.
+  - Unknown fields render empty and are reported as warnings.
+- **Security:** rendering needs read permission on the document model; related models are read with
+  their own permission. `body_html` is sanitised (script/iframe/object/form, `on*=` handlers and `javascript:` URLs removed)
+  and the preview is shown in a sandboxed iframe without scripts.
+- **API:**
+  - `GET /api/mail/templates?model=sale.order` — active templates for a model.
+  - `POST /api/mail/templates/{id}/render` `{ "resId": "<guid>" }` — rendered subject/recipients/body + warnings
+    (without `resId` the latest record is used as a sample).
+- Sending is the next step (Outgoing Mail Servers).
+
+## Products (`product.product`, `product.category`)
+
+The product form has tabs like a full ERP: General Information (type, category, barcode, taxes),
+Sales (invoicing policy, sales description), Purchase (main vendor, lead time, minimum qty, control policy),
+Inventory (weight, volume, customer lead time, tracking, reorder min/max, operation notes),
+Accounting (income/expense accounts, costing method, valuation & COGS accounts) and Internal Notes.
+The tabs read and write through the ORM with autosave; `ProductHooks` validates taxes (0–100%), non-negative
+logistics values, reorder max ≥ min and a unique barcode. `product.category` is a tree (cycles are rejected),
+managed under Inventory → Configuration → Product Categories. The Low Stock Report uses each product's
+Reorder Min when it is set.

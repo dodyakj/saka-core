@@ -25,6 +25,7 @@ import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
 import { PendingRecord } from '../openRecord';
 import { Many2OneField, ReferenceLink } from './Many2OneLink';
+import { modelFromReference } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
@@ -517,7 +518,7 @@ export const InvoicingView: React.FC<Props> = ({
 
       {inFormView && (
         <div className="max-w-5xl mx-auto space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="saka-form-header">
             <Space wrap>
               {activeStatus === 'DRAFT' && (
                 <Button size="small" type="primary" shape="round" icon={<CheckOutlined />} loading={busy} onClick={() => void handleAction('post')}>
@@ -647,7 +648,13 @@ export const InvoicingView: React.FC<Props> = ({
                     readonly={!isEditable}
                     debugLevel={debugLevel}
                   />
-                  <div className="flex items-center gap-1.5">
+                  {!isEditable && sourceDocument ? (
+                    <div className="saka-m2o-readonly">
+                      <ReferenceLink token={token} reference={sourceDocument} onMessage={onMessage} />
+                      {!modelFromReference(sourceDocument) && sourceDocument}
+                    </div>
+                  ) : (
+                  <div className="flex flex-col gap-1">
                     <Input
                       disabled={!isEditable}
                       value={sourceDocument}
@@ -657,8 +664,9 @@ export const InvoicingView: React.FC<Props> = ({
                         markDirty();
                       }}
                     />
-                    <ReferenceLink token={token} reference={sourceDocument} onMessage={onMessage} />
+                    <span className="text-[12px]"><ReferenceLink token={token} reference={sourceDocument} onMessage={onMessage} /></span>
                   </div>
+                  )}
                 </div>
               </div>
 

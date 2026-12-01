@@ -10,7 +10,8 @@ import {
   Space,
   Tag
 } from 'antd';
-import { DeleteOutlined, HistoryOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
+import { DeleteOutlined, HistoryOutlined, InboxOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
+import { ProductTabs } from './ProductTabs';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, StockBalanceRow, StockLedgerRow, Warehouse } from '../types';
 import { SakaListView } from './SakaViewEngine';
@@ -18,7 +19,8 @@ import {
   AutosaveStatus,
   SakaAutosaveControls,
   SakaDebugWrap,
-  SakaFieldLabel
+  SakaFieldLabel,
+  SakaSmartButton
 } from './SakaFormKit';
 
 interface Props {
@@ -144,7 +146,7 @@ export const InventoryView: React.FC<Props> = ({
         } else if (selectedBalance) {
           await apiFetch(`/api/inventory/items/${selectedBalance.itemId}`, token, {
             method: 'PUT',
-            body: JSON.stringify(payloadObj)
+            body: JSON.stringify({ ...payloadObj, itemType: '' }) // product type is edited in the General tab
           });
           lastPersistedSnapshotRef.current = snapshot;
           if (!silent) onMessage(`Produk ${sku} diperbarui.`);
@@ -409,7 +411,26 @@ export const InventoryView: React.FC<Props> = ({
       )}
 
       {tab === 'balances' && inFormView && (
-        <div className="max-w-4xl mx-auto">
+        <div className="max-w-5xl mx-auto">
+          <div className="saka-form-header">
+            <Space wrap>
+              {selectedBalance && (
+                <Button size="small" type="primary" shape="round" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(selectedBalance); setDeltaQty(1); }}>
+                  Update Quantity
+                </Button>
+              )}
+              {selectedBalance && (
+                <Popconfirm title={`Hapus produk ${selectedBalance.sku}?`} onConfirm={() => void handleDeleteItem(selectedBalance.itemId)}>
+                  <Button size="small" danger shape="round" icon={<DeleteOutlined />}>Delete</Button>
+                </Popconfirm>
+              )}
+            </Space>
+            {selectedBalance && (
+              <span className="text-[12px] text-[#5A6A85] dark:text-slate-400">
+                Cost: <span className="font-mono font-semibold text-[#2A3547] dark:text-slate-200">{formatIDR(selectedBalance.standardCost)}</span>
+              </span>
+            )}
+          </div>
           <div className="saka-form-sheet p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
               <div>
@@ -430,14 +451,21 @@ export const InventoryView: React.FC<Props> = ({
                 </SakaDebugWrap>
               </div>
               {selectedBalance && (
-                <Space>
-                  <Button size="small" shape="round" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(selectedBalance); setDeltaQty(1); }}>
-                    Update Qty ({selectedBalance.qtyOnHand} {selectedBalance.uom})
-                  </Button>
-                  <Popconfirm title={`Hapus produk ${selectedBalance.sku}?`} onConfirm={() => void handleDeleteItem(selectedBalance.itemId)}>
-                    <Button size="small" danger shape="round" icon={<DeleteOutlined />}>Delete</Button>
-                  </Popconfirm>
-                </Space>
+                <div className="flex flex-wrap gap-2">
+                  <SakaSmartButton
+                    icon={<InboxOutlined />}
+                    value={`${selectedBalance.qtyOnHand} ${selectedBalance.uom}`}
+                    label="On Hand"
+                    onClick={() => { setAdjustTarget(selectedBalance); setDeltaQty(1); }}
+                  />
+                  <SakaSmartButton
+                    icon={<HistoryOutlined />}
+                    value={ledgers.filter((l) => l.sku === selectedBalance.sku).length}
+                    label="In / Out"
+                    tone="purple"
+                    onClick={() => setTab('ledgers')}
+                  />
+                </div>
               )}
             </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -534,6 +562,11 @@ export const InventoryView: React.FC<Props> = ({
               />
             </div>
           </div>
+          {selectedBalance ? (
+            <ProductTabs token={token} productId={selectedBalance.itemId} debugLevel={debugLevel} onMessage={onMessage} />
+          ) : (
+            <div className="text-[12px] text-[#5A6A85] italic">Isi SKU dan nama — setelah tersimpan, tab Sales, Purchase, Inventory dan Accounting muncul di sini.</div>
+          )}
           </div>
         </div>
       )}

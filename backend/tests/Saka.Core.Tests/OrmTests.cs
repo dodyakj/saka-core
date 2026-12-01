@@ -51,7 +51,7 @@ public sealed class OrmTests : IAsyncLifetime
     private OrmService Orm(params string[] perms) => Orm(DatabaseSeeder.DefaultCompanyId, perms.Length == 0 ? AllPerms : perms);
 
     private OrmService Orm(Guid company, string[] perms) =>
-        new(_db, Registry, new FakeTenant(company, perms), [new PartnerHooks(), new ProductHooks(), new AccountHooks(), new ScheduledActionHooks()]);
+        new(_db, Registry, new FakeTenant(company, perms), [new PartnerHooks(), new ProductHooks(), new AccountHooks(), new ScheduledActionHooks(), new ProductCategoryHooks()]);
 
     private static JsonElement D(string json) => JsonDocument.Parse(json).RootElement;
     private static Dictionary<string, JsonElement> V(string json) =>
@@ -66,7 +66,7 @@ public sealed class OrmTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Registry_DeclaresOdooFieldTypes()
+    public void Registry_DeclaresSakaFieldTypes()
     {
         var so = Registry.Get("sale.order")!;
         Assert.Equal(FieldType.Many2One, so.Fields["partner_id"].Type);
@@ -403,5 +403,71 @@ public sealed class OrmTests : IAsyncLifetime
         var m = orm.Model("ir.cron", write: true);
         await Assert.ThrowsAsync<OrmException>(() => orm.WriteAsync(m, [hb.Id], V("""{"interval_number":0}"""), default));
         await Assert.ThrowsAsync<OrmException>(() => orm.WriteAsync(m, [hb.Id], V("""{"job_code":"rm -rf"}"""), default));
+    }
+
+    [Fact]
+    public async Task MailTemplates_RenderPlaceholders_EscapeValues_AndSanitize()
+    {
+        var company = DatabaseSeeder.DefaultCompanyId;
+        await MailTemplateRenderer.EnsureDefaultsAsync(_db, company);
+        await MailTemplateRenderer.EnsureDefaultsAsync(_db, company); // idempotent
+        Assert.Equal(4, await _db.MailTemplates.CountAsync(t => t.CompanyId == company));
+
+        var so = await _db.SalesOrders.OrderBy(o => o.OrderNumber).FirstAsync(o => o.CompanyId == company);
+        var partner = await _db.Partners.FirstAsync(p => p.Id == so.PartnerId);
+        partner.Name = "<b>Evil</b> & Co";
+        partner.Email = "buyer@example.test";
+        await _db.SaveChangesAsync();
+
+        var t = new MailTemplate
+        {
+            CompanyId = company, Model = "sale.order", Name = "t",
+            Subject = "{{ object.order_number }} untuk {{ object.partner_id.name }}",
+            EmailTo = "{{ object.partner_id.email }}",
+            BodyHtml = "<p onclick=\"x()\">Hi {{ object.partner_id.name }}</p><script>alert(1)</script><a href=\"javascript:alert(1)\">x</a>"
+                     + "{{ object.nope }}{{ object.status }}|{{ object.source || 'none' }}|{{ company.name }}"
+        };
+        var r = new MailTemplateRenderer(Orm(), Registry, _db, new FakeTenant(company, AllPerms));
+        var res = await r.RenderAsync(t, so.Id, default);
+
+        Assert.Equal($"{so.OrderNumber} untuk <b>Evil</b> & Co", res.Subject);           // subject is plain text
+        Assert.Equal("buyer@example.test", res.EmailTo);
+        Assert.Contains("Hi &lt;b&gt;Evil&lt;/b&gt; &amp; Co", res.BodyHtml);            // values escaped in HTML
+        Assert.DoesNotContain("<script", res.BodyHtml);
+        Assert.DoesNotContain("onclick", res.BodyHtml);
+        Assert.DoesNotContain("javascript:", res.BodyHtml);
+        Assert.Contains(Registry.Get("sale.order")!.Fields["status"].Selection!.First(x => x.Key == so.Status).Label, res.BodyHtml);
+        Assert.Contains("|none|", res.BodyHtml);                                        // unknown root → fallback
+        Assert.Contains(res.Warnings, w => w.Contains("object.nope"));
+
+        // no read permission on the document model → refused
+        var noPerm = new MailTemplateRenderer(Orm("partners.read"), Registry, _db, new FakeTenant(company, "partners.read"));
+        await Assert.ThrowsAsync<OrmException>(() => noPerm.RenderAsync(t, so.Id, default));
+    }
+
+    [Fact]
+    public async Task Products_DetailFields_Validate_AndCategoriesRejectCycles()
+    {
+        var company = DatabaseSeeder.DefaultCompanyId;
+        await ProductCategoryHooks.EnsureDefaultsAsync(_db, company);
+        var all = await _db.ProductCategories.FirstAsync(c => c.CompanyId == company && c.Name == "All");
+        var saleable = await _db.ProductCategories.FirstAsync(c => c.CompanyId == company && c.Name == "Saleable");
+
+        var orm = Orm();
+        var item = await _db.Items.AsNoTracking().FirstAsync(i => i.CompanyId == company);
+        await orm.WriteAsync(orm.Model("product.product", write: true), [item.Id],
+            V($$"""{"category_id":"{{saleable.Id}}","barcode":"8991234567890","reorder_min":5,"reorder_max":50,"tracking":"lot","invoice_policy":"delivery"}"""), default);
+        var saved = await _db.Items.AsNoTracking().FirstAsync(i => i.Id == item.Id);
+        Assert.Equal(saleable.Id, saved.CategoryId);
+        Assert.Equal("lot", saved.Tracking);
+        Assert.Equal(5m, saved.ReorderMin);
+
+        var bad = await Assert.ThrowsAsync<OrmException>(() =>
+            orm.WriteAsync(orm.Model("product.product", write: true), [item.Id], V("""{"reorder_min":10,"reorder_max":3,"customer_tax_rate":150}"""), default));
+        Assert.Contains("Reorder", bad.Message);
+
+        // All → Saleable → All would be a cycle
+        await Assert.ThrowsAsync<OrmException>(() =>
+            orm.WriteAsync(orm.Model("product.category", write: true), [all.Id], V($$"""{"parent_id":"{{saleable.Id}}"}"""), default));
     }
 }

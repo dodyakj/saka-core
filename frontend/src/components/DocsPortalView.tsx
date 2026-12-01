@@ -162,7 +162,7 @@ const DOC_ARTICLES: DocArticle[] = [
       },
       {
         heading: 'Inventory',
-        body: 'Inventory → Products menampilkan saldo per gudang, nilai stok, dan filter Stok Menipis (≤ 10). Update Qty dipakai untuk penyesuaian stok (stock opname). Moves History mencatat semua mutasi masuk dan keluar.'
+        body: 'Inventory → Products menampilkan saldo per gudang, nilai stok, dan filter Stok Menipis (≤ 10). Form produk punya tab General Information (tipe, kategori, barcode, pajak), Sales (kebijakan faktur, deskripsi penjualan), Purchase (vendor utama, lead time, minimum beli), Inventory (berat, volume, tracking lot/serial, reorder min/max), Accounting (akun pendapatan/biaya, metode costing) dan Internal Notes; semua tersimpan otomatis. Tab Sales/Purchase hanya muncul jika Can be Sold/Can be Purchased dicentang. Tombol Update Quantity (atau smart button On Hand) dipakai untuk penyesuaian stok; smart button In / Out membuka Moves History. Kategori produk diatur di Inventory → Configuration → Product Categories. Pada form dokumen, nama record many2one (mis. Customer) bisa diklik langsung untuk membuka record tersebut.'
       },
       {
         heading: 'Berpindah antar dokumen',
@@ -357,6 +357,7 @@ SAKA_FILESTORE_PATH=/var/lib/saka/filestore`,
             ['User Interface → Menu Items', 'Daftar & form semua menu: nama, parent, urutan, aksi, izin, debug-only, aktif, dan tab Submenus'],
             ['Database Structure → Models / Fields', 'Semua model data beserta field, tipe, dan relasinya; list & form generik untuk setiap model'],
             ['Database Structure → Attachments', 'Pengaturan storage lampiran'],
+            ['Email → Email Templates', 'Template email per dokumen (SO, PO, Faktur, Kontak) dengan placeholder {{ object.field }} dan tombol Preview'],
             ['Actions → Scheduled Actions', 'Tugas terjadwal: Heartbeat, Low Stock Report, Overdue Invoices, Audit Log Cleanup; interval, jadwal berikutnya, hasil terakhir, tombol Run Manually'],
             ['Sequences & Identifiers → Sequences', 'Penomoran dokumen: prefix ({yyyy} {MM}), jumlah digit, reset bulanan/tahunan'],
             ['Parameters → System Parameters', 'Pasangan key/value sistem (misalnya web.base.url)'],
@@ -374,6 +375,20 @@ SAKA_FILESTORE_PATH=/var/lib/saka/filestore`,
             ['Low Stock Report', 'Daftar SKU dengan stok ≤ batas', 'Batas stok, default 10'],
             ['Overdue Invoices Report', 'Jumlah & total faktur pelanggan yang lewat jatuh tempo', '—'],
             ['Audit Log Cleanup', 'Menghapus audit log lama (nonaktif secara default)', 'Umur hari, default 365, minimum 30']
+          ]
+        )
+      },
+      {
+        heading: 'Email Templates',
+        body: 'Setiap template berlaku untuk satu jenis dokumen (Applies to). Subject, To, Cc, dan Body bisa berisi placeholder yang diganti dengan data record. Klik Preview, lalu pilih record untuk melihat hasil email. Nilai otomatis diformat (Rupiah, tanggal Indonesia, label status) dan di-escape. Placeholder yang salah tampil kosong dan muncul sebagai peringatan di Preview.',
+        table: T(
+          ['Placeholder', 'Hasil'],
+          [
+            ['{{ object.order_number }}', 'Nomor dokumen, mis. SO/2026/12/0002'],
+            ['{{ object.partner_id.name }} / .email', 'Nama / email pelanggan (mengikuti relasi many2one)'],
+            ['{{ object.grand_total }}', 'Rp 53.200.000'],
+            ["{{ object.source_document || '-' }}", 'Nilai, atau teks pengganti jika kosong'],
+            ['{{ company.name }} · {{ ctx.today }}', 'Nama perusahaan · tanggal hari ini']
           ]
         )
       },

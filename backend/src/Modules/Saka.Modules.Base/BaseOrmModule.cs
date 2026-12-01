@@ -29,6 +29,7 @@ public sealed class BaseOrmModule : ISakaModule
         services.AddSingleton<IModelHooks, PartnerHooks>();
         services.AddSingleton<IModelHooks, ProductHooks>();
         services.AddSingleton<IModelHooks, AccountHooks>();
+        services.AddSingleton<IModelHooks, ProductCategoryHooks>();
         services.AddSingleton<IModelHooks, ScheduledActionHooks>();
 
         // Scheduled actions (ir.cron)
@@ -38,6 +39,9 @@ public sealed class BaseOrmModule : ISakaModule
         services.AddSingleton<ICronJob, AuditCleanupJob>();
         services.AddSingleton<CronService>();
         services.AddHostedService<CronRunner>();
+
+        // Email templates (mail.template)
+        services.AddScoped<MailTemplateRenderer>();
     }
 
     private static object FieldsGet(ModelInfo m) => m.Fields.Values.ToDictionary(
@@ -90,6 +94,25 @@ public sealed class BaseOrmModule : ISakaModule
             var (ok, message) = await svc.RunAsync(db, c, manual: true, ct);
             return Results.Ok(new { ok, message, lastCall = c.LastCall });
         });
+
+        // ---- Email templates ----
+        var mail = endpoints.MapGroup("/api/mail/templates").RequireAuthorization().WithTags("Email Templates");
+
+        // templates usable for a document model (e.g. a "Send by Email" button)
+        mail.MapGet("/", async (string? model, Saka.SharedKernel.Security.ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+            Results.Ok(await db.MailTemplates.AsNoTracking()
+                .Where(t => t.CompanyId == tenant.CompanyId && t.Active && (model == null || t.Model == model))
+                .OrderBy(t => t.Name).Select(t => new { id = t.Id, name = t.Name, model = t.Model, description = t.Description })
+                .ToListAsync(ct)));
+
+        // render with a record (resId) or, without one, the latest record of the model as a sample
+        mail.MapPost("/{id:guid}/render", (Guid id, RenderRequest? req, Saka.SharedKernel.Security.ITenantContext tenant, SakaDbContext db, MailTemplateRenderer renderer, CancellationToken ct) => Run(async () =>
+        {
+            var t = await db.MailTemplates.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == tenant.CompanyId, ct);
+            if (t is null) return Results.NotFound();
+            var r = await renderer.RenderAsync(t, req?.ResId, ct);
+            return Results.Ok(new { subject = r.Subject, email_from = r.EmailFrom, email_to = r.EmailTo, email_cc = r.EmailCc, body_html = r.BodyHtml, record = r.RecordName, warnings = r.Warnings });
+        }));
 
         g.MapGet("/{model}/fields_get", (string model, OrmService orm) =>
             Run(() => Task.FromResult(Results.Ok(FieldsGet(orm.Model(model, fullRead: false))))));
@@ -157,3 +180,5 @@ public sealed class BaseOrmModule : ISakaModule
             Results.Ok(new { deleted = await orm.UnlinkAsync(orm.Model(model, write: true), req.Ids ?? [], ct) })));
     }
 }
+
+public sealed record RenderRequest(Guid? ResId);

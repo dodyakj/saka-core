@@ -47,7 +47,7 @@ public sealed class LowStockJob : ICronJob
 {
     public string Code => "stock.low_stock";
     public string Name => "Low Stock Report";
-    public string Description => "Daftar SKU dengan stok ≤ batas (argumen, default 10).";
+    public string Description => "Daftar SKU dengan stok ≤ Reorder Min produk (atau batas argumen, default 10, bila Reorder Min = 0).";
 
     public async Task<string> RunAsync(SakaDbContext db, Guid companyId, string? arguments, CancellationToken ct)
     {
@@ -56,8 +56,9 @@ public sealed class LowStockJob : ICronJob
                           join i in db.Items on b.ItemId equals i.Id
                           join w in db.Warehouses on b.WarehouseId equals w.Id
                           where b.CompanyId == companyId && i.Active
-                          select new { i.Sku, i.Uom, Warehouse = w.Code, b.QtyOnHand }).ToListAsync(ct);
-        var low = rows.Where(r => r.QtyOnHand <= limit).OrderBy(r => r.QtyOnHand).ToList();
+                          where i.ItemType == "STORABLE"
+                          select new { i.Sku, i.Uom, i.ReorderMin, Warehouse = w.Code, b.QtyOnHand }).ToListAsync(ct);
+        var low = rows.Where(r => r.QtyOnHand <= (r.ReorderMin > 0 ? r.ReorderMin : limit)).OrderBy(r => r.QtyOnHand).ToList();
         if (low.Count == 0) return $"Semua stok di atas {limit}.";
         return $"{low.Count} SKU stok ≤ {limit}: " + string.Join(", ", low.Take(20).Select(r => $"{r.Sku} ({r.QtyOnHand:0.##} {r.Uom} @ {r.Warehouse})"))
                + (low.Count > 20 ? $" (+{low.Count - 20} lainnya)" : "");

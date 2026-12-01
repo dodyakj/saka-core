@@ -36,6 +36,8 @@ public sealed class SakaDbContext : DbContext
     public DbSet<ConfigParameter> ConfigParameters => Set<ConfigParameter>();
     public DbSet<Sequence> Sequences => Set<Sequence>();
     public DbSet<ScheduledAction> ScheduledActions => Set<ScheduledAction>();
+    public DbSet<MailTemplate> MailTemplates => Set<MailTemplate>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
     public DbSet<DeliveryOrder> DeliveryOrders => Set<DeliveryOrder>();
@@ -117,6 +119,9 @@ public sealed class SakaDbContext : DbContext
             b.HasIndex(x => new { x.CompanyId, x.Sku }).IsUnique();
             b.Property(x => x.StandardCost).HasPrecision(18, 4);
             b.Property(x => x.SalesPrice).HasPrecision(18, 4);
+            foreach (var n in new[] { nameof(Item.CustomerTaxRate), nameof(Item.VendorTaxRate), nameof(Item.MinPurchaseQty), nameof(Item.Weight), nameof(Item.Volume), nameof(Item.ReorderMin), nameof(Item.ReorderMax) })
+                b.Property(n).HasPrecision(18, 4);
+            b.HasOne<ProductCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Warehouse>(b =>
@@ -208,6 +213,21 @@ public sealed class SakaDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => x.XmlId).IsUnique();
             b.HasMany(x => x.Children).WithOne().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductCategory>(b =>
+        {
+            b.ToTable("product_categories", Schema("inventory"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Name });
+            b.HasOne<ProductCategory>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MailTemplate>(b =>
+        {
+            b.ToTable("mail_templates", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Model });
         });
 
         modelBuilder.Entity<ScheduledAction>(b =>

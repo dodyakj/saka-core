@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Button, DatePicker, Dropdown, Empty, Input, InputNumber, Modal, Popconfirm, Select, Spin, Switch, Table, Tag, Tooltip } from 'antd';
+import { Button, DatePicker, Dropdown, Empty, Input, InputNumber, Modal, Popconfirm, Select, Spin, Switch, Table, Tag } from 'antd';
 import {
-  ArrowRightOutlined,
   CopyOutlined,
   DeleteOutlined,
   InboxOutlined,
@@ -14,6 +13,8 @@ import {
 } from '@ant-design/icons';
 import { apiFetch } from '../../api';
 import { canOpenModel, openRecord } from '../../openRecord';
+import { MailTemplatePreview } from './MailTemplatePreview';
+import { RecordLink } from '../Many2OneLink';
 import { displayValue, FieldDef, Fields, orm, OrmRecord } from '../../orm';
 
 type Values = Record<string, unknown>;
@@ -64,6 +65,16 @@ const Many2OneWidget: React.FC<WidgetProps> = ({ token, def, value, readonly, on
     [def.relation, token]
   );
   const options = current && !opts.some((o) => o.value === current[0]) ? [{ value: current[0], label: current[1] }, ...opts] : opts;
+  const openCurrent = () => (canOpenModel(def.relation!) ? openRecord(def.relation!, current![0]) : onOpenRelated?.(def.relation!, current![0]));
+  if (readonly) {
+    return current ? (
+      <div className="saka-m2o-readonly">
+        {def.relation ? <RecordLink onOpen={openCurrent}>{current[1]}</RecordLink> : current[1]}
+      </div>
+    ) : (
+      <div className="saka-m2o-readonly text-[#5A6A85]">—</div>
+    );
+  }
   return (
     <div className="flex items-center gap-1.5">
       <Select
@@ -77,17 +88,9 @@ const Many2OneWidget: React.FC<WidgetProps> = ({ token, def, value, readonly, on
         onFocus={() => !opts.length && void search('')}
         notFoundContent={loading ? <Spin size="small" /> : undefined}
         options={options}
+        labelRender={(p) => (current && def.relation && p.value === current[0] ? <RecordLink onOpen={openCurrent}>{p.label}</RecordLink> : p.label)}
         onChange={(id, opt) => onChange(id ? [id, (opt as { label: string }).label] : false)}
       />
-      {current && def.relation && (
-        <Tooltip title="Buka record">
-          <Button
-            className="saka-m2o-link"
-            icon={<ArrowRightOutlined />}
-            onClick={() => (canOpenModel(def.relation!) ? openRecord(def.relation!, current[0]) : onOpenRelated?.(def.relation!, current[0]))}
-          />
-        </Tooltip>
-      )}
     </div>
   );
 };
@@ -471,6 +474,9 @@ export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writ
               {b.label}
             </Button>
           ))}
+        {model === 'mail.template' && id && !dirty && (
+          <MailTemplatePreview token={token} templateId={id} model={typeof record?.model === 'string' ? record.model : undefined} />
+        )}
         {writable && id && (
           <Dropdown
             trigger={['click']}

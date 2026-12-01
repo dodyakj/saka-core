@@ -320,6 +320,8 @@ public sealed class Program
             await MenuCatalog.SyncAsync(db, defs, ct);
             await SequenceService.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await Saka.Modules.Base.CronService.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
+            await Saka.Modules.Base.MailTemplateRenderer.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
+            await Saka.Modules.Base.ProductCategoryHooks.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             if (!await db.ConfigParameters.AnyAsync(ct))
             {
                 db.ConfigParameters.AddRange(

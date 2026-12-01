@@ -234,31 +234,25 @@ export const SakaAutosaveControls: React.FC<AutosaveControlsProps> = ({
 };
 
 /**
- * horizontal pill statusbar positioned above document sheets.
+ * Chevron statusbar docked in the form header (right side). Stages before the current one are marked done.
  */
 export const SakaStatusbar: React.FC<{
   stages: { key: string; label: string }[];
   current: string;
-}> = ({ stages, current }) => (
-  <div className="inline-flex items-center rounded-full border border-[#E0E6EB] dark:border-slate-700 bg-white dark:bg-[#1A2537] p-0.5 shadow-xs">
-    {stages.map((st, idx) => {
-      const isActive = st.key === current;
-      return (
-        <span
-          key={st.key}
-          className={`px-3 py-1 rounded-full text-[11px] font-semibold transition flex items-center gap-1.5 ${
-            isActive
-              ? 'bg-[#714B67] text-white shadow-xs'
-              : 'text-[#5A6A85] dark:text-slate-400'
-          }`}
-        >
-          {idx > 0 && !isActive && <span className="text-slate-400 text-[10px]">›</span>}
+}> = ({ stages, current }) => {
+  const at = stages.findIndex((s) => s.key === current);
+  const list = at < 0 && current ? [...stages, { key: current, label: current.charAt(0) + current.slice(1).toLowerCase() }] : stages;
+  const idx = at < 0 ? list.length - 1 : at;
+  return (
+    <div className="saka-statusbar" role="list" aria-label="Status">
+      {list.map((st, i) => (
+        <span key={st.key} role="listitem" aria-current={i === idx ? 'step' : undefined} className={i === idx ? 'is-active' : i < idx ? 'is-done' : ''}>
           {st.label}
         </span>
-      );
-    })}
-  </div>
-);
+      ))}
+    </div>
+  );
+};
 
 /**
  * top-right Smart Button box inside document form sheets.
