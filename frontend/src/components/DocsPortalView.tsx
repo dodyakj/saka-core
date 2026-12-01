@@ -357,9 +357,23 @@ SAKA_FILESTORE_PATH=/var/lib/saka/filestore`,
             ['User Interface → Menu Items', 'Daftar & form semua menu: nama, parent, urutan, aksi, izin, debug-only, aktif, dan tab Submenus'],
             ['Database Structure → Models / Fields', 'Semua model data beserta field, tipe, dan relasinya; list & form generik untuk setiap model'],
             ['Database Structure → Attachments', 'Pengaturan storage lampiran'],
-            ['Sequences & Identifiers → Sequences', 'Penomoran dokumen (prefix & padding)'],
+            ['Actions → Scheduled Actions', 'Tugas terjadwal: Heartbeat, Low Stock Report, Overdue Invoices, Audit Log Cleanup; interval, jadwal berikutnya, hasil terakhir, tombol Run Manually'],
+            ['Sequences & Identifiers → Sequences', 'Penomoran dokumen: prefix ({yyyy} {MM}), jumlah digit, reset bulanan/tahunan'],
             ['Parameters → System Parameters', 'Pasangan key/value sistem (misalnya web.base.url)'],
             ['Security → Access Rights / Audit Logs', 'Grup hak akses dan jejak audit semua perubahan']
+          ]
+        )
+      },
+      {
+        heading: 'Scheduled Actions',
+        body: 'Scheduler server mengecek setiap 30 detik dan menjalankan tugas yang sudah jatuh tempo, urut berdasarkan Priority. Pilih Job dari daftar, atur “Execute Every” dan satuannya, lalu aktifkan. Remaining Calls = -1 berarti tanpa batas; jika berisi angka, tugas berhenti sendiri setelah dijalankan sebanyak itu. Tombol Run Manually menjalankan tugas saat itu juga tanpa menggeser jadwal. Hasil terakhir tampil di field Last Result dan dicatat di Audit Logs.',
+        table: T(
+          ['Job', 'Fungsi', 'Arguments'],
+          [
+            ['System Heartbeat', 'Mencatat waktu scheduler terakhir aktif (System Parameter saka.cron.heartbeat)', '—'],
+            ['Low Stock Report', 'Daftar SKU dengan stok ≤ batas', 'Batas stok, default 10'],
+            ['Overdue Invoices Report', 'Jumlah & total faktur pelanggan yang lewat jatuh tempo', '—'],
+            ['Audit Log Cleanup', 'Menghapus audit log lama (nonaktif secara default)', 'Umur hari, default 365, minimum 30']
           ]
         )
       },

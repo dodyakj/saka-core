@@ -584,3 +584,47 @@ public sealed class Sequence
     [Boolean("Active")]
     public bool Active { get; set; } = true;
 }
+
+[SakaModel("ir.cron", "Scheduled Action", Order = "Priority", ReadPermission = "apps.manage", WritePermission = "apps.manage", AllowGenericWrite = true)]
+public sealed class ScheduledAction
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+
+    [Char("Name", Required = true)]
+    public string Name { get; set; } = string.Empty;
+
+    [Selection("Job", "system.heartbeat:System Heartbeat", "stock.low_stock:Low Stock Report", "invoices.overdue:Overdue Invoices Report", "audit.cleanup:Audit Log Cleanup", Required = true,
+        Help = "Pekerjaan yang dijalankan (daftar tetap, didefinisikan di server)")]
+    public string JobCode { get; set; } = "system.heartbeat";
+
+    [Char("Arguments", Help = "Opsional, angka: batas stok (Low Stock) atau umur log dalam hari (Audit Log Cleanup)")]
+    public string? Arguments { get; set; }
+
+    [Integer("Execute Every", Required = true)]
+    public int IntervalNumber { get; set; } = 1;
+
+    [Selection("Interval Unit", "minutes:Minutes", "hours:Hours", "days:Days", "weeks:Weeks", "months:Months", Required = true)]
+    public string IntervalType { get; set; } = "days";
+
+    [Datetime("Next Execution Date", Readonly = true)]
+    public DateTimeOffset NextCall { get; set; } = DateTimeOffset.UtcNow;
+
+    [Datetime("Last Execution", Readonly = true)]
+    public DateTimeOffset? LastCall { get; set; }
+
+    [Selection("Last Status", "success:Success", "failed:Failed", Readonly = true)]
+    public string? LastStatus { get; set; }
+
+    [Text("Last Result", Readonly = true)]
+    public string? LastMessage { get; set; }
+
+    [Integer("Remaining Calls", Help = "-1 = tanpa batas; 0 = berhenti")]
+    public int NumberCall { get; set; } = -1;
+
+    [Integer("Priority", Help = "Angka kecil dijalankan lebih dulu")]
+    public int Priority { get; set; } = 5;
+
+    [Boolean("Active")]
+    public bool Active { get; set; } = true;
+}

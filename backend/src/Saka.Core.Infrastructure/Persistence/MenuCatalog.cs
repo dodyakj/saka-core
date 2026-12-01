@@ -58,7 +58,7 @@ public static class MenuCatalog
         new("base.menu_actions", "base.menu_custom", "Actions", 5, null, "settings", DebugOnly: true),
         new("base.menu_ir_actions", "base.menu_actions", "Actions", 1, P + "actions", "settings", DebugOnly: true),
         new("base.menu_server_action", "base.menu_actions", "Server Actions", 2, P + "server-actions", "settings", DebugOnly: true),
-        new("base.menu_ir_cron", "base.menu_actions", "Scheduled Actions", 3, P + "cron", "settings", DebugOnly: true),
+        new("base.menu_ir_cron", "base.menu_actions", "Scheduled Actions", 3, M + "ir.cron", "settings", DebugOnly: true),
         new("iap.menu_iap", "base.menu_custom", "IAP", 5, null, "settings", DebugOnly: true),
         new("iap.menu_iap_account", "iap.menu_iap", "IAP Accounts", 1, P + "iap", "settings", DebugOnly: true),
         new("base.next_id_2", "base.menu_custom", "User Interface", 10, null, "settings", DebugOnly: true),

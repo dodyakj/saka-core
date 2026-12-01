@@ -51,6 +51,7 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Menu data-driven `ir.ui.menu`: katalog base CE (Settings + Technical lengkap), app CE & EE, menu dari manifest add-on, sync noupdate, filter modul/izin/debug, editor Menu Items + Submenus, System Parameters, Audit Logs | ✅ | ✅ 1 test (29 total) + browser | ✅ | ✅ live di 5080 |
 | Preview lampiran (PDF, gambar, teks) di modal + buka di tab baru / print / download; CSP `frame-src blob:` | ✅ | ✅ browser | ⬜ | ✅ |
 | Print = report preview di tab baru (halaman A4, toolbar Print / Save PDF) untuk SO, PO, Invoice, Journal, list | ✅ | ✅ browser | ⬜ | ✅ |
+| Scheduled Actions (`ir.cron`): runner 30 detik, 4 job bawaan, Run Manually, batas jumlah eksekusi, audit | ✅ | ✅ 1 test (31 total) + browser | ✅ | ✅ |
 | SAKA-AI bawaan tanpa model: sapaan, identitas, bantuan, panduan cara pakai, laporan dengan kalimat natural | ✅ | ✅ | ⬜ | 🟡 |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |

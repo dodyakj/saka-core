@@ -258,3 +258,20 @@ Menus are database records: `name`, `parent_id`, `sequence`, `action`, `module_i
 | `dbmanager`                   | `/web/database/manager` |
 
 - **Other technical models:** `ir.config_parameter` (System Parameters) and `saka.audit.log` (Audit Logs, read-only).
+
+## Scheduled actions (`ir.cron`)
+
+- **Model:** `ir.cron` (per company) with `job_code`, `arguments`, `interval_number` + `interval_type`
+  (minutes/hours/days/weeks/months), `next_call`, `last_call`, `last_status`, `last_message`, `number_call`
+  (−1 = unlimited), `priority` and `active`.
+- **Jobs:** a fixed list implemented in code (`ICronJob`); there is no arbitrary code execution.
+  The defaults are `system.heartbeat`, `stock.low_stock`, `invoices.overdue` and `audit.cleanup` (the last is inactive by default).
+- **Runner:** `CronRunner` (a hosted service) ticks every 30 s and runs due actions in priority order.
+  - Missed slots are not replayed; the next call keeps the original rhythm.
+  - Every run records its status, its result and an audit entry.
+- **API:**
+  - `GET /api/cron/jobs` lists the available jobs.
+  - `POST /api/cron/{id}/run` runs an action now without moving the schedule.
+  - Both need `apps.manage`.
+- **Adding a job:** implement `ICronJob`, register it with `services.AddSingleton<ICronJob, MyJob>()`,
+  and add its code to the `[Selection]` of `ScheduledAction.JobCode`.

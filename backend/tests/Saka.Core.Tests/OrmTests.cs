@@ -51,7 +51,7 @@ public sealed class OrmTests : IAsyncLifetime
     private OrmService Orm(params string[] perms) => Orm(DatabaseSeeder.DefaultCompanyId, perms.Length == 0 ? AllPerms : perms);
 
     private OrmService Orm(Guid company, string[] perms) =>
-        new(_db, Registry, new FakeTenant(company, perms), [new PartnerHooks(), new ProductHooks(), new AccountHooks()]);
+        new(_db, Registry, new FakeTenant(company, perms), [new PartnerHooks(), new ProductHooks(), new AccountHooks(), new ScheduledActionHooks()]);
 
     private static JsonElement D(string json) => JsonDocument.Parse(json).RootElement;
     private static Dictionary<string, JsonElement> V(string json) =>
@@ -349,5 +349,59 @@ public sealed class OrmTests : IAsyncLifetime
         await orm.WriteAsync(m, [seq.Id], V("""{"prefix":"PJ-{yy}{MM}-","padding":3}"""), default);
         _db.ChangeTracker.Clear();
         Assert.Equal("PJ-2701-002", await SequenceService.NextAsync(_db, company, "sale.order", new DateOnly(2027, 1, 20), Exists));
+    }
+
+    [Fact]
+    public async Task ScheduledActions_RunJobs_ComputeNextCall_AndLimitCalls()
+    {
+        var company = DatabaseSeeder.DefaultCompanyId;
+        var svc = new CronService([new HeartbeatJob(), new LowStockJob(), new OverdueInvoicesJob(), new AuditCleanupJob()],
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CronService>.Instance);
+
+        // next call keeps the rhythm and skips missed slots
+        var t0 = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        Assert.Equal(t0.AddHours(3), CronService.NextAfter(t0, 1, "hours", t0.AddHours(2).AddMinutes(5)));
+        Assert.Equal(t0.AddMonths(1), CronService.NextAfter(t0, 1, "months", t0.AddDays(3)));
+
+        await CronService.EnsureDefaultsAsync(_db, company);
+        await CronService.EnsureDefaultsAsync(_db, company); // idempotent
+        Assert.Equal(4, await _db.ScheduledActions.CountAsync(c => c.CompanyId == company));
+        Assert.False((await _db.ScheduledActions.SingleAsync(c => c.CompanyId == company && c.JobCode == "audit.cleanup")).Active);
+
+        // low stock: seed has SKU-032 with 12 units
+        var low = await _db.ScheduledActions.SingleAsync(c => c.CompanyId == company && c.JobCode == "stock.low_stock");
+        low.Arguments = "15";
+        low.NumberCall = 1;
+        var prevNext = low.NextCall;
+        var (ok, msg) = await svc.RunAsync(_db, low, manual: false, default);
+        Assert.True(ok);
+        Assert.Contains("SKU-032", msg);
+        Assert.Equal("success", low.LastStatus);
+        Assert.True(low.NextCall > prevNext);
+        Assert.False(low.Active); // NumberCall 1 → 0 → deactivated
+
+        // manual run doesn't move the schedule
+        var hb = await _db.ScheduledActions.SingleAsync(c => c.CompanyId == company && c.JobCode == "system.heartbeat");
+        var hbNext = hb.NextCall;
+        Assert.True((await svc.RunAsync(_db, hb, manual: true, default)).Ok);
+        Assert.Equal(hbNext, hb.NextCall);
+        Assert.NotNull(await _db.ConfigParameters.SingleOrDefaultAsync(p => p.Key == "saka.cron.heartbeat"));
+
+        // unknown job → failed status, recorded in audit log
+        hb.JobCode = "nope";
+        Assert.False((await svc.RunAsync(_db, hb, manual: true, default)).Ok);
+        Assert.Equal("failed", hb.LastStatus);
+        Assert.True(await _db.AuditLogs.AnyAsync(a => a.EntityName == "ir.cron" && a.Action == "CRON_RUN_MANUAL"));
+
+        // audit cleanup never deletes logs younger than 30 days, even if asked for 1 day
+        var before = await _db.AuditLogs.CountAsync(a => a.CompanyId == company);
+        Assert.Contains("Tidak ada", await new AuditCleanupJob().RunAsync(_db, company, "1", default));
+        Assert.Equal(before, await _db.AuditLogs.CountAsync(a => a.CompanyId == company));
+
+        // validation through the ORM
+        var orm = Orm([.. AllPerms, "apps.manage"]);
+        var m = orm.Model("ir.cron", write: true);
+        await Assert.ThrowsAsync<OrmException>(() => orm.WriteAsync(m, [hb.Id], V("""{"interval_number":0}"""), default));
+        await Assert.ThrowsAsync<OrmException>(() => orm.WriteAsync(m, [hb.Id], V("""{"job_code":"rm -rf"}"""), default));
     }
 }

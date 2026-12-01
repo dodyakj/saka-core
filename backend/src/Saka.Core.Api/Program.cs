@@ -319,6 +319,7 @@ public sealed class Program
                 mm.Permission, mm.DebugOnly))));
             await MenuCatalog.SyncAsync(db, defs, ct);
             await SequenceService.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
+            await Saka.Modules.Base.CronService.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             if (!await db.ConfigParameters.AnyAsync(ct))
             {
                 db.ConfigParameters.AddRange(

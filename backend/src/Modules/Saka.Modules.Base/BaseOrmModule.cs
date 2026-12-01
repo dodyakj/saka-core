@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using Saka.Core.Infrastructure.Persistence;
 using Saka.SharedKernel.Licensing;
 using Saka.SharedKernel.Modules;
@@ -28,6 +29,15 @@ public sealed class BaseOrmModule : ISakaModule
         services.AddSingleton<IModelHooks, PartnerHooks>();
         services.AddSingleton<IModelHooks, ProductHooks>();
         services.AddSingleton<IModelHooks, AccountHooks>();
+        services.AddSingleton<IModelHooks, ScheduledActionHooks>();
+
+        // Scheduled actions (ir.cron)
+        services.AddSingleton<ICronJob, HeartbeatJob>();
+        services.AddSingleton<ICronJob, LowStockJob>();
+        services.AddSingleton<ICronJob, OverdueInvoicesJob>();
+        services.AddSingleton<ICronJob, AuditCleanupJob>();
+        services.AddSingleton<CronService>();
+        services.AddHostedService<CronRunner>();
     }
 
     private static object FieldsGet(ModelInfo m) => m.Fields.Values.ToDictionary(
@@ -65,6 +75,21 @@ public sealed class BaseOrmModule : ISakaModule
                 rec_name = m.RecName is null ? null : ModelRegistry.SnakeCase(m.RecName.Name),
                 writable = m.AllowGenericWrite
             })));
+
+        // ---- Scheduled actions ----
+        var cron = endpoints.MapGroup("/api/cron").RequireAuthorization().WithTags("Scheduled Actions")
+            .WithMetadata(new Saka.SharedKernel.Security.RequiresPermissionAttribute("apps.manage"));
+
+        cron.MapGet("/jobs", (CronService svc) =>
+            Results.Ok(svc.Jobs.OrderBy(j => j.Name).Select(j => new { code = j.Code, name = j.Name, description = j.Description })));
+
+        cron.MapPost("/{id:guid}/run", async (Guid id, Saka.SharedKernel.Security.ITenantContext tenant, SakaDbContext db, CronService svc, CancellationToken ct) =>
+        {
+            var c = await db.ScheduledActions.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == tenant.CompanyId, ct);
+            if (c is null) return Results.NotFound();
+            var (ok, message) = await svc.RunAsync(db, c, manual: true, ct);
+            return Results.Ok(new { ok, message, lastCall = c.LastCall });
+        });
 
         g.MapGet("/{model}/fields_get", (string model, OrmService orm) =>
             Run(() => Task.FromResult(Results.Ok(FieldsGet(orm.Model(model, fullRead: false))))));

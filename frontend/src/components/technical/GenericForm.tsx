@@ -6,15 +6,33 @@ import {
   CopyOutlined,
   DeleteOutlined,
   InboxOutlined,
+  PlayCircleOutlined,
   PlusOutlined,
   SaveOutlined,
   SettingOutlined,
   UndoOutlined
 } from '@ant-design/icons';
+import { apiFetch } from '../../api';
 import { canOpenModel, openRecord } from '../../openRecord';
 import { displayValue, FieldDef, Fields, orm, OrmRecord } from '../../orm';
 
 type Values = Record<string, unknown>;
+
+/** Model-specific server buttons shown in the form header (like action buttons on a document). */
+const MODEL_BUTTONS: Record<string, { key: string; label: string; icon: React.ReactNode; run: (token: string, id: string) => Promise<string> }[]> = {
+  'ir.cron': [
+    {
+      key: 'run',
+      label: 'Run Manually',
+      icon: <PlayCircleOutlined />,
+      run: async (token, id) => {
+        const r = await apiFetch<{ ok: boolean; message: string }>(`/api/cron/${id}/run`, token, { method: 'POST' });
+        if (!r.ok) throw new Error(r.message);
+        return r.message;
+      }
+    }
+  ]
+};
 
 interface WidgetProps {
   token: string;
@@ -327,6 +345,7 @@ export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writ
   const [o2mCmds, setO2mCmds] = useState<Record<string, unknown[]>>({});
   const [m2mNames, setM2mNames] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [running, setRunning] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -429,6 +448,29 @@ export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writ
             )}
           </>
         )}
+        {id &&
+          !dirty &&
+          (MODEL_BUTTONS[model] ?? []).map((b) => (
+            <Button
+              key={b.key}
+              size="small"
+              icon={b.icon}
+              loading={running === b.key}
+              onClick={async () => {
+                setRunning(b.key);
+                try {
+                  onMessage(await b.run(token, id));
+                } catch (e) {
+                  onMessage(e instanceof Error ? e.message : 'Gagal.', true);
+                } finally {
+                  setRunning(null);
+                  setReloadKey((k) => k + 1);
+                }
+              }}
+            >
+              {b.label}
+            </Button>
+          ))}
         {writable && id && (
           <Dropdown
             trigger={['click']}
