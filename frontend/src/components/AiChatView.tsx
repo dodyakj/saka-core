@@ -11,14 +11,16 @@ interface Props {
   edition: 'CORE' | 'PRIME';
   debugLevel: DebugLevel;
   compact?: boolean;
+  initialPrompt?: string | null;
+  onConsumeInitialPrompt?: () => void;
   onMessage?: (msg: string, isError?: boolean) => void;
 }
 
 const QUICK_PROMPTS = [
+  'Laporan keuangan di tahun ini berapa pendapatan, laba bersih & kas?',
   'Ringkasan penjualan & order To Invoice',
   'Cek saldo stok gudang & persediaan menipis',
   'Faktur belum lunas & tagihan vendor',
-  'Laporan neraca keuangan & jurnal umum',
   'Laporan pembelian PO & Goods Receipt',
   'Log audit & aktivitas sistem'
 ];
@@ -30,7 +32,7 @@ function renderFormattedText(text: string) {
       <div key={i} className={line.trim() === '' ? 'h-2' : 'leading-relaxed'}>
         {parts.map((part, j) =>
           part.startsWith('**') && part.endsWith('**') ? (
-            <strong key={j} className="text-slate-100 font-semibold">
+            <strong key={j} className="text-[#111C2D] dark:text-slate-100 font-semibold">
               {part.slice(2, -2)}
             </strong>
           ) : (
@@ -48,6 +50,8 @@ export const AiChatView: React.FC<Props> = ({
   edition,
   debugLevel,
   compact = false,
+  initialPrompt,
+  onConsumeInitialPrompt,
   onMessage
 }) => {
   const [prompt, setPrompt] = useState('');
@@ -57,7 +61,7 @@ export const AiChatView: React.FC<Props> = ({
       id: 'welcome',
       role: 'assistant',
       timestamp: new Date().toLocaleTimeString('id-ID', { hour12: false }),
-      text: `Halo! Saya **SAKA AI Chat (ERP Report Copilot)** untuk **${companyName}**.\nTanyakan laporan langsung tentang **Sales Order & To Invoice**, **Purchase & Receipt**, **Stok Gudang**, **Customer Invoice / Vendor Bill**, **Neraca / Jurnal**, atau **Audit Trail**.`
+      text: `Halo! Saya **SAKA AI Chat (ERP Financial & Operations Copilot)** untuk **${companyName}**.\nTanyakan langsung **laporan keuangan tahun ini (pendapatan, HPP, laba bersih, kas, piutang/hutang)**, **Sales Order & To Invoice**, **Purchase & Receipt**, **Stok Gudang**, atau **Audit Trail**.`
     }
   ]);
 
@@ -114,37 +118,53 @@ export const AiChatView: React.FC<Props> = ({
     }
   };
 
+  useEffect(() => {
+    if (initialPrompt) {
+      onConsumeInitialPrompt?.();
+      void sendPrompt(initialPrompt);
+    }
+  }, [initialPrompt]);
+
   return (
-    <div className={compact ? 'flex flex-col h-[calc(100vh-110px)] space-y-3' : 'space-y-4'}>
+    <div className={compact ? 'flex flex-col h-[calc(100vh-110px)] space-y-3' : 'space-y-4 max-w-6xl mx-auto'}>
       {!compact && (
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
-          <Space wrap>
-            <RobotOutlined className="text-xl text-indigo-400" />
-            <span className="text-base font-bold">SAKA AI Chat — Live ERP Report Assistant</span>
-            <Tag color={edition === 'PRIME' ? 'gold' : 'green'}>{edition}</Tag>
-            {debugLevel !== 'off' && (
-              <Tag color="geekblue" className="font-mono text-[10px]">
-                endpoint: POST /api/ai/chat | module: ai-chat
-              </Tag>
-            )}
-          </Space>
+        <div className="mm-card bg-gradient-to-r from-[#00A1FF] to-[#8965E5] text-white p-5 border-none flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <RobotOutlined className="text-xl" />
+              <span className="text-lg font-bold">SAKA AI Chat — Financial &amp; ERP Report Copilot</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-mono font-bold">
+                {edition}
+              </span>
+              {debugLevel !== 'off' && (
+                <Tag color="geekblue" className="font-mono text-[10px]">
+                  endpoint: POST /api/ai/chat | module: ai-chat
+                </Tag>
+              )}
+            </div>
+            <p className="text-xs text-white/85 m-0">
+              Analisis instan laporan keuangan tahun berjalan (Pendapatan, HPP, Laba Bersih, Kas, Piutang/Hutang), Penjualan, &amp; Stok untuk <strong>{companyName}</strong>.
+            </p>
+          </div>
 
           <Button
             size="small"
             icon={<ClearOutlined />}
             onClick={() => setMessages((prev) => prev.slice(0, 1))}
+            className="rounded-full"
           >
-            Clear Chat
+            Reset Chat
           </Button>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {QUICK_PROMPTS.map((q) => (
           <Button
             key={q}
             size="small"
-            icon={<ThunderboltOutlined />}
+            shape="round"
+            icon={<ThunderboltOutlined className="text-[#00A1FF]" />}
             disabled={loading}
             onClick={() => void sendPrompt(q)}
           >
@@ -155,7 +175,7 @@ export const AiChatView: React.FC<Props> = ({
 
       <div
         className={`flex-1 overflow-y-auto space-y-3 pr-1 ${
-          compact ? 'min-h-0' : 'max-h-[60vh] min-h-[340px]'
+          compact ? 'min-h-0' : 'max-h-[58vh] min-h-[360px]'
         }`}
       >
         {messages.map((m) => (
@@ -164,50 +184,54 @@ export const AiChatView: React.FC<Props> = ({
             size="small"
             className={
               m.role === 'user'
-                ? 'border-indigo-500/40 bg-indigo-950/20 ml-6'
-                : 'border-slate-700/50 mr-2'
+                ? 'mm-card border-[#00A1FF]/40 bg-[#00A1FF]/5 dark:bg-[#00A1FF]/10 ml-8'
+                : 'mm-card bg-white dark:bg-[#1A2537] mr-2'
             }
             title={
               <Space size="small">
                 {m.role === 'user' ? (
-                  <UserOutlined className="text-indigo-400" />
+                  <UserOutlined className="text-[#00A1FF]" />
                 ) : (
-                  <RobotOutlined className="text-emerald-400" />
+                  <RobotOutlined className="text-[#00CEB6]" />
                 )}
-                <span className="text-xs font-bold">
-                  {m.role === 'user' ? 'Anda' : 'SAKA AI Assistant'}
+                <span className="text-xs font-bold text-[#111C2D] dark:text-slate-100">
+                  {m.role === 'user' ? 'Anda' : 'SAKA AI Copilot'}
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">{m.timestamp}</span>
+                <span className="text-[10px] font-mono text-[#5A6A85] dark:text-slate-400">{m.timestamp}</span>
               </Space>
             }
           >
             {m.error ? (
               <Alert type="error" showIcon message={m.error} />
             ) : (
-              <div className="space-y-3 text-xs">
+              <div className="space-y-3 text-xs text-[#2A3547] dark:text-slate-200">
                 <div>{renderFormattedText(m.text)}</div>
 
                 {m.response && m.response.metrics && m.response.metrics.length > 0 && (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-1">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-1">
                     {m.response.metrics.map((card, idx) => (
-                      <Card key={idx} size="small" className="border-slate-700/40">
+                      <div
+                        key={idx}
+                        className="p-3 rounded-xl border border-[#E0E6EB] dark:border-slate-700/60 bg-[#F8FAFD] dark:bg-slate-800/60"
+                      >
                         <Statistic
-                          title={<span className="text-[11px]">{card.label}</span>}
+                          title={<span className="text-[11px] text-[#5A6A85] dark:text-slate-400">{card.label}</span>}
                           value={card.value}
                           valueStyle={{
                             fontSize: compact ? 13 : 15,
+                            fontWeight: 700,
                             fontFamily: 'JetBrains Mono, monospace',
                             color:
-                              card.tone === 'warning'
-                                ? '#f59e0b'
-                                : card.tone === 'success'
-                                ? '#10b981'
+                              card.tone === 'warning' || card.tone === 'amber'
+                                ? '#D97706'
+                                : card.tone === 'success' || card.tone === 'green'
+                                ? '#00A994'
                                 : card.tone === 'danger'
-                                ? '#f43f5e'
-                                : undefined
+                                ? '#E11D48'
+                                : '#00A1FF'
                           }}
                         />
-                      </Card>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -215,8 +239,8 @@ export const AiChatView: React.FC<Props> = ({
                 {m.response && m.response.tables && m.response.tables.length > 0 && (
                   <div className="space-y-3">
                     {m.response.tables.map((tbl, tIdx) => (
-                      <div key={tIdx} className="space-y-1">
-                        <div className="text-[11px] font-bold text-slate-300">{tbl.title}</div>
+                      <div key={tIdx} className="space-y-1.5">
+                        <div className="text-xs font-bold text-[#111C2D] dark:text-slate-200">{tbl.title}</div>
                         <Table
                           size="small"
                           pagination={false}
@@ -237,12 +261,12 @@ export const AiChatView: React.FC<Props> = ({
 
                 {m.response && m.response.suggestedFollowUps && m.response.suggestedFollowUps.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[10px] text-slate-400 mr-1">Tindak lanjut:</span>
+                    <span className="text-[10px] text-[#5A6A85] dark:text-slate-400 mr-1">Tindak lanjut:</span>
                     {m.response.suggestedFollowUps.map((f) => (
                       <Tag
                         key={f}
-                        color="purple"
-                        className="cursor-pointer hover:opacity-80 m-0"
+                        color="blue"
+                        className="cursor-pointer hover:opacity-80 m-0 rounded-full px-2.5"
                         onClick={() => void sendPrompt(f)}
                       >
                         {f}
@@ -256,35 +280,41 @@ export const AiChatView: React.FC<Props> = ({
         ))}
 
         {loading && (
-          <Card size="small">
+          <Card size="small" className="mm-card">
             <Space>
               <Spin size="small" />
-              <span className="text-xs text-slate-400">Mengambil &amp; menghitung data laporan ERP real-time...</span>
+              <span className="text-xs text-[#5A6A85] dark:text-slate-400">
+                Menghitung laporan keuangan &amp; data ERP secara real-time...
+              </span>
             </Space>
           </Card>
         )}
         <div ref={bottomRef} />
       </div>
 
-      <div className="pt-2 border-t border-slate-700/30 space-y-1.5">
+      <div className="pt-2 border-t border-[#E0E6EB] dark:border-slate-700/40 space-y-1.5">
         <OdooFieldLabel
-          label="Pertanyaan Laporan ERP"
+          label="Tanyakan Laporan Keuangan / ERP"
           model="saka.ai.chat"
           field="prompt"
           type="text"
-          help="Menjawab pertanyaan laporan Sales, To Invoice, Purchase, Inventory, Invoicing, Balance Sheet, dan Audit Log berdasarkan tenant & RBAC user."
+          help="Tanyakan pendapatan tahun ini, laba rugi, kas, piutang, penjualan To Invoice, atau stok gudang."
           debugLevel={debugLevel}
         />
         <div className="flex gap-2">
           <Input
+            size="large"
+            className="rounded-full px-4"
             value={prompt}
             disabled={loading}
-            placeholder="Contoh: Berapa total penjualan, order To Invoice, atau stok menipis bulan ini?"
+            placeholder="Contoh: Laporan keuangan tahun ini berapa pendapatan, laba bersih, dan saldo kas?"
             onChange={(e) => setPrompt(e.target.value)}
             onPressEnter={() => void sendPrompt()}
           />
           <Button
+            size="large"
             type="primary"
+            shape="round"
             icon={<SendOutlined />}
             loading={loading}
             onClick={() => void sendPrompt()}

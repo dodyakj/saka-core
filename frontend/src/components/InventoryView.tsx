@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
-  Card,
   Form,
   Input,
   InputNumber,
@@ -291,111 +290,126 @@ export const InventoryView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
+      <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNewInline}>
-            New Product
-          </Button>
-          <span className="text-base font-bold">Inventory &amp; Stock Ledger</span>
+          {!inFormView ? (
+            <Button size="small" type="primary" shape="round" icon={<PlusOutlined />} onClick={openNewInline}>
+              New Product
+            </Button>
+          ) : (
+            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
+              Products
+            </Button>
+          )}
+          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
+            {inFormView ? `/ ${selectedBalance?.sku ?? 'New Product'}` : 'Inventory & Stock Ledger'}
+          </span>
+          {inFormView && (
+            <OdooAutosaveControls
+              status={saveStatus}
+              lastSavedAt={lastSavedAt}
+              isNewDraft={isCreatingNew}
+              onSaveNow={() => void flushSave(false)}
+              onDiscard={handleDiscard}
+            />
+          )}
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: product.template (inventory.items)</Tag>}
         </Space>
 
         <Space wrap size="small">
-          <Input.Search
-            allowClear
-            size="small"
-            placeholder="Search SKU or name..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 200 }}
-          />
-          <Button size="small" type={tab === 'balances' ? 'primary' : 'default'} onClick={() => setTab('balances')}>
+          {!inFormView && (
+            <Input.Search
+              allowClear
+              size="small"
+              placeholder="Search SKU or name..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ width: 200 }}
+            />
+          )}
+          <Button size="small" shape="round" type={tab === 'balances' ? 'primary' : 'default'} onClick={() => setTab('balances')}>
             Stock Balances ({balances.length})
           </Button>
-          <Button size="small" icon={<HistoryOutlined />} type={tab === 'ledgers' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); setTab('ledgers'); }}>
+          <Button size="small" shape="round" icon={<HistoryOutlined />} type={tab === 'ledgers' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); setTab('ledgers'); }}>
             Stock Moves ({ledgers.length})
           </Button>
         </Space>
       </div>
 
       {tab === 'balances' && !inFormView && (
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={filteredBalances}
-          onRow={(record) => ({
-            onClick: () => {
-              setIsCreatingNew(false);
-              setDirtyVersion(0);
-              setSaveStatus('idle');
-              setSelectedItemId(record.itemId);
-            },
-            className: 'cursor-pointer'
-          })}
-          columns={[
-            { title: 'SKU', dataIndex: 'sku', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
-            { title: 'Product Name', dataIndex: 'itemName' },
-            { title: 'Warehouse', dataIndex: 'warehouseName' },
-            { title: 'On Hand', dataIndex: 'qtyOnHand', align: 'right', render: (v, r) => <span className="font-mono tabular-nums font-bold text-emerald-400">{v} {r.uom}</span> },
-            { title: 'Avg Cost', dataIndex: 'averageCost', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
-            { title: 'Sales Price', dataIndex: 'salesPrice', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
-            { title: 'Value', dataIndex: 'stockValue', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-            {
-              title: 'Actions',
-              align: 'right',
-              render: (_, row) => (
-                <Space size="small" onClick={(e) => e.stopPropagation()}>
-                  <Button size="small" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(row); setDeltaQty(1); }}>
-                    Adjust
-                  </Button>
-                  <Popconfirm title={`Hapus produk ${row.sku}?`} onConfirm={() => void handleDeleteItem(row.itemId)}>
-                    <Button size="small" danger icon={<DeleteOutlined />} />
-                  </Popconfirm>
-                </Space>
-              )
-            }
-          ]}
-        />
+        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={filteredBalances}
+            onRow={(record) => ({
+              onClick: () => {
+                setIsCreatingNew(false);
+                setDirtyVersion(0);
+                setSaveStatus('idle');
+                setSelectedItemId(record.itemId);
+              },
+              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
+            })}
+            columns={[
+              { title: 'SKU', dataIndex: 'sku', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
+              { title: 'Product Name', dataIndex: 'itemName', render: (v) => <span className="font-medium">{v}</span> },
+              { title: 'Warehouse', dataIndex: 'warehouseName' },
+              { title: 'On Hand', dataIndex: 'qtyOnHand', align: 'right', render: (v, r) => <span className="font-mono tabular-nums font-bold text-[#00A994]">{v} {r.uom}</span> },
+              { title: 'Avg Cost', dataIndex: 'averageCost', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
+              { title: 'Sales Price', dataIndex: 'salesPrice', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
+              { title: 'Value', dataIndex: 'stockValue', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
+              {
+                title: 'Actions',
+                align: 'right',
+                render: (_, row) => (
+                  <Space size="small" onClick={(e) => e.stopPropagation()}>
+                    <Button size="small" shape="round" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(row); setDeltaQty(1); }}>
+                      Adjust
+                    </Button>
+                    <Popconfirm title={`Hapus produk ${row.sku}?`} onConfirm={() => void handleDeleteItem(row.itemId)}>
+                      <Button size="small" danger icon={<DeleteOutlined />} />
+                    </Popconfirm>
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </div>
       )}
 
       {tab === 'balances' && inFormView && (
-        <Card
-          size="small"
-          title={
-            <Space wrap>
-              <Button size="small" onClick={() => void handleBackToList()}>← Back to List</Button>
-              <OdooDebugWrap
-                model="product.template"
-                field="default_code"
-                type="char"
-                dbTable="inventory.items"
-                dbColumn="sku"
-                debugLevel={debugLevel}
-              >
-                <span className="font-mono font-bold">{selectedBalance ? `${selectedBalance.sku} — ${selectedBalance.itemName}` : 'New Product'}</span>
-              </OdooDebugWrap>
-              <OdooAutosaveControls
-                status={saveStatus}
-                lastSavedAt={lastSavedAt}
-                isNewDraft={isCreatingNew}
-                onSaveNow={() => void flushSave(false)}
-                onDiscard={handleDiscard}
-              />
-            </Space>
-          }
-          extra={
-            selectedBalance && (
-              <Space>
-                <Button size="small" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(selectedBalance); setDeltaQty(1); }}>
-                  Update Qty ({selectedBalance.qtyOnHand} {selectedBalance.uom})
-                </Button>
-                <Popconfirm title={`Hapus produk ${selectedBalance.sku}?`} onConfirm={() => void handleDeleteItem(selectedBalance.itemId)}>
-                  <Button size="small" danger icon={<DeleteOutlined />}>Delete</Button>
-                </Popconfirm>
-              </Space>
-            )
-          }
-        >
+        <div className="max-w-4xl mx-auto">
+          <div className="odoo-form-sheet p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
+                  Product / SKU
+                </div>
+                <OdooDebugWrap
+                  model="product.template"
+                  field="default_code"
+                  type="char"
+                  dbTable="inventory.items"
+                  dbColumn="sku"
+                  debugLevel={debugLevel}
+                >
+                  <h2 className="text-xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
+                    {selectedBalance ? `${selectedBalance.sku} — ${selectedBalance.itemName}` : 'New Product'}
+                  </h2>
+                </OdooDebugWrap>
+              </div>
+              {selectedBalance && (
+                <Space>
+                  <Button size="small" shape="round" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(selectedBalance); setDeltaQty(1); }}>
+                    Update Qty ({selectedBalance.qtyOnHand} {selectedBalance.uom})
+                  </Button>
+                  <Popconfirm title={`Hapus produk ${selectedBalance.sku}?`} onConfirm={() => void handleDeleteItem(selectedBalance.itemId)}>
+                    <Button size="small" danger shape="round" icon={<DeleteOutlined />}>Delete</Button>
+                  </Popconfirm>
+                </Space>
+              )}
+            </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-1">
               <OdooFieldLabel
@@ -490,24 +504,27 @@ export const InventoryView: React.FC<Props> = ({
               />
             </div>
           </div>
-        </Card>
+          </div>
+        </div>
       )}
 
       {tab === 'ledgers' && (
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={ledgers}
-          columns={[
-            { title: 'Reference', dataIndex: 'referenceNo', render: (v) => <span className="font-mono font-bold">{v}</span> },
-            { title: 'Type', dataIndex: 'referenceType', render: (v) => <Tag>{v}</Tag> },
-            { title: 'SKU', dataIndex: 'sku', render: (v) => <span className="font-mono text-indigo-400">{v}</span> },
-            { title: 'Product', dataIndex: 'itemName' },
-            { title: 'In', dataIndex: 'qtyIn', align: 'right', render: (v) => <span className="font-mono text-emerald-400">{v > 0 ? `+${v}` : '-'}</span> },
-            { title: 'Out', dataIndex: 'qtyOut', align: 'right', render: (v) => <span className="font-mono text-red-400">{v > 0 ? `-${v}` : '-'}</span> },
-            { title: 'Balance', dataIndex: 'balanceQty', align: 'right', render: (v) => <span className="font-mono font-bold">{v}</span> }
-          ]}
-        />
+        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={ledgers}
+            columns={[
+              { title: 'Reference', dataIndex: 'referenceNo', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
+              { title: 'Type', dataIndex: 'referenceType', render: (v) => <Tag>{v}</Tag> },
+              { title: 'SKU', dataIndex: 'sku', render: (v) => <span className="font-mono font-semibold">{v}</span> },
+              { title: 'Product', dataIndex: 'itemName' },
+              { title: 'In', dataIndex: 'qtyIn', align: 'right', render: (v) => <span className="font-mono text-[#00A994] font-semibold">{v > 0 ? `+${v}` : '-'}</span> },
+              { title: 'Out', dataIndex: 'qtyOut', align: 'right', render: (v) => <span className="font-mono text-[#FF6692] font-semibold">{v > 0 ? `-${v}` : '-'}</span> },
+              { title: 'Balance', dataIndex: 'balanceQty', align: 'right', render: (v) => <span className="font-mono font-bold">{v}</span> }
+            ]}
+          />
+        </div>
       )}
 
       <Modal

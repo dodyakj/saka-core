@@ -53,7 +53,7 @@ public sealed class AiChatModule : ISakaModule
             bool wantsPurchase = q.Contains("beli") || q.Contains("purchase") || q.Contains("po") || q.Contains("vendor") || q.Contains("supplier") || q.Contains("terima");
             bool wantsInventory = q.Contains("stok") || q.Contains("stock") || q.Contains("inventory") || q.Contains("inventaris") || q.Contains("gudang") || q.Contains("barang") || q.Contains("sku") || q.Contains("persediaan");
             bool wantsInvoicing = q.Contains("faktur") || q.Contains("invoice") || q.Contains("tagihan") || q.Contains("bill") || q.Contains("piutang") || q.Contains("hutang") || q.Contains("bayar") || q.Contains("lunas");
-            bool wantsFinance = q.Contains("keuangan") || q.Contains("neraca") || q.Contains("balance") || q.Contains("jurnal") || q.Contains("journal") || q.Contains("aset") || q.Contains("modal") || q.Contains("hpp") || q.Contains("cogs");
+            bool wantsFinance = q.Contains("keuangan") || q.Contains("financial") || q.Contains("pendapatan") || q.Contains("revenue") || q.Contains("income") || q.Contains("laba") || q.Contains("rugi") || q.Contains("profit") || q.Contains("loss") || q.Contains("tahun ini") || q.Contains("neraca") || q.Contains("balance") || q.Contains("jurnal") || q.Contains("journal") || q.Contains("aset") || q.Contains("modal") || q.Contains("hpp") || q.Contains("cogs") || q.Contains("biaya") || q.Contains("beban") || q.Contains("kas") || q.Contains("bank");
             bool wantsAudit = q.Contains("audit") || q.Contains("log") || q.Contains("aktivitas") || q.Contains("security") || q.Contains("keamanan") || q.Contains("user");
 
             // Default: comprehensive executive summary when asking general "laporan" / "ringkasan" / "summary"
@@ -259,9 +259,14 @@ public sealed class AiChatModule : ISakaModule
                 }
                 else
                 {
+                    int currentYear = DateTime.UtcNow.Year;
                     var accounts = await db.ChartOfAccounts.Where(a => a.CompanyId == tenant.CompanyId).ToListAsync(ct);
                     var journals = await db.JournalEntries.Include(j => j.Lines).Where(j => j.CompanyId == tenant.CompanyId).OrderByDescending(j => j.PostingDate).ToListAsync(ct);
-                    var postedLines = journals.Where(j => j.Status == JournalStatus.Posted).SelectMany(j => j.Lines).ToList();
+                    var yearJournals = journals.Where(j => j.PostingDate.Year == currentYear).ToList();
+                    var postedLines = (yearJournals.Count > 0 ? yearJournals : journals)
+                        .Where(j => j.Status == JournalStatus.Posted)
+                        .SelectMany(j => j.Lines)
+                        .ToList();
 
                     decimal SumAcc(string prefix, bool creditNormal = false)
                     {
@@ -273,16 +278,52 @@ public sealed class AiChatModule : ISakaModule
                     decimal cash = SumAcc("1101");
                     decimal ar = SumAcc("1103");
                     decimal inv = SumAcc("1104");
+                    decimal ap = SumAcc("2101", creditNormal: true);
+                    decimal taxOut = SumAcc("2103", creditNormal: true);
                     decimal equity = SumAcc("3101", creditNormal: true);
-                    decimal revenue = SumAcc("4101", creditNormal: true);
+                    decimal glRevenue = SumAcc("4101", creditNormal: true);
                     decimal cogs = SumAcc("5101");
+                    decimal opex = SumAcc("6");
 
-                    metrics.Add(new("Kas & Bank", IdR(cash), "green"));
-                    metrics.Add(new("Piutang Usaha", IdR(ar), "blue"));
-                    metrics.Add(new("Persediaan", IdR(inv), "blue"));
-                    metrics.Add(new("Modal & Pendapatan", IdR(equity + revenue - cogs), "purple"));
+                    // Also summarize recognized customer invoices & confirmed sales this year for executive clarity
+                    var yearInvoices = await db.Invoices
+                        .Where(i => i.CompanyId == tenant.CompanyId && i.InvoiceDate.Year == currentYear && i.Status != "CANCELLED")
+                        .ToListAsync(ct);
+                    decimal invoicedRevenueUntaxed = yearInvoices.Where(i => i.InvoiceType == "OUT_INVOICE" && i.Status is "POSTED" or "PAID").Sum(i => i.Subtotal);
+                    decimal invoicedTax = yearInvoices.Where(i => i.InvoiceType == "OUT_INVOICE" && i.Status is "POSTED" or "PAID").Sum(i => i.TaxAmount);
+                    decimal paidOutInvoices = yearInvoices.Where(i => i.InvoiceType == "OUT_INVOICE" && i.Status == "PAID").Sum(i => i.GrandTotal);
+                    decimal totalVendorBills = yearInvoices.Where(i => i.InvoiceType == "IN_INVOICE").Sum(i => i.GrandTotal);
+                    decimal effectiveRevenue = Math.Max(glRevenue, invoicedRevenueUntaxed);
+                    decimal grossProfit = effectiveRevenue - cogs;
+                    decimal netProfit = grossProfit - opex;
 
-                    sections.Add($"📒 **Ringkasan Neraca & Jurnal ({company.Name}):** Kas & Bank **{IdR(cash)}**, Piutang **{IdR(ar)}**, Persediaan **{IdR(inv)}**, Modal Disetor **{IdR(equity)}**, Pendapatan **{IdR(revenue)}**, HPP **{IdR(cogs)}**. Total **{journals.Count} jurnal** ({journals.Count(j => j.Status == JournalStatus.Posted)} Posted).");
+                    metrics.Add(new($"Pendapatan Tahun {currentYear}", IdR(effectiveRevenue), "success"));
+                    metrics.Add(new($"Laba Kotor / Bersih ({currentYear})", IdR(netProfit), netProfit >= 0 ? "success" : "danger"));
+                    metrics.Add(new("Kas & Bank", IdR(cash), "blue"));
+                    metrics.Add(new("Piutang / Hutang Usaha", $"{IdR(ar)} / {IdR(ap)}", ar > 0 ? "warning" : "blue"));
+
+                    sections.Add(
+                        $"📊 **Laporan Keuangan Tahun {currentYear} ({company.Name}):**\n" +
+                        $"• **Pendapatan Usaha (Revenue Net PPN):** **{IdR(effectiveRevenue)}** *(Jurnal 4101: {IdR(glRevenue)} · Faktur Lunas/Paid: {IdR(paidOutInvoices)} · PPN Keluaran: {IdR(invoicedTax)})*\n" +
+                        $"• **Harga Pokok Penjualan (COGS / 5101):** **{IdR(cogs)}** & Beban Operasional: **{IdR(opex)}**\n" +
+                        $"• **Laba Kotor:** **{IdR(grossProfit)}** · **Estimasi Laba Bersih YTD:** **{IdR(netProfit)}**\n" +
+                        $"• **Posisi Neraca Saat Ini:** Kas & Bank **{IdR(cash)}**, Piutang Usaha **{IdR(ar)}**, Persediaan **{IdR(inv)}**, Hutang Usaha **{IdR(ap)}** (Total Vendor Bills: **{IdR(totalVendorBills)}**), Modal Disetor **{IdR(equity)}** *(dari {journals.Count(j => j.Status == JournalStatus.Posted)} jurnal berstatus Posted)*."
+                    );
+
+                    tables.Add(new AiTablePayload(
+                        $"Ikhtisar Laporan Laba Rugi & Neraca Tahun {currentYear}",
+                        ["Pos Keuangan", "Kategori", "Nilai (IDR)", "Keterangan"],
+                        [
+                            new() { ["Pos Keuangan"] = "Pendapatan Penjualan (Net PPN)", ["Kategori"] = "Laba Rugi (4101)", ["Nilai (IDR)"] = IdR(effectiveRevenue), ["Keterangan"] = $"Faktur customer posted/paid ({yearInvoices.Count(i => i.InvoiceType == "OUT_INVOICE")} dok)" },
+                            new() { ["Pos Keuangan"] = "Harga Pokok Penjualan (HPP/COGS)", ["Kategori"] = "Laba Rugi (5101)", ["Nilai (IDR)"] = IdR(cogs), ["Keterangan"] = "Beban pokok persediaan terjual" },
+                            new() { ["Pos Keuangan"] = "Laba Bersih Tahun Berjalan (YTD)", ["Kategori"] = "Profit & Loss", ["Nilai (IDR)"] = IdR(netProfit), ["Keterangan"] = "Pendapatan - HPP - Beban" },
+                            new() { ["Pos Keuangan"] = "Kas & Bank", ["Kategori"] = "Aset Lancar (1101)", ["Nilai (IDR)"] = IdR(cash), ["Keterangan"] = "Saldo kas tersedia" },
+                            new() { ["Pos Keuangan"] = "Piutang Usaha (AR)", ["Kategori"] = "Aset Lancar (1103)", ["Nilai (IDR)"] = IdR(ar), ["Keterangan"] = "Faktur pelanggan belum terbayar" },
+                            new() { ["Pos Keuangan"] = "Persediaan Barang Dagang", ["Kategori"] = "Aset Lancar (1104)", ["Nilai (IDR)"] = IdR(inv), ["Keterangan"] = "Nilai stok gudang aktif" },
+                            new() { ["Pos Keuangan"] = "Hutang Usaha (AP) & PPN", ["Kategori"] = "Kewajiban (2101/2103)", ["Nilai (IDR)"] = IdR(ap + taxOut), ["Keterangan"] = $"AP: {IdR(ap)} · PPN: {IdR(taxOut)}" },
+                            new() { ["Pos Keuangan"] = "Modal Disetor", ["Kategori"] = "Ekuitas (3101)", ["Nilai (IDR)"] = IdR(equity), ["Keterangan"] = "Modal awal & penyertaan" }
+                        ]
+                    ));
 
                     tables.Add(new AiTablePayload(
                         "Jurnal Akuntansi Terbaru",
@@ -332,10 +373,10 @@ public sealed class AiChatModule : ISakaModule
             }
 
             followUps.AddRange([
+                "Laporan keuangan di tahun ini berapa pendapatan, laba bersih & kas?",
                 "Tampilkan laporan penjualan dan order To Invoice",
                 "Cek saldo stok gudang & nilai persediaan",
-                "Faktur penjualan yang belum dibayar & tagihan vendor",
-                "Ringkasan neraca keuangan & jurnal terbaru"
+                "Faktur penjualan yang belum dibayar & tagihan vendor"
             ]);
 
             return Results.Ok(new

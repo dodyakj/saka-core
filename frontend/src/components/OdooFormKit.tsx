@@ -4,6 +4,7 @@ import {
   CheckCircleOutlined,
   CloudUploadOutlined,
   ExclamationCircleOutlined,
+  HistoryOutlined,
   QuestionCircleOutlined,
   SyncOutlined,
   UndoOutlined
@@ -28,8 +29,6 @@ export interface OdooFieldMetaProps {
 
 /**
  * Odoo-style field label with Developer Mode (?debug=1) technical inspector tooltip.
- * When debug mode is active, displays a `?` debug badge, the technical field name,
- * and a rich dark popover showing Object, DB Table/Column, Type, Relation, and Modifiers.
  */
 export const OdooFieldLabel: React.FC<OdooFieldMetaProps> = ({
   label,
@@ -46,9 +45,9 @@ export const OdooFieldLabel: React.FC<OdooFieldMetaProps> = ({
 }) => {
   if (debugLevel === 'off') {
     return (
-      <span className="text-xs font-semibold text-slate-400">
+      <span className="text-xs font-semibold text-[#5A6A85] dark:text-slate-300">
         {label}
-        {required && <span className="text-rose-400 ml-0.5">*</span>}
+        {required && <span className="text-rose-500 ml-0.5">*</span>}
       </span>
     );
   }
@@ -103,14 +102,14 @@ export const OdooFieldLabel: React.FC<OdooFieldMetaProps> = ({
   );
 
   return (
-    <Tooltip title={tooltipContent} placement="topLeft" color="#111827">
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 cursor-help border-b border-dotted border-amber-400/70">
+    <Tooltip title={tooltipContent} placement="topLeft" color="#111C2D">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A3547] dark:text-slate-200 cursor-help border-b border-dotted border-amber-500/80">
         <span>
           {label}
-          {required && <span className="text-rose-400 ml-0.5">*</span>}
+          {required && <span className="text-rose-500 ml-0.5">*</span>}
         </span>
-        <QuestionCircleOutlined className="text-amber-400 text-[11px]" />
-        <span className="px-1 py-0 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-[10px] leading-tight">
+        <QuestionCircleOutlined className="text-amber-500 text-[11px]" />
+        <span className="px-1.5 py-0 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-mono text-[10px] leading-tight">
           {field}
         </span>
       </span>
@@ -129,9 +128,6 @@ interface OdooDebugValueProps {
   debugLevel: DebugLevel;
 }
 
-/**
- * Wraps any field input or table header with an Odoo Developer Mode field inspector tooltip.
- */
 export const OdooDebugWrap: React.FC<OdooDebugValueProps> = ({
   children,
   model,
@@ -146,7 +142,7 @@ export const OdooDebugWrap: React.FC<OdooDebugValueProps> = ({
 
   return (
     <Tooltip
-      color="#111827"
+      color="#111C2D"
       placement="topLeft"
       title={
         <div className="font-mono text-[11px] leading-relaxed space-y-0.5">
@@ -158,7 +154,7 @@ export const OdooDebugWrap: React.FC<OdooDebugValueProps> = ({
         </div>
       }
     >
-      <div className="w-full">{children}</div>
+      <div className="inline-flex items-center">{children}</div>
     </Tooltip>
   );
 };
@@ -172,9 +168,6 @@ interface AutosaveControlsProps {
   onDiscard: () => void;
 }
 
-/**
- * Odoo 16-19 style Cloud Save / Discard controls & live autosave status indicator in Form header.
- */
 export const OdooAutosaveControls: React.FC<AutosaveControlsProps> = ({
   status,
   lastSavedAt,
@@ -185,8 +178,8 @@ export const OdooAutosaveControls: React.FC<AutosaveControlsProps> = ({
 }) => {
   if (readonly) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 px-2 py-0.5 rounded bg-slate-700/30">
-        Read-only (Posted / Locked)
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5A6A85] dark:text-slate-400 px-2.5 py-0.5 rounded-full bg-[#EFF4FA] dark:bg-slate-700/40">
+        Locked (Read-only)
       </span>
     );
   }
@@ -199,17 +192,17 @@ export const OdooAutosaveControls: React.FC<AutosaveControlsProps> = ({
             <Button
               size="small"
               type="text"
-              icon={<CloudUploadOutlined className="text-indigo-400" />}
+              icon={<CloudUploadOutlined className="text-[#00A1FF]" />}
               onClick={onSaveNow}
             >
-              <span className="text-xs">Save</span>
+              <span className="text-xs font-medium">Save</span>
             </Button>
           </Tooltip>
           <Tooltip title="Discard changes">
             <Button
               size="small"
               type="text"
-              icon={<UndoOutlined className="text-slate-400" />}
+              icon={<UndoOutlined className="text-[#5A6A85] dark:text-slate-400" />}
               onClick={onDiscard}
             />
           </Tooltip>
@@ -217,25 +210,106 @@ export const OdooAutosaveControls: React.FC<AutosaveControlsProps> = ({
       )}
 
       {status === 'saving' && (
-        <span className="inline-flex items-center gap-1 text-[11px] text-cyan-400 font-mono">
+        <span className="inline-flex items-center gap-1 text-[11px] text-[#00A1FF] font-mono px-2 py-0.5 rounded-full bg-[#00A1FF]/10">
           <SyncOutlined spin /> Saving...
         </span>
       )}
       {status === 'dirty' && (
-        <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-mono">
+        <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-300 font-mono px-2 py-0.5 rounded-full bg-amber-500/12">
           Autosaving...
         </span>
       )}
       {status === 'saved' && (
-        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-mono">
+        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono px-2 py-0.5 rounded-full bg-emerald-500/10">
           <CheckCircleOutlined /> Saved{lastSavedAt ? ` (${lastSavedAt})` : ''}
         </span>
       )}
       {status === 'error' && (
-        <span className="inline-flex items-center gap-1 text-[11px] text-rose-400 font-mono">
+        <span className="inline-flex items-center gap-1 text-[11px] text-rose-500 font-mono px-2 py-0.5 rounded-full bg-rose-500/10">
           <ExclamationCircleOutlined /> Save failed
         </span>
       )}
     </div>
   );
 };
+
+/**
+ * Authentic Odoo horizontal pill statusbar positioned above document sheets.
+ */
+export const OdooStatusbar: React.FC<{
+  stages: { key: string; label: string }[];
+  current: string;
+}> = ({ stages, current }) => (
+  <div className="inline-flex items-center rounded-full border border-[#E0E6EB] dark:border-slate-700 bg-white dark:bg-[#1A2537] p-0.5 shadow-xs">
+    {stages.map((st, idx) => {
+      const isActive = st.key === current;
+      return (
+        <span
+          key={st.key}
+          className={`px-3 py-1 rounded-full text-[11px] font-semibold transition flex items-center gap-1.5 ${
+            isActive
+              ? 'bg-[#714B67] text-white shadow-xs'
+              : 'text-[#5A6A85] dark:text-slate-400'
+          }`}
+        >
+          {idx > 0 && !isActive && <span className="text-slate-400 text-[10px]">›</span>}
+          {st.label}
+        </span>
+      );
+    })}
+  </div>
+);
+
+/**
+ * Odoo top-right Smart Button box inside document form sheets.
+ */
+export const OdooSmartButton: React.FC<{
+  icon: React.ReactNode;
+  value: string | number;
+  label: string;
+  onClick?: () => void;
+  tone?: 'primary' | 'success' | 'purple';
+}> = ({ icon, value, label, onClick, tone = 'primary' }) => {
+  const iconTone =
+    tone === 'success'
+      ? 'text-[#00CEB6]'
+      : tone === 'purple'
+      ? 'text-[#8965E5]'
+      : 'text-[#00A1FF]';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-3 py-1.5 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/60 flex items-center gap-2.5 text-left transition ${
+        onClick ? 'hover:border-[#00A1FF] hover:bg-[#00A1FF]/5 cursor-pointer' : 'cursor-default'
+      }`}
+    >
+      <span className={`text-base ${iconTone}`}>{icon}</span>
+      <span className="leading-tight">
+        <span className="block font-bold text-xs font-mono text-[#111C2D] dark:text-slate-100">
+          {value}
+        </span>
+        <span className="block text-[10px] text-[#5A6A85] dark:text-slate-400">{label}</span>
+      </span>
+    </button>
+  );
+};
+
+/**
+ * Friendly Odoo Chatter / Activity strip shown beneath Form Sheets.
+ */
+export const OdooChatterStrip: React.FC<{
+  docNumber: string;
+  subtitle: string;
+}> = ({ docNumber, subtitle }) => (
+  <div className="max-w-5xl mx-auto mt-3 px-4 py-3 rounded-xl border border-[#E0E6EB] dark:border-slate-700/70 bg-white/80 dark:bg-[#1A2537]/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6A85] dark:text-slate-400">
+    <div className="flex items-center gap-2">
+      <HistoryOutlined className="text-[#00A1FF]" />
+      <span>
+        <strong className="text-[#111C2D] dark:text-slate-200">{docNumber}</strong> — {subtitle}
+      </span>
+    </div>
+    <span className="font-mono text-[11px] text-[#8965E5]">SAKA Audit Chatter Active</span>
+  </div>
+);

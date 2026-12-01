@@ -7,7 +7,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Steps,
   Table,
   Tag
 } from 'antd';
@@ -24,8 +23,10 @@ import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from
 import {
   AutosaveStatus,
   OdooAutosaveControls,
+  OdooChatterStrip,
   OdooDebugWrap,
-  OdooFieldLabel
+  OdooFieldLabel,
+  OdooStatusbar
 } from './OdooFormKit';
 
 export type InvoicingSubTab = 'customer' | 'vendor' | 'journals' | 'coa';
@@ -371,29 +372,44 @@ export const InvoicingView: React.FC<Props> = ({
   const liveTaxAmount = Math.round(subtotal * (taxRate / 100));
   const liveGrandTotal = subtotal + liveTaxAmount;
   const activeStatus = selectedInvoice?.status ?? 'DRAFT';
-  const statusStepIndex = (st: string) =>
-    st === 'DRAFT' ? 0 : st === 'POSTED' ? 1 : st === 'PAID' ? 2 : 0;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
+      <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
-          <Button
-            size="small"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => openNewInline(subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE')}
-          >
-            New {subTab === 'vendor' ? 'Vendor Bill' : 'Invoice'}
-          </Button>
-          <span className="text-base font-bold">
-            Invoicing (SAKA Core — Free)
+          {!inFormView ? (
+            <Button
+              size="small"
+              type="primary"
+              shape="round"
+              icon={<PlusOutlined />}
+              onClick={() => openNewInline(subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE')}
+            >
+              New {subTab === 'vendor' ? 'Vendor Bill' : 'Invoice'}
+            </Button>
+          ) : (
+            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
+              {subTab === 'vendor' ? 'Vendor Bills' : 'Customer Invoices'}
+            </Button>
+          )}
+          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
+            {inFormView ? `/ ${selectedInvoice?.invoiceNumber ?? 'New Draft'}` : 'Invoicing (SAKA Core — Free)'}
           </span>
+          {inFormView && (
+            <OdooAutosaveControls
+              status={saveStatus}
+              lastSavedAt={lastSavedAt}
+              isNewDraft={isCreatingNew}
+              readonly={!isEditable}
+              onSaveNow={() => void flushSave(false)}
+              onDiscard={handleDiscard}
+            />
+          )}
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: account.move (commercial.invoices)</Tag>}
         </Space>
 
         <Space wrap size="small">
-          {(subTab === 'customer' || subTab === 'vendor') && (
+          {(subTab === 'customer' || subTab === 'vendor') && !inFormView && (
             <Input.Search
               allowClear
               size="small"
@@ -403,73 +419,119 @@ export const InvoicingView: React.FC<Props> = ({
               style={{ width: 200 }}
             />
           )}
-          <Button size="small" type={subTab === 'customer' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('customer'); }}>
-            Customer Invoices
+          <Button size="small" shape="round" type={subTab === 'customer' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('customer'); }}>
+            Invoices
           </Button>
-          <Button size="small" type={subTab === 'vendor' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('vendor'); }}>
+          <Button size="small" shape="round" type={subTab === 'vendor' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('vendor'); }}>
             Vendor Bills
           </Button>
-          <Button size="small" type={subTab === 'journals' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('journals'); }}>
+          <Button size="small" shape="round" type={subTab === 'journals' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('journals'); }}>
             Journals ({journals.length})
           </Button>
-          <Button size="small" type={subTab === 'coa' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('coa'); }}>
+          <Button size="small" shape="round" type={subTab === 'coa' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('coa'); }}>
             COA
           </Button>
-          <Button size="small" icon={<DownloadOutlined />} onClick={handleSafeCsvExport}>
+          <Button size="small" shape="round" icon={<DownloadOutlined />} onClick={handleSafeCsvExport}>
             CSV Aman
           </Button>
         </Space>
       </div>
 
       {(subTab === 'customer' || subTab === 'vendor') && !inFormView && (
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={filteredInvoices}
-          onRow={(record) => ({
-            onClick: () => {
-              setIsCreatingNew(false);
-              setDirtyVersion(0);
-              setSaveStatus('idle');
-              setSelectedId(record.id);
-            },
-            className: 'cursor-pointer'
-          })}
-          columns={[
-            { title: 'Number', dataIndex: 'invoiceNumber', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
-            { title: subTab === 'vendor' ? 'Vendor' : 'Customer', dataIndex: 'partnerName' },
-            { title: 'Date', dataIndex: 'invoiceDate', render: (v) => <span className="font-mono">{v}</span> },
-            { title: 'Due Date', dataIndex: 'dueDate', render: (v) => <span className="font-mono">{v}</span> },
-            { title: 'Source', dataIndex: 'sourceDocument', render: (v) => <span className="font-mono text-xs">{v || '-'}</span> },
-            { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-            {
-              title: 'Status',
-              dataIndex: 'status',
-              render: (v) => <Tag color={v === 'PAID' ? 'green' : v === 'POSTED' ? 'blue' : v === 'CANCELLED' ? 'red' : 'default'}>{v}</Tag>
-            },
-            {
-              title: 'Actions',
-              align: 'right',
-              render: (_, row) => (
-                <Space size="small" onClick={(e) => e.stopPropagation()}>
-                  {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
-                    <Popconfirm title="Hapus faktur ini?" onConfirm={() => void handleDelete(row.id)}>
-                      <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  )}
-                </Space>
-              )
-            }
-          ]}
-        />
+        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={filteredInvoices}
+            onRow={(record) => ({
+              onClick: () => {
+                setIsCreatingNew(false);
+                setDirtyVersion(0);
+                setSaveStatus('idle');
+                setSelectedId(record.id);
+              },
+              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
+            })}
+            columns={[
+              { title: 'Number', dataIndex: 'invoiceNumber', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
+              { title: subTab === 'vendor' ? 'Vendor' : 'Customer', dataIndex: 'partnerName', render: (v) => <span className="font-medium">{v}</span> },
+              { title: 'Date', dataIndex: 'invoiceDate', render: (v) => <span className="font-mono">{v}</span> },
+              { title: 'Due Date', dataIndex: 'dueDate', render: (v) => <span className="font-mono">{v}</span> },
+              { title: 'Source', dataIndex: 'sourceDocument', render: (v) => <span className="font-mono text-xs">{v || '-'}</span> },
+              { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
+              {
+                title: 'Status',
+                dataIndex: 'status',
+                render: (v) => <Tag color={v === 'PAID' ? 'green' : v === 'POSTED' ? 'blue' : v === 'CANCELLED' ? 'red' : 'default'}>{v}</Tag>
+              },
+              {
+                title: 'Actions',
+                align: 'right',
+                render: (_, row) => (
+                  <Space size="small" onClick={(e) => e.stopPropagation()}>
+                    {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
+                      <Popconfirm title="Hapus faktur ini?" onConfirm={() => void handleDelete(row.id)}>
+                        <Button size="small" danger icon={<DeleteOutlined />} />
+                      </Popconfirm>
+                    )}
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </div>
       )}
 
       {inFormView && (
-        <Card
-          size="small"
-          title={
+        <div className="max-w-5xl mx-auto space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <Space wrap>
-              <Button size="small" onClick={() => void handleBackToList()}>← Back to List</Button>
+              {activeStatus === 'DRAFT' && (
+                <Button size="small" type="primary" shape="round" icon={<CheckOutlined />} loading={busy} onClick={() => void handleAction('post')}>
+                  Post
+                </Button>
+              )}
+              {selectedInvoice?.status === 'POSTED' && (
+                <Button size="small" type="primary" shape="round" icon={<DollarOutlined />} loading={busy} onClick={() => void handleAction('pay')}>
+                  Register Payment
+                </Button>
+              )}
+              {selectedInvoice && selectedInvoice.status !== 'PAID' && selectedInvoice.status !== 'CANCELLED' && (
+                <Button size="small" shape="round" icon={<CloseOutlined />} loading={busy} onClick={() => void handleAction('cancel')}>
+                  Cancel
+                </Button>
+              )}
+              {selectedInvoice && (selectedInvoice.status === 'DRAFT' || selectedInvoice.status === 'CANCELLED') && (
+                <Popconfirm title="Hapus faktur ini?" onConfirm={() => void handleDelete(selectedInvoice.id)}>
+                  <Button size="small" danger shape="round" icon={<DeleteOutlined />}>Delete</Button>
+                </Popconfirm>
+              )}
+            </Space>
+
+            <OdooDebugWrap
+              model="account.move"
+              field="state"
+              type="selection"
+              dbTable="commercial.invoices"
+              dbColumn="status"
+              debugLevel={debugLevel}
+            >
+              <OdooStatusbar
+                current={activeStatus}
+                stages={[
+                  { key: 'DRAFT', label: 'Draft' },
+                  { key: 'POSTED', label: 'Posted' },
+                  { key: 'PAID', label: 'Paid' }
+                ]}
+              />
+            </OdooDebugWrap>
+          </div>
+
+          <div className="odoo-form-sheet p-6 space-y-5">
+            <div className="border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
+                {invoiceType === 'IN_INVOICE' ? 'Vendor Bill' : 'Customer Invoice'}
+              </div>
               <OdooDebugWrap
                 model="account.move"
                 field="name"
@@ -478,254 +540,186 @@ export const InvoicingView: React.FC<Props> = ({
                 dbColumn="invoice_number"
                 debugLevel={debugLevel}
               >
-                <span className="font-mono font-bold">
+                <h2 className="text-2xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
                   {selectedInvoice ? selectedInvoice.invoiceNumber : `New ${invoiceType === 'IN_INVOICE' ? 'Vendor Bill' : 'Customer Invoice'}`}
-                </span>
+                </h2>
               </OdooDebugWrap>
-              <OdooDebugWrap
-                model="account.move"
-                field="state"
-                type="selection"
-                dbTable="commercial.invoices"
-                dbColumn="status"
-                debugLevel={debugLevel}
-              >
-                <Tag color={activeStatus === 'PAID' ? 'green' : activeStatus === 'POSTED' ? 'blue' : 'default'}>
-                  {activeStatus}
-                </Tag>
-              </OdooDebugWrap>
-              <OdooAutosaveControls
-                status={saveStatus}
-                lastSavedAt={lastSavedAt}
-                isNewDraft={isCreatingNew}
-                readonly={!isEditable}
-                onSaveNow={() => void flushSave(false)}
-                onDiscard={handleDiscard}
-              />
-            </Space>
-          }
-          extra={
-            <Space wrap>
-              {activeStatus === 'DRAFT' && (
-                <Button size="small" type="primary" icon={<CheckOutlined />} loading={busy} onClick={() => void handleAction('post')}>
-                  Post
-                </Button>
-              )}
-              {selectedInvoice?.status === 'POSTED' && (
-                <Button size="small" type="primary" icon={<DollarOutlined />} loading={busy} onClick={() => void handleAction('pay')}>
-                  Register Payment
-                </Button>
-              )}
-              {selectedInvoice && selectedInvoice.status !== 'PAID' && selectedInvoice.status !== 'CANCELLED' && (
-                <Button size="small" icon={<CloseOutlined />} loading={busy} onClick={() => void handleAction('cancel')}>
-                  Cancel
-                </Button>
-              )}
-              {selectedInvoice && (selectedInvoice.status === 'DRAFT' || selectedInvoice.status === 'CANCELLED') && (
-                <Popconfirm title="Hapus faktur ini?" onConfirm={() => void handleDelete(selectedInvoice.id)}>
-                  <Button size="small" danger icon={<DeleteOutlined />}>Delete</Button>
-                </Popconfirm>
-              )}
-            </Space>
-          }
-        >
-          <div className="mb-5 max-w-md">
-            <Steps
-              size="small"
-              current={statusStepIndex(activeStatus)}
-              items={[{ title: 'Draft' }, { title: 'Posted' }, { title: 'Paid' }]}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label={invoiceType === 'IN_INVOICE' ? 'Vendor' : 'Customer'}
-                model="account.move"
-                field="partner_id"
-                type="many2one"
-                relation="res.partner"
-                dbTable="commercial.invoices"
-                dbColumn="partner_id"
-                required
-                readonly={!isEditable}
-                debugLevel={debugLevel}
-              />
-              <Select
-                showSearch
-                optionFilterProp="label"
-                className="w-full"
-                disabled={!isEditable}
-                value={partnerId || undefined}
-                onChange={(v) => {
-                  setPartnerId(v);
-                  markDirty();
-                }}
-                options={partners.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))}
-              />
             </div>
 
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="Invoice / Bill Date"
-                model="account.move"
-                field="invoice_date"
-                type="date"
-                dbTable="commercial.invoices"
-                dbColumn="invoice_date"
-                required
-                readonly={!isEditable}
-                debugLevel={debugLevel}
-              />
-              <Input
-                type="date"
-                disabled={!isEditable}
-                value={invoiceDate}
-                onChange={(e) => {
-                  setInvoiceDate(e.target.value);
-                  markDirty();
-                }}
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label={invoiceType === 'IN_INVOICE' ? 'Vendor' : 'Customer'}
+                    model="account.move"
+                    field="partner_id"
+                    type="many2one"
+                    relation="res.partner"
+                    dbTable="commercial.invoices"
+                    dbColumn="partner_id"
+                    required
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    className="w-full"
+                    disabled={!isEditable}
+                    value={partnerId || undefined}
+                    onChange={(v) => {
+                      setPartnerId(v);
+                      markDirty();
+                    }}
+                    options={partners.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Untaxed Subtotal (IDR)"
+                    model="account.move"
+                    field="amount_untaxed"
+                    type="monetary"
+                    dbTable="commercial.invoices"
+                    dbColumn="subtotal"
+                    required
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <InputNumber
+                    className="w-full font-mono"
+                    min={1}
+                    disabled={!isEditable}
+                    value={subtotal}
+                    formatter={(val) => `${val ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                    parser={(val) => Number((val ?? '').replace(/\./g, '').replace(/[^\d-]/g, '') || 0)}
+                    onChange={(v) => {
+                      setSubtotal(Number(v ?? 0));
+                      markDirty();
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Source Document"
+                    model="account.move"
+                    field="invoice_origin"
+                    type="char"
+                    dbTable="commercial.invoices"
+                    dbColumn="source_document"
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <Input
+                    disabled={!isEditable}
+                    value={sourceDocument}
+                    placeholder="SO/2026/12/0001"
+                    onChange={(e) => {
+                      setSourceDocument(e.target.value);
+                      markDirty();
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Invoice / Bill Date"
+                    model="account.move"
+                    field="invoice_date"
+                    type="date"
+                    dbTable="commercial.invoices"
+                    dbColumn="invoice_date"
+                    required
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <Input
+                    type="date"
+                    disabled={!isEditable}
+                    value={invoiceDate}
+                    onChange={(e) => {
+                      setInvoiceDate(e.target.value);
+                      markDirty();
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Due Date"
+                    model="account.move"
+                    field="invoice_date_due"
+                    type="date"
+                    dbTable="commercial.invoices"
+                    dbColumn="due_date"
+                    required
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <Input
+                    type="date"
+                    disabled={!isEditable}
+                    value={dueDate}
+                    onChange={(e) => {
+                      setDueDate(e.target.value);
+                      markDirty();
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="PPN (%)"
+                    model="account.move"
+                    field="tax_rate"
+                    type="float"
+                    dbTable="commercial.invoices"
+                    dbColumn="tax_amount"
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <InputNumber
+                    className="w-full font-mono"
+                    min={0}
+                    max={20}
+                    disabled={!isEditable}
+                    value={taxRate}
+                    onChange={(v) => {
+                      setTaxRate(Number(v ?? 0));
+                      markDirty();
+                    }}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="Due Date"
-                model="account.move"
-                field="invoice_date_due"
-                type="date"
-                dbTable="commercial.invoices"
-                dbColumn="due_date"
-                required
-                readonly={!isEditable}
-                debugLevel={debugLevel}
-              />
-              <Input
-                type="date"
-                disabled={!isEditable}
-                value={dueDate}
-                onChange={(e) => {
-                  setDueDate(e.target.value);
-                  markDirty();
-                }}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="Untaxed Subtotal (IDR)"
-                model="account.move"
-                field="amount_untaxed"
-                type="monetary"
-                dbTable="commercial.invoices"
-                dbColumn="subtotal"
-                required
-                readonly={!isEditable}
-                debugLevel={debugLevel}
-              />
-              <InputNumber
-                className="w-full font-mono"
-                min={1}
-                disabled={!isEditable}
-                value={subtotal}
-                formatter={(val) => `${val ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
-                parser={(val) => Number((val ?? '').replace(/\./g, '').replace(/[^\d-]/g, '') || 0)}
-                onChange={(v) => {
-                  setSubtotal(Number(v ?? 0));
-                  markDirty();
-                }}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="PPN (%)"
-                model="account.move"
-                field="tax_rate"
-                type="float"
-                dbTable="commercial.invoices"
-                dbColumn="tax_amount"
-                readonly={!isEditable}
-                debugLevel={debugLevel}
-              />
-              <InputNumber
-                className="w-full font-mono"
-                min={0}
-                max={20}
-                disabled={!isEditable}
-                value={taxRate}
-                onChange={(v) => {
-                  setTaxRate(Number(v ?? 0));
-                  markDirty();
-                }}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="Source Document"
-                model="account.move"
-                field="invoice_origin"
-                type="char"
-                dbTable="commercial.invoices"
-                dbColumn="source_document"
-                readonly={!isEditable}
-                debugLevel={debugLevel}
-              />
-              <Input
-                disabled={!isEditable}
-                value={sourceDocument}
-                placeholder="SO/2026/12/0001"
-                onChange={(e) => {
-                  setSourceDocument(e.target.value);
-                  markDirty();
-                }}
-              />
+            <div className="flex justify-end">
+              <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <OdooFieldLabel label="Untaxed Amount:" model="account.move" field="amount_untaxed" type="monetary" readonly debugLevel={debugLevel} />
+                  <span>Rp {formatIDR(subtotal)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <OdooFieldLabel label={`PPN (${taxRate}%):`} model="account.move" field="amount_tax" type="monetary" dbTable="commercial.invoices" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
+                  <span>Rp {formatIDR(liveTaxAmount)}</span>
+                </div>
+                <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">
+                  <OdooFieldLabel label="Grand Total:" model="account.move" field="amount_total" type="monetary" dbTable="commercial.invoices" dbColumn="grand_total" readonly debugLevel={debugLevel} />
+                  <span className="text-[#00A1FF]">Rp {formatIDR(liveGrandTotal)}</span>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="flex justify-end">
-            <Card size="small" className="w-80 font-mono tabular-nums text-xs">
-              <div className="flex justify-between items-center">
-                <OdooFieldLabel
-                  label="Untaxed Amount:"
-                  model="account.move"
-                  field="amount_untaxed"
-                  type="monetary"
-                  readonly
-                  debugLevel={debugLevel}
-                />
-                <span>Rp {formatIDR(subtotal)}</span>
-              </div>
-              <div className="flex justify-between items-center mt-1">
-                <OdooFieldLabel
-                  label={`PPN (${taxRate}%):`}
-                  model="account.move"
-                  field="amount_tax"
-                  type="monetary"
-                  dbTable="commercial.invoices"
-                  dbColumn="tax_amount"
-                  readonly
-                  debugLevel={debugLevel}
-                />
-                <span>Rp {formatIDR(liveTaxAmount)}</span>
-              </div>
-              <div className="flex justify-between items-center font-bold text-sm pt-2 mt-2 border-t border-slate-700/30">
-                <OdooFieldLabel
-                  label="Grand Total:"
-                  model="account.move"
-                  field="amount_total"
-                  type="monetary"
-                  dbTable="commercial.invoices"
-                  dbColumn="grand_total"
-                  readonly
-                  debugLevel={debugLevel}
-                />
-                <span className="text-indigo-400">Rp {formatIDR(liveGrandTotal)}</span>
-              </div>
-            </Card>
-          </div>
-        </Card>
+          <OdooChatterStrip
+            docNumber={selectedInvoice?.invoiceNumber ?? 'New Draft'}
+            subtitle={`Document status: ${activeStatus} · Auto-journal on Post & Payment`}
+          />
+        </div>
       )}
 
       {subTab === 'journals' && (
@@ -734,16 +728,17 @@ export const InvoicingView: React.FC<Props> = ({
             <Card
               key={j.id}
               size="small"
+              className="mm-card"
               title={<span className="font-mono font-bold">{j.journalNumber} ({j.postingDate})</span>}
               extra={<Tag color={j.status === 'POSTED' ? 'green' : 'default'}>{j.status}</Tag>}
             >
-              {j.description && <p className="text-xs text-slate-400 mb-2">{j.description}</p>}
+              {j.description && <p className="text-xs text-[#5A6A85] dark:text-slate-400 mb-2">{j.description}</p>}
               {j.lines.map((l) => {
                 const acc = accounts.find((a) => a.id === l.accountId);
                 return (
-                  <div key={l.id} className="grid grid-cols-12 text-xs py-1 border-t border-slate-700/20">
+                  <div key={l.id} className="grid grid-cols-12 text-xs py-1.5 border-t border-[#E0E6EB] dark:border-slate-700/40">
                     <div className="col-span-6">
-                      <span className="font-mono text-indigo-400 mr-2">{acc?.code}</span>
+                      <span className="font-mono text-[#00A1FF] font-semibold mr-2">{acc?.code}</span>
                       {acc?.name}
                     </div>
                     <div className="col-span-3 text-right font-mono tabular-nums">
@@ -761,16 +756,18 @@ export const InvoicingView: React.FC<Props> = ({
       )}
 
       {subTab === 'coa' && (
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={accounts}
-          columns={[
-            { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold">{v}</span> },
-            { title: 'Name', dataIndex: 'name' },
-            { title: 'Type', dataIndex: 'accountType', render: (v) => <Tag>{v}</Tag> }
-          ]}
-        />
+        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={accounts}
+            columns={[
+              { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
+              { title: 'Name', dataIndex: 'name' },
+              { title: 'Type', dataIndex: 'accountType', render: (v) => <Tag>{v}</Tag> }
+            ]}
+          />
+        </div>
       )}
     </div>
   );

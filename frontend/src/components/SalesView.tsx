@@ -1,32 +1,35 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
-  Card,
   Input,
   InputNumber,
   Popconfirm,
   Select,
   Space,
-  Steps,
   Table,
   Tabs,
   Tag
 } from 'antd';
 import {
+  AppstoreOutlined,
   CheckOutlined,
   CloseOutlined,
   DeleteOutlined,
   FileTextOutlined,
   PlusOutlined,
-  TruckOutlined
+  TruckOutlined,
+  UnorderedListOutlined
 } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
 import {
   AutosaveStatus,
   OdooAutosaveControls,
+  OdooChatterStrip,
   OdooDebugWrap,
-  OdooFieldLabel
+  OdooFieldLabel,
+  OdooSmartButton,
+  OdooStatusbar
 } from './OdooFormKit';
 
 export type SalesSubTab = 'orders' | 'to-invoice';
@@ -73,6 +76,7 @@ export const SalesView: React.FC<Props> = ({
   onMessage
 }) => {
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -108,7 +112,6 @@ export const SalesView: React.FC<Props> = ({
     []
   );
 
-  // Synchronize server record -> inline form state when opening or server status changes cleanly
   useEffect(() => {
     if (isCreatingNew) return;
     if (!selected) {
@@ -222,7 +225,6 @@ export const SalesView: React.FC<Props> = ({
     ]
   );
 
-  // Debounced Odoo-style autosave on inline draft edits
   useEffect(() => {
     if (!inFormView || !isEditable || dirtyVersion === 0) return;
     clearPendingTimer();
@@ -423,556 +425,690 @@ export const SalesView: React.FC<Props> = ({
   const liveTax = Math.round(liveSubtotal * 0.11);
   const liveGrandTotal = liveSubtotal + liveTax;
   const activeStatus = selected?.status ?? 'DRAFT';
-  const statusIndex = (st: string) => (st === 'DRAFT' ? 0 : st === 'CONFIRMED' ? 1 : st === 'DELIVERED' ? 2 : 0);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
+      {/* Odoo Standardized Control Panel */}
+      <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNewInline}>
-            New
-          </Button>
-          <span className="text-base font-bold">
-            {subTab === 'to-invoice' ? 'Orders to Invoice (Sales)' : 'Quotations & Sales Orders'}
+          {!inFormView ? (
+            <Button size="small" type="primary" shape="round" icon={<PlusOutlined />} onClick={openNewInline}>
+              New
+            </Button>
+          ) : (
+            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
+              Quotations
+            </Button>
+          )}
+          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
+            {inFormView
+              ? `/ ${selected?.orderNumber ?? 'New Quotation'}`
+              : subTab === 'to-invoice'
+              ? 'Orders to Invoice'
+              : 'Quotations & Sales Orders'}
           </span>
-          {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: sale.order (commercial.sales_orders)</Tag>}
+          {inFormView && (
+            <OdooAutosaveControls
+              status={saveStatus}
+              lastSavedAt={lastSavedAt}
+              isNewDraft={isCreatingNew}
+              readonly={!isEditable}
+              onSaveNow={() => void flushSave(false)}
+              onDiscard={handleDiscard}
+            />
+          )}
+          {debugLevel !== 'off' && (
+            <Tag color="geekblue" className="font-mono text-[10px]">
+              model: sale.order (commercial.sales_orders)
+            </Tag>
+          )}
         </Space>
 
         <Space wrap size="small">
-          <Input.Search
-            allowClear
-            size="small"
-            placeholder="Search SO or customer..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 220 }}
-          />
-          <Button
-            size="small"
-            type={subTab === 'orders' ? 'primary' : 'default'}
-            onClick={() => { void handleBackToList(); onChangeSubTab('orders'); }}
-          >
-            All Orders ({orders.length})
-          </Button>
-          <Button
-            size="small"
-            type={subTab === 'to-invoice' ? 'primary' : 'default'}
-            onClick={() => { void handleBackToList(); onChangeSubTab('to-invoice'); }}
-          >
-            To Invoice ({orders.filter((o) => o.invoiceStatus === 'TO_INVOICE' && (o.status === 'CONFIRMED' || o.status === 'DELIVERED')).length})
-          </Button>
+          {!inFormView && (
+            <>
+              <Input.Search
+                allowClear
+                size="small"
+                placeholder="Search SO or customer..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ width: 210 }}
+              />
+              <Button
+                size="small"
+                shape="round"
+                type={subTab === 'orders' ? 'primary' : 'default'}
+                onClick={() => onChangeSubTab('orders')}
+              >
+                All ({orders.length})
+              </Button>
+              <Button
+                size="small"
+                shape="round"
+                type={subTab === 'to-invoice' ? 'primary' : 'default'}
+                onClick={() => onChangeSubTab('to-invoice')}
+              >
+                To Invoice ({orders.filter((o) => o.invoiceStatus === 'TO_INVOICE' && (o.status === 'CONFIRMED' || o.status === 'DELIVERED')).length})
+              </Button>
+              <div className="inline-flex rounded-full border border-[#E0E6EB] dark:border-slate-700 p-0.5">
+                <Button
+                  size="small"
+                  type={viewMode === 'list' ? 'primary' : 'text'}
+                  shape="circle"
+                  icon={<UnorderedListOutlined />}
+                  onClick={() => setViewMode('list')}
+                  title="List View"
+                />
+                <Button
+                  size="small"
+                  type={viewMode === 'kanban' ? 'primary' : 'text'}
+                  shape="circle"
+                  icon={<AppstoreOutlined />}
+                  onClick={() => setViewMode('kanban')}
+                  title="Kanban View"
+                />
+              </div>
+            </>
+          )}
         </Space>
       </div>
 
-      {!inFormView ? (
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={listData}
-          onRow={(record) => ({
-            onClick: () => {
-              setIsCreatingNew(false);
-              setDirtyVersion(0);
-              setSaveStatus('idle');
-              setSelectedId(record.id);
-            },
-            className: 'cursor-pointer'
-          })}
-          columns={[
-            { title: 'Number', dataIndex: 'orderNumber', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
-            { title: 'Order Date', dataIndex: 'orderDate', render: (v) => <span className="font-mono">{v}</span> },
-            { title: 'Customer', dataIndex: 'partnerName' },
-            { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-            { title: 'Status', dataIndex: 'status', render: (v) => <Tag color={STATUS_COLOR[v] ?? 'default'}>{v}</Tag> },
-            {
-              title: 'Invoice Status',
-              dataIndex: 'invoiceStatus',
-              render: (v, row) =>
-                row.linkedInvoice ? (
-                  <Tag color="green">{row.linkedInvoice.invoiceNumber}</Tag>
-                ) : (
-                  <Tag color={v === 'TO_INVOICE' && row.status !== 'DRAFT' ? 'orange' : 'default'}>
-                    {row.status === 'DRAFT' ? 'Quotation' : v}
-                  </Tag>
+      {!inFormView && viewMode === 'list' && (
+        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={listData}
+            onRow={(record) => ({
+              onClick: () => {
+                setIsCreatingNew(false);
+                setDirtyVersion(0);
+                setSaveStatus('idle');
+                setSelectedId(record.id);
+              },
+              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
+            })}
+            columns={[
+              { title: 'Number', dataIndex: 'orderNumber', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
+              { title: 'Order Date', dataIndex: 'orderDate', render: (v) => <span className="font-mono">{v}</span> },
+              { title: 'Customer', dataIndex: 'partnerName', render: (v) => <span className="font-medium">{v}</span> },
+              { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
+              { title: 'Status', dataIndex: 'status', render: (v) => <Tag color={STATUS_COLOR[v] ?? 'default'}>{v}</Tag> },
+              {
+                title: 'Invoice Status',
+                dataIndex: 'invoiceStatus',
+                render: (v, row) =>
+                  row.linkedInvoice ? (
+                    <Tag color="green">{row.linkedInvoice.invoiceNumber}</Tag>
+                  ) : (
+                    <Tag color={v === 'TO_INVOICE' && row.status !== 'DRAFT' ? 'orange' : 'default'}>
+                      {row.status === 'DRAFT' ? 'Quotation' : v}
+                    </Tag>
+                  )
+              },
+              {
+                title: 'Actions',
+                align: 'right',
+                render: (_, row) => (
+                  <Space size="small" onClick={(e) => e.stopPropagation()}>
+                    {(row.status === 'CONFIRMED' || row.status === 'DELIVERED') && !row.linkedInvoice && (
+                      <Button size="small" type="primary" shape="round" onClick={() => handleCreateInvoice(row.id)}>
+                        Create Invoice
+                      </Button>
+                    )}
+                    {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
+                      <Popconfirm title={`Hapus ${row.orderNumber}?`} onConfirm={() => handleDelete(row.id)}>
+                        <Button size="small" danger icon={<DeleteOutlined />} />
+                      </Popconfirm>
+                    )}
+                  </Space>
                 )
-            },
-            {
-              title: 'Actions',
-              align: 'right',
-              render: (_, row) => (
-                <Space size="small" onClick={(e) => e.stopPropagation()}>
-                  {(row.status === 'CONFIRMED' || row.status === 'DELIVERED') && !row.linkedInvoice && (
-                    <Button size="small" type="primary" onClick={() => handleCreateInvoice(row.id)}>
-                      Create Invoice
-                    </Button>
-                  )}
-                  {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
-                    <Popconfirm title={`Hapus ${row.orderNumber}?`} onConfirm={() => handleDelete(row.id)}>
-                      <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  )}
-                </Space>
-              )
-            }
-          ]}
-        />
-      ) : (
-        <Card
-          size="small"
-          title={
-            <Space wrap>
-              <Button size="small" onClick={() => void handleBackToList()}>← Back to List</Button>
-              <OdooDebugWrap
-                model="sale.order"
-                field="name"
-                type="char"
-                dbTable="commercial.sales_orders"
-                dbColumn="order_number"
-                debugLevel={debugLevel}
-              >
-                <span className="font-mono font-bold">
-                  {selected ? selected.orderNumber : 'New Quotation'}
-                </span>
-              </OdooDebugWrap>
-              <OdooDebugWrap
-                model="sale.order"
-                field="state"
-                type="selection"
-                dbTable="commercial.sales_orders"
-                dbColumn="status"
-                debugLevel={debugLevel}
-              >
-                <Tag color={STATUS_COLOR[activeStatus] ?? 'default'}>{activeStatus}</Tag>
-              </OdooDebugWrap>
-              <OdooAutosaveControls
-                status={saveStatus}
-                lastSavedAt={lastSavedAt}
-                isNewDraft={isCreatingNew}
-                readonly={!isEditable}
-                onSaveNow={() => void flushSave(false)}
-                onDiscard={handleDiscard}
-              />
-            </Space>
-          }
-          extra={
+              }
+            ]}
+          />
+        </div>
+      )}
+
+      {!inFormView && viewMode === 'kanban' && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {(['DRAFT', 'CONFIRMED', 'DELIVERED'] as const).map((stage) => {
+            const stageOrders = listData.filter((o) => o.status === stage);
+            return (
+              <div key={stage} className="mm-card bg-white/80 dark:bg-[#1A2537]/80 p-3 space-y-2.5">
+                <div className="flex items-center justify-between px-1 pb-2 border-b border-[#E0E6EB] dark:border-slate-700/60">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#5A6A85] dark:text-slate-300">
+                    {stage === 'DRAFT' ? 'Quotation (Draft)' : stage === 'CONFIRMED' ? 'Sales Order' : 'Delivered'}
+                  </span>
+                  <Tag color={STATUS_COLOR[stage]}>{stageOrders.length}</Tag>
+                </div>
+                {stageOrders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    onClick={() => {
+                      setIsCreatingNew(false);
+                      setDirtyVersion(0);
+                      setSaveStatus('idle');
+                      setSelectedId(ord.id);
+                    }}
+                    className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-[#E0E6EB] dark:border-slate-700 hover:border-[#00A1FF] cursor-pointer shadow-xs transition space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-xs text-[#00A1FF]">{ord.orderNumber}</span>
+                      <span className="font-mono font-bold text-xs tabular-nums">Rp {formatIDR(ord.grandTotal)}</span>
+                    </div>
+                    <div className="text-xs font-semibold text-[#111C2D] dark:text-slate-100">{ord.partnerName}</div>
+                    <div className="flex items-center justify-between text-[11px] text-[#5A6A85] dark:text-slate-400">
+                      <span className="font-mono">{ord.orderDate}</span>
+                      {ord.linkedInvoice ? (
+                        <Tag color="green" className="m-0 text-[10px]">{ord.linkedInvoice.invoiceNumber}</Tag>
+                      ) : ord.status !== 'DRAFT' ? (
+                        <Tag color="orange" className="m-0 text-[10px]">{ord.invoiceStatus}</Tag>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {inFormView && (
+        <div className="space-y-3 max-w-5xl mx-auto">
+          {/* Authentic Odoo Action Bar + Chevron Statusbar above the Sheet */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <Space wrap>
               {activeStatus === 'DRAFT' && (
-                <Button size="small" type="primary" icon={<CheckOutlined />} loading={busy} onClick={() => void handleConfirm()}>
+                <Button size="small" type="primary" shape="round" icon={<CheckOutlined />} loading={busy} onClick={() => void handleConfirm()}>
                   Confirm
                 </Button>
               )}
               {selected?.deliveryOrder && selected.deliveryOrder.status === 'DRAFT' && (
-                <Button size="small" type="primary" icon={<TruckOutlined />} loading={busy} onClick={() => void handlePostDelivery(selected.deliveryOrder!.id)}>
+                <Button size="small" type="primary" shape="round" icon={<TruckOutlined />} loading={busy} onClick={() => void handlePostDelivery(selected.deliveryOrder!.id)}>
                   Post Surat Jalan &amp; Auto-Jurnal
                 </Button>
               )}
               {selected && (selected.status === 'CONFIRMED' || selected.status === 'DELIVERED') && !selected.linkedInvoice && (
-                <Button size="small" icon={<FileTextOutlined />} loading={busy} onClick={() => void handleCreateInvoice(selected.id)}>
+                <Button size="small" type="primary" shape="round" icon={<FileTextOutlined />} loading={busy} onClick={() => void handleCreateInvoice(selected.id)}>
                   Create Invoice
                 </Button>
               )}
-              {selected?.linkedInvoice && onOpenInvoiceInInvoicing && (
-                <Button size="small" onClick={onOpenInvoiceInInvoicing}>
-                  View Invoice ({selected.linkedInvoice.invoiceNumber})
-                </Button>
-              )}
               {selected && selected.status !== 'DELIVERED' && selected.status !== 'CANCELLED' && (
-                <Button size="small" icon={<CloseOutlined />} loading={busy} onClick={() => void handleCancel(selected.id)}>
+                <Button size="small" shape="round" icon={<CloseOutlined />} loading={busy} onClick={() => void handleCancel(selected.id)}>
                   Cancel
                 </Button>
               )}
               {selected && (selected.status === 'DRAFT' || selected.status === 'CANCELLED') && (
                 <Popconfirm title={`Hapus ${selected.orderNumber}?`} onConfirm={() => void handleDelete(selected.id)}>
-                  <Button size="small" danger icon={<DeleteOutlined />}>Delete</Button>
+                  <Button size="small" danger shape="round" icon={<DeleteOutlined />}>Delete</Button>
                 </Popconfirm>
               )}
             </Space>
-          }
-        >
-          <div className="mb-5 max-w-lg">
-            <Steps
-              size="small"
-              current={statusIndex(activeStatus)}
-              items={[{ title: 'Quotation (Draft)' }, { title: 'Sales Order (Confirmed)' }, { title: 'Delivered' }]}
-            />
+
+            <OdooDebugWrap
+              model="sale.order"
+              field="state"
+              type="selection"
+              dbTable="commercial.sales_orders"
+              dbColumn="status"
+              debugLevel={debugLevel}
+            >
+              <OdooStatusbar
+                current={activeStatus}
+                stages={[
+                  { key: 'DRAFT', label: 'Quotation' },
+                  { key: 'CONFIRMED', label: 'Sales Order' },
+                  { key: 'DELIVERED', label: 'Delivered' }
+                ]}
+              />
+            </OdooDebugWrap>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="Customer"
-                model="sale.order"
-                field="partner_id"
-                type="many2one"
-                relation="res.partner"
-                dbTable="commercial.sales_orders"
-                dbColumn="partner_id"
-                required
-                readonly={!isEditable}
-                help="Pelanggan tujuan Quotation / Sales Order. Perubahan otomatis tersimpan (autosave)."
-                debugLevel={debugLevel}
-              />
-              <Select
-                showSearch
-                optionFilterProp="label"
-                className="w-full"
-                disabled={!isEditable}
-                value={partnerId || undefined}
-                onChange={(v) => {
-                  setPartnerId(v);
-                  markDirty();
-                }}
-                options={customers.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
-              />
+          {/* Authentic Odoo Elevated Form Paper Sheet */}
+          <div className="odoo-form-sheet p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
+                  Sales Order
+                </div>
+                <OdooDebugWrap
+                  model="sale.order"
+                  field="name"
+                  type="char"
+                  dbTable="commercial.sales_orders"
+                  dbColumn="order_number"
+                  debugLevel={debugLevel}
+                >
+                  <h2 className="text-2xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
+                    {selected ? selected.orderNumber : 'New Quotation'}
+                  </h2>
+                </OdooDebugWrap>
+              </div>
+
+              {/* Odoo Smart Buttons */}
+              <div className="flex flex-wrap gap-2">
+                {selected?.deliveryOrder && (
+                  <OdooSmartButton
+                    icon={<TruckOutlined />}
+                    value={selected.deliveryOrder.number}
+                    label={`Delivery (${selected.deliveryOrder.status})`}
+                    tone="success"
+                  />
+                )}
+                {selected?.linkedInvoice && (
+                  <OdooSmartButton
+                    icon={<FileTextOutlined />}
+                    value={selected.linkedInvoice.invoiceNumber}
+                    label={`Invoice (${selected.linkedInvoice.status})`}
+                    onClick={onOpenInvoiceInInvoicing}
+                    tone="purple"
+                  />
+                )}
+              </div>
             </div>
 
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="Warehouse"
-                model="sale.order"
-                field="warehouse_id"
-                type="many2one"
-                relation="stock.warehouse"
-                dbTable="commercial.sales_orders"
-                dbColumn="warehouse_id"
-                required
-                readonly={!isEditable}
-                help="Gudang pengiriman barang (menentukan mutasi Surat Jalan)."
-                debugLevel={debugLevel}
-              />
-              <Select
-                showSearch
-                optionFilterProp="label"
-                className="w-full"
-                disabled={!isEditable}
-                value={warehouseId || undefined}
-                onChange={(v) => {
-                  setWarehouseId(v);
-                  markDirty();
-                }}
-                options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
-              />
+            {/* Clean 2-Column Odoo Form Group */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Customer"
+                    model="sale.order"
+                    field="partner_id"
+                    type="many2one"
+                    relation="res.partner"
+                    dbTable="commercial.sales_orders"
+                    dbColumn="partner_id"
+                    required
+                    readonly={!isEditable}
+                    help="Pelanggan tujuan Quotation / Sales Order (autosave otomatis)."
+                    debugLevel={debugLevel}
+                  />
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    className="w-full"
+                    disabled={!isEditable}
+                    value={partnerId || undefined}
+                    onChange={(v) => {
+                      setPartnerId(v);
+                      markDirty();
+                    }}
+                    options={customers.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Delivery Warehouse"
+                    model="sale.order"
+                    field="warehouse_id"
+                    type="many2one"
+                    relation="stock.warehouse"
+                    dbTable="commercial.sales_orders"
+                    dbColumn="warehouse_id"
+                    required
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    className="w-full"
+                    disabled={!isEditable}
+                    value={warehouseId || undefined}
+                    onChange={(v) => {
+                      setWarehouseId(v);
+                      markDirty();
+                    }}
+                    options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Order Date"
+                    model="sale.order"
+                    field="date_order"
+                    type="date"
+                    dbTable="commercial.sales_orders"
+                    dbColumn="order_date"
+                    required
+                    readonly={!isEditable}
+                    debugLevel={debugLevel}
+                  />
+                  <Input
+                    type="date"
+                    disabled={!isEditable}
+                    value={orderDate}
+                    onChange={(e) => {
+                      setOrderDate(e.target.value);
+                      markDirty();
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <OdooFieldLabel
+                    label="Invoice Status"
+                    model="sale.order"
+                    field="invoice_status"
+                    type="selection"
+                    dbTable="commercial.sales_orders"
+                    dbColumn="invoice_status"
+                    readonly
+                    debugLevel={debugLevel}
+                  />
+                  <div>
+                    <Tag color={selected?.invoiceStatus === 'TO_INVOICE' ? 'orange' : selected?.invoiceStatus === 'INVOICED' ? 'green' : 'default'}>
+                      {selected?.invoiceStatus ?? 'NO (Quotation)'}
+                    </Tag>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-1">
-              <OdooFieldLabel
-                label="Order Date"
-                model="sale.order"
-                field="date_order"
-                type="date"
-                dbTable="commercial.sales_orders"
-                dbColumn="order_date"
-                required
-                readonly={!isEditable}
-                help="Tanggal order/quotation. Otomatis disimpan setelah diubah."
-                debugLevel={debugLevel}
-              />
-              <Input
-                type="date"
-                disabled={!isEditable}
-                value={orderDate}
-                onChange={(e) => {
-                  setOrderDate(e.target.value);
-                  markDirty();
-                }}
-              />
-            </div>
-          </div>
-
-          <Tabs
-            items={[
-              {
-                key: 'lines',
-                label: debugLevel !== 'off' ? 'Order Lines (order_line)' : 'Order Lines',
-                children: (
-                  <>
-                    <Table
-                      size="small"
-                      pagination={false}
-                      rowKey="rowKey"
-                      dataSource={gridLines}
-                      columns={[
-                        {
-                          title: (
-                            <OdooFieldLabel
-                              label="SKU"
-                              model="sale.order.line"
-                              field="default_code"
-                              type="char (related)"
-                              relation="product.product.sku"
-                              dbTable="inventory.items"
-                              dbColumn="sku"
-                              readonly
-                              debugLevel={debugLevel}
-                            />
-                          ),
-                          width: 110,
-                          render: (_, r) => {
-                            const item = items.find((i) => i.id === r.itemId);
-                            return <span className="font-mono font-bold text-indigo-400">{item?.sku ?? '-'}</span>;
-                          }
-                        },
-                        {
-                          title: (
-                            <OdooFieldLabel
-                              label="Product"
-                              model="sale.order.line"
-                              field="product_id"
-                              type="many2one"
-                              relation="product.product"
-                              dbTable="commercial.sales_order_lines"
-                              dbColumn="item_id"
-                              required
-                              readonly={!isEditable}
-                              debugLevel={debugLevel}
-                            />
-                          ),
-                          render: (_, r, idx) =>
-                            isEditable ? (
-                              <Select
-                                showSearch
-                                optionFilterProp="label"
-                                className="w-full min-w-[220px]"
-                                value={r.itemId}
-                                onChange={(val) => {
-                                  const item = items.find((i) => i.id === val);
-                                  setGridLines((prev) =>
-                                    prev.map((row, i) =>
-                                      i === idx ? { ...row, itemId: val, unitAmount: item?.salesPrice ?? 0 } : row
-                                    )
-                                  );
-                                  markDirty();
-                                }}
-                                options={items.map((it) => ({ value: it.id, label: `${it.sku} — ${it.name}` }))}
+            <Tabs
+              items={[
+                {
+                  key: 'lines',
+                  label: debugLevel !== 'off' ? 'Order Lines (order_line)' : 'Order Lines',
+                  children: (
+                    <>
+                      <Table
+                        size="small"
+                        pagination={false}
+                        rowKey="rowKey"
+                        dataSource={gridLines}
+                        columns={[
+                          {
+                            title: (
+                              <OdooFieldLabel
+                                label="SKU"
+                                model="sale.order.line"
+                                field="default_code"
+                                type="char (related)"
+                                dbTable="inventory.items"
+                                dbColumn="sku"
+                                readonly
+                                debugLevel={debugLevel}
                               />
-                            ) : (
-                              <span>{items.find((i) => i.id === r.itemId)?.name ?? r.itemId}</span>
-                            )
-                        },
-                        {
-                          title: (
-                            <OdooFieldLabel
-                              label="Qty"
-                              model="sale.order.line"
-                              field="product_uom_qty"
-                              type="float"
-                              dbTable="commercial.sales_order_lines"
-                              dbColumn="qty"
-                              required
-                              readonly={!isEditable}
-                              debugLevel={debugLevel}
-                            />
-                          ),
-                          width: 120,
-                          align: 'right',
-                          render: (_, r, idx) =>
-                            isEditable ? (
-                              <InputNumber
-                                size="small"
-                                min={1}
-                                className="w-24 font-mono"
-                                value={r.qty}
-                                onChange={(v) => {
-                                  setGridLines((prev) =>
-                                    prev.map((row, i) => (i === idx ? { ...row, qty: Number(v ?? 1) } : row))
-                                  );
-                                  markDirty();
-                                }}
-                              />
-                            ) : (
-                              <span className="font-mono tabular-nums">
-                                {r.qty} {items.find((i) => i.id === r.itemId)?.uom ?? 'PCS'}
+                            ),
+                            width: 110,
+                            render: (_, r) => (
+                              <span className="font-mono font-bold text-[#00A1FF]">
+                                {items.find((i) => i.id === r.itemId)?.sku ?? '-'}
                               </span>
                             )
-                        },
-                        {
-                          title: (
-                            <OdooFieldLabel
-                              label="Unit Price"
-                              model="sale.order.line"
-                              field="price_unit"
-                              type="monetary"
-                              dbTable="commercial.sales_order_lines"
-                              dbColumn="unit_price"
-                              required
-                              readonly={!isEditable}
-                              debugLevel={debugLevel}
-                            />
-                          ),
-                          width: 170,
-                          align: 'right',
-                          render: (_, r, idx) =>
-                            isEditable ? (
-                              <InputNumber
-                                size="small"
-                                min={0}
-                                className="w-36 font-mono"
-                                value={r.unitAmount}
-                                formatter={(val) => `${val ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
-                                parser={(val) => Number((val ?? '').replace(/\./g, '').replace(/[^\d-]/g, '') || 0)}
-                                onChange={(v) => {
-                                  setGridLines((prev) =>
-                                    prev.map((row, i) => (i === idx ? { ...row, unitAmount: Number(v ?? 0) } : row))
-                                  );
-                                  markDirty();
-                                }}
+                          },
+                          {
+                            title: (
+                              <OdooFieldLabel
+                                label="Product"
+                                model="sale.order.line"
+                                field="product_id"
+                                type="many2one"
+                                relation="product.product"
+                                dbTable="commercial.sales_order_lines"
+                                dbColumn="item_id"
+                                required
+                                readonly={!isEditable}
+                                debugLevel={debugLevel}
                               />
-                            ) : (
-                              <span className="font-mono tabular-nums">Rp {formatIDR(r.unitAmount)}</span>
+                            ),
+                            render: (_, r, idx) =>
+                              isEditable ? (
+                                <Select
+                                  showSearch
+                                  optionFilterProp="label"
+                                  className="w-full min-w-[220px]"
+                                  value={r.itemId}
+                                  onChange={(val) => {
+                                    const item = items.find((i) => i.id === val);
+                                    setGridLines((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx ? { ...row, itemId: val, unitAmount: item?.salesPrice ?? 0 } : row
+                                      )
+                                    );
+                                    markDirty();
+                                  }}
+                                  options={items.map((it) => ({ value: it.id, label: `${it.sku} — ${it.name}` }))}
+                                />
+                              ) : (
+                                <span>{items.find((i) => i.id === r.itemId)?.name ?? r.itemId}</span>
+                              )
+                          },
+                          {
+                            title: (
+                              <OdooFieldLabel
+                                label="Qty"
+                                model="sale.order.line"
+                                field="product_uom_qty"
+                                type="float"
+                                dbTable="commercial.sales_order_lines"
+                                dbColumn="qty"
+                                required
+                                readonly={!isEditable}
+                                debugLevel={debugLevel}
+                              />
+                            ),
+                            width: 115,
+                            align: 'right',
+                            render: (_, r, idx) =>
+                              isEditable ? (
+                                <InputNumber
+                                  size="small"
+                                  min={1}
+                                  className="w-24 font-mono"
+                                  value={r.qty}
+                                  onChange={(v) => {
+                                    setGridLines((prev) =>
+                                      prev.map((row, i) => (i === idx ? { ...row, qty: Number(v ?? 1) } : row))
+                                    );
+                                    markDirty();
+                                  }}
+                                />
+                              ) : (
+                                <span className="font-mono tabular-nums">
+                                  {r.qty} {items.find((i) => i.id === r.itemId)?.uom ?? 'PCS'}
+                                </span>
+                              )
+                          },
+                          {
+                            title: (
+                              <OdooFieldLabel
+                                label="Unit Price"
+                                model="sale.order.line"
+                                field="price_unit"
+                                type="monetary"
+                                dbTable="commercial.sales_order_lines"
+                                dbColumn="unit_price"
+                                required
+                                readonly={!isEditable}
+                                debugLevel={debugLevel}
+                              />
+                            ),
+                            width: 165,
+                            align: 'right',
+                            render: (_, r, idx) =>
+                              isEditable ? (
+                                <InputNumber
+                                  size="small"
+                                  min={0}
+                                  className="w-36 font-mono"
+                                  value={r.unitAmount}
+                                  formatter={(val) => `${val ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                                  parser={(val) => Number((val ?? '').replace(/\./g, '').replace(/[^\d-]/g, '') || 0)}
+                                  onChange={(v) => {
+                                    setGridLines((prev) =>
+                                      prev.map((row, i) => (i === idx ? { ...row, unitAmount: Number(v ?? 0) } : row))
+                                    );
+                                    markDirty();
+                                  }}
+                                />
+                              ) : (
+                                <span className="font-mono tabular-nums">Rp {formatIDR(r.unitAmount)}</span>
+                              )
+                          },
+                          {
+                            title: (
+                              <OdooFieldLabel
+                                label="Subtotal"
+                                model="sale.order.line"
+                                field="price_subtotal"
+                                type="monetary (computed)"
+                                dbTable="commercial.sales_order_lines"
+                                dbColumn="subtotal"
+                                readonly
+                                debugLevel={debugLevel}
+                              />
+                            ),
+                            width: 145,
+                            align: 'right',
+                            render: (_, r) => (
+                              <span className="font-mono tabular-nums font-bold">
+                                Rp {formatIDR((Number(r.qty) || 0) * (Number(r.unitAmount) || 0))}
+                              </span>
                             )
-                        },
-                        {
-                          title: (
+                          },
+                          ...(isEditable
+                            ? [
+                                {
+                                  title: '',
+                                  width: 44,
+                                  align: 'right' as const,
+                                  render: (_: unknown, __: DraftLine, idx: number) =>
+                                    gridLines.length > 1 ? (
+                                      <Button
+                                        size="small"
+                                        type="text"
+                                        danger
+                                        icon={<DeleteOutlined />}
+                                        onClick={() => {
+                                          setGridLines((prev) => prev.filter((_, i) => i !== idx));
+                                          markDirty();
+                                        }}
+                                      />
+                                    ) : null
+                                }
+                              ]
+                            : [])
+                        ]}
+                      />
+
+                      {isEditable && (
+                        <div className="mt-2">
+                          <Button size="small" type="link" icon={<PlusOutlined />} onClick={addLine}>
+                            Add a line (Alt+N)
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex justify-end">
+                        <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">
+                          <div className="flex justify-between items-center">
                             <OdooFieldLabel
-                              label="Subtotal"
-                              model="sale.order.line"
-                              field="price_subtotal"
-                              type="monetary (computed)"
-                              dbTable="commercial.sales_order_lines"
+                              label="Untaxed Amount:"
+                              model="sale.order"
+                              field="amount_untaxed"
+                              type="monetary"
+                              dbTable="commercial.sales_orders"
                               dbColumn="subtotal"
                               readonly
                               debugLevel={debugLevel}
                             />
-                          ),
-                          width: 150,
-                          align: 'right',
-                          render: (_, r) => (
-                            <span className="font-mono tabular-nums font-bold">
-                              Rp {formatIDR((Number(r.qty) || 0) * (Number(r.unitAmount) || 0))}
-                            </span>
-                          )
-                        },
-                        ...(isEditable
-                          ? [
-                              {
-                                title: '',
-                                width: 48,
-                                align: 'right' as const,
-                                render: (_: unknown, __: DraftLine, idx: number) =>
-                                  gridLines.length > 1 ? (
-                                    <Button
-                                      size="small"
-                                      type="text"
-                                      danger
-                                      icon={<DeleteOutlined />}
-                                      onClick={() => {
-                                        setGridLines((prev) => prev.filter((_, i) => i !== idx));
-                                        markDirty();
-                                      }}
-                                    />
-                                  ) : null
-                              }
-                            ]
-                          : [])
-                      ]}
-                    />
-
-                    {isEditable && (
-                      <div className="mt-2">
-                        <Button size="small" type="link" icon={<PlusOutlined />} onClick={addLine}>
-                          Add a line (Alt+N)
-                        </Button>
+                            <span>Rp {formatIDR(liveSubtotal)}</span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <OdooFieldLabel
+                              label="PPN (11%):"
+                              model="sale.order"
+                              field="amount_tax"
+                              type="monetary"
+                              dbTable="commercial.sales_orders"
+                              dbColumn="tax_amount"
+                              readonly
+                              debugLevel={debugLevel}
+                            />
+                            <span>Rp {formatIDR(liveTax)}</span>
+                          </div>
+                          <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">
+                            <OdooFieldLabel
+                              label="Total:"
+                              model="sale.order"
+                              field="amount_total"
+                              type="monetary"
+                              dbTable="commercial.sales_orders"
+                              dbColumn="grand_total"
+                              readonly
+                              debugLevel={debugLevel}
+                            />
+                            <span className="text-[#00A1FF]">Rp {formatIDR(liveGrandTotal)}</span>
+                          </div>
+                        </div>
                       </div>
-                    )}
-
-                    <div className="mt-4 flex justify-end">
-                      <Card size="small" className="w-80 font-mono tabular-nums text-xs">
-                        <div className="flex justify-between items-center">
-                          <OdooFieldLabel
-                            label="Untaxed Amount:"
-                            model="sale.order"
-                            field="amount_untaxed"
-                            type="monetary"
-                            dbTable="commercial.sales_orders"
-                            dbColumn="subtotal"
-                            readonly
-                            debugLevel={debugLevel}
-                          />
-                          <span>Rp {formatIDR(liveSubtotal)}</span>
+                    </>
+                  )
+                },
+                {
+                  key: 'info',
+                  label: 'Other Info',
+                  children: (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                      <div>
+                        <OdooFieldLabel
+                          label="Order UUID"
+                          model="sale.order"
+                          field="id"
+                          type="uuid"
+                          dbTable="commercial.sales_orders"
+                          dbColumn="id"
+                          readonly
+                          debugLevel={debugLevel}
+                        />
+                        <div className="font-mono mt-1">{selected?.id ?? '(Unsaved New Draft)'}</div>
+                      </div>
+                      <div>
+                        <OdooFieldLabel
+                          label="Payment Terms"
+                          model="sale.order"
+                          field="payment_term_id"
+                          type="many2one"
+                          readonly
+                          debugLevel={debugLevel}
+                        />
+                        <div className="mt-1">30 Days (Standard Commercial)</div>
+                      </div>
+                      <div>
+                        <OdooFieldLabel
+                          label="Delivery Reference"
+                          model="sale.order"
+                          field="picking_ids"
+                          type="one2many"
+                          relation="stock.picking"
+                          dbTable="commercial.delivery_orders"
+                          readonly
+                          debugLevel={debugLevel}
+                        />
+                        <div className="font-mono mt-1">
+                          {selected?.deliveryOrder ? `${selected.deliveryOrder.number} (${selected.deliveryOrder.status})` : '-'}
                         </div>
-                        <div className="flex justify-between items-center mt-1">
-                          <OdooFieldLabel
-                            label="PPN (11%):"
-                            model="sale.order"
-                            field="amount_tax"
-                            type="monetary"
-                            dbTable="commercial.sales_orders"
-                            dbColumn="tax_amount"
-                            readonly
-                            debugLevel={debugLevel}
-                          />
-                          <span>Rp {formatIDR(liveTax)}</span>
-                        </div>
-                        <div className="flex justify-between items-center font-bold text-sm pt-2 mt-2 border-t border-slate-700/30">
-                          <OdooFieldLabel
-                            label="Total:"
-                            model="sale.order"
-                            field="amount_total"
-                            type="monetary"
-                            dbTable="commercial.sales_orders"
-                            dbColumn="grand_total"
-                            readonly
-                            debugLevel={debugLevel}
-                          />
-                          <span className="text-indigo-400">Rp {formatIDR(liveGrandTotal)}</span>
-                        </div>
-                      </Card>
-                    </div>
-                  </>
-                )
-              },
-              {
-                key: 'info',
-                label: 'Other Info',
-                children: (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                    <div>
-                      <OdooFieldLabel
-                        label="Order UUID"
-                        model="sale.order"
-                        field="id"
-                        type="uuid"
-                        dbTable="commercial.sales_orders"
-                        dbColumn="id"
-                        readonly
-                        debugLevel={debugLevel}
-                      />
-                      <div className="font-mono mt-1">{selected?.id ?? '(Unsaved New Draft)'}</div>
-                    </div>
-                    <div>
-                      <OdooFieldLabel
-                        label="Invoice Status"
-                        model="sale.order"
-                        field="invoice_status"
-                        type="selection"
-                        dbTable="commercial.sales_orders"
-                        dbColumn="invoice_status"
-                        readonly
-                        debugLevel={debugLevel}
-                      />
-                      <div className="font-mono mt-1">{selected?.invoiceStatus ?? 'NO'}</div>
-                    </div>
-                    <div>
-                      <OdooFieldLabel
-                        label="Delivery Order"
-                        model="sale.order"
-                        field="picking_ids"
-                        type="one2many"
-                        relation="stock.picking"
-                        dbTable="commercial.delivery_orders"
-                        readonly
-                        debugLevel={debugLevel}
-                      />
-                      <div className="font-mono mt-1">
-                        {selected?.deliveryOrder ? `${selected.deliveryOrder.number} (${selected.deliveryOrder.status})` : '-'}
                       </div>
                     </div>
-                  </div>
-                )
-              }
-            ]}
+                  )
+                }
+              ]}
+            />
+          </div>
+
+          <OdooChatterStrip
+            docNumber={selected?.orderNumber ?? 'New Quotation'}
+            subtitle={`Document status: ${activeStatus} · Autosave active on Draft`}
           />
-        </Card>
+        </div>
       )}
     </div>
   );

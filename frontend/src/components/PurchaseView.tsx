@@ -7,25 +7,29 @@ import {
   Popconfirm,
   Select,
   Space,
-  Steps,
   Table,
   Tag
 } from 'antd';
 import {
+  AppstoreOutlined,
   CheckOutlined,
   CloseOutlined,
   DeleteOutlined,
   InboxOutlined,
   PlusOutlined,
-  SplitCellsOutlined
+  SplitCellsOutlined,
+  UnorderedListOutlined
 } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
 import {
   AutosaveStatus,
   OdooAutosaveControls,
+  OdooChatterStrip,
   OdooDebugWrap,
-  OdooFieldLabel
+  OdooFieldLabel,
+  OdooSmartButton,
+  OdooStatusbar
 } from './OdooFormKit';
 
 interface Props {
@@ -64,6 +68,7 @@ export const PurchaseView: React.FC<Props> = ({
   onMessage
 }) => {
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [splitView, setSplitView] = useState(false);
@@ -402,87 +407,154 @@ export const PurchaseView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
+      <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNewInline}>
-            New RFQ
-          </Button>
-          <span className="text-base font-bold">Requests for Quotation &amp; Purchase Orders</span>
+          {!inFormView ? (
+            <Button size="small" type="primary" shape="round" icon={<PlusOutlined />} onClick={openNewInline}>
+              New RFQ
+            </Button>
+          ) : (
+            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
+              Requests for Quotation
+            </Button>
+          )}
+          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
+            {inFormView ? `/ ${selected?.orderNumber ?? 'New RFQ'}` : 'Requests for Quotation & Purchase Orders'}
+          </span>
+          {inFormView && (
+            <OdooAutosaveControls
+              status={saveStatus}
+              lastSavedAt={lastSavedAt}
+              isNewDraft={isCreatingNew}
+              readonly={!isEditable}
+              onSaveNow={() => void flushSave(false)}
+              onDiscard={handleDiscard}
+            />
+          )}
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: purchase.order (commercial.purchase_orders)</Tag>}
         </Space>
 
         <Space wrap size="small">
-          <Input.Search
-            allowClear
-            size="small"
-            placeholder="Search PO or vendor..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 210 }}
-          />
-          {inFormView && (
+          {!inFormView ? (
+            <>
+              <Input.Search
+                allowClear
+                size="small"
+                placeholder="Search PO or vendor..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ width: 210 }}
+              />
+              <div className="inline-flex rounded-full border border-[#E0E6EB] dark:border-slate-700 p-0.5">
+                <Button size="small" type={viewMode === 'list' ? 'primary' : 'text'} shape="circle" icon={<UnorderedListOutlined />} onClick={() => setViewMode('list')} />
+                <Button size="small" type={viewMode === 'kanban' ? 'primary' : 'text'} shape="circle" icon={<AppstoreOutlined />} onClick={() => setViewMode('kanban')} />
+              </div>
+            </>
+          ) : (
             <Button
               size="small"
+              shape="round"
               icon={<SplitCellsOutlined />}
               type={splitView ? 'primary' : 'default'}
               onClick={() => setSplitView((v) => !v)}
             >
-              Vendor Preview Split
+              Vendor Proforma Split
             </Button>
           )}
         </Space>
       </div>
 
-      {!inFormView ? (
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={listData}
-          onRow={(record) => ({
-            onClick: () => {
-              setIsCreatingNew(false);
-              setDirtyVersion(0);
-              setSaveStatus('idle');
-              setSelectedId(record.id);
-            },
-            className: 'cursor-pointer'
-          })}
-          columns={[
-            { title: 'Reference', dataIndex: 'orderNumber', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
-            { title: 'Order Date', dataIndex: 'orderDate', render: (v) => <span className="font-mono">{v}</span> },
-            { title: 'Vendor', dataIndex: 'partnerName' },
-            { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-            { title: 'Status', dataIndex: 'status', render: (v) => <Tag color={STATUS_COLOR[v] ?? 'default'}>{v}</Tag> },
-            {
-              title: 'Receipt',
-              render: (_, row) =>
-                row.goodsReceipt ? (
-                  <Tag color={row.goodsReceipt.status === 'POSTED' ? 'green' : 'blue'}>{row.goodsReceipt.number}</Tag>
-                ) : (
-                  '-'
+      {!inFormView && viewMode === 'list' && (
+        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={listData}
+            onRow={(record) => ({
+              onClick: () => {
+                setIsCreatingNew(false);
+                setDirtyVersion(0);
+                setSaveStatus('idle');
+                setSelectedId(record.id);
+              },
+              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
+            })}
+            columns={[
+              { title: 'Reference', dataIndex: 'orderNumber', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
+              { title: 'Order Date', dataIndex: 'orderDate', render: (v) => <span className="font-mono">{v}</span> },
+              { title: 'Vendor', dataIndex: 'partnerName', render: (v) => <span className="font-medium">{v}</span> },
+              { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
+              { title: 'Status', dataIndex: 'status', render: (v) => <Tag color={STATUS_COLOR[v] ?? 'default'}>{v}</Tag> },
+              {
+                title: 'Receipt',
+                render: (_, row) =>
+                  row.goodsReceipt ? (
+                    <Tag color={row.goodsReceipt.status === 'POSTED' ? 'green' : 'blue'}>{row.goodsReceipt.number}</Tag>
+                  ) : (
+                    '-'
+                  )
+              },
+              {
+                title: 'Actions',
+                align: 'right',
+                render: (_, row) => (
+                  <Space size="small" onClick={(e) => e.stopPropagation()}>
+                    {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
+                      <Popconfirm title={`Hapus ${row.orderNumber}?`} onConfirm={() => void handleDelete(row.id)}>
+                        <Button size="small" danger icon={<DeleteOutlined />} />
+                      </Popconfirm>
+                    )}
+                  </Space>
                 )
-            },
-            {
-              title: 'Actions',
-              align: 'right',
-              render: (_, row) => (
-                <Space size="small" onClick={(e) => e.stopPropagation()}>
-                  {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
-                    <Popconfirm title={`Hapus ${row.orderNumber}?`} onConfirm={() => void handleDelete(row.id)}>
-                      <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  )}
-                </Space>
-              )
-            }
-          ]}
-        />
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              }
+            ]}
+          />
+        </div>
+      )}
+
+      {!inFormView && viewMode === 'kanban' && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {(['DRAFT', 'CONFIRMED', 'RECEIVED'] as const).map((stage) => {
+            const stageOrders = listData.filter((o) => o.status === stage);
+            return (
+              <div key={stage} className="mm-card bg-white/80 dark:bg-[#1A2537]/80 p-3 space-y-2.5">
+                <div className="flex items-center justify-between px-1 pb-2 border-b border-[#E0E6EB] dark:border-slate-700/60">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#5A6A85] dark:text-slate-300">
+                    {stage === 'DRAFT' ? 'RFQ (Draft)' : stage === 'CONFIRMED' ? 'Purchase Order' : 'Received'}
+                  </span>
+                  <Tag color={STATUS_COLOR[stage]}>{stageOrders.length}</Tag>
+                </div>
+                {stageOrders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    onClick={() => {
+                      setIsCreatingNew(false);
+                      setDirtyVersion(0);
+                      setSaveStatus('idle');
+                      setSelectedId(ord.id);
+                    }}
+                    className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-[#E0E6EB] dark:border-slate-700 hover:border-[#00A1FF] cursor-pointer shadow-xs transition space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-xs text-[#00A1FF]">{ord.orderNumber}</span>
+                      <span className="font-mono font-bold text-xs tabular-nums">Rp {formatIDR(ord.grandTotal)}</span>
+                    </div>
+                    <div className="text-xs font-semibold text-[#111C2D] dark:text-slate-100">{ord.partnerName}</div>
+                    <div className="text-[11px] font-mono text-[#5A6A85] dark:text-slate-400">{ord.orderDate}</div>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {inFormView && (
+        <div className={splitView ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'max-w-5xl mx-auto space-y-3'}>
           {splitView && (
             <div className="lg:col-span-5">
-              <Card size="small" title="Live Vendor Proforma Preview">
-                <div className="p-3 bg-white text-slate-900 rounded border text-xs space-y-3 font-mono">
+              <Card size="small" className="mm-card" title="Live Vendor Proforma Preview">
+                <div className="p-4 bg-white text-slate-900 rounded-xl border border-[#E0E6EB] text-xs space-y-3 font-mono">
                   <div className="flex justify-between border-b pb-2">
                     <div>
                       <div className="font-bold text-sm">{partnerName}</div>
@@ -511,12 +583,56 @@ export const PurchaseView: React.FC<Props> = ({
             </div>
           )}
 
-          <div className={splitView ? 'lg:col-span-7' : 'lg:col-span-12'}>
-            <Card
-              size="small"
-              title={
-                <Space wrap>
-                  <Button size="small" onClick={() => void handleBackToList()}>← Back to List</Button>
+          <div className={splitView ? 'lg:col-span-7 space-y-3' : 'space-y-3'}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Space wrap>
+                {activeStatus === 'DRAFT' && (
+                  <Button size="small" type="primary" shape="round" icon={<CheckOutlined />} loading={busy} onClick={() => void handleConfirmPo()}>
+                    Confirm Order
+                  </Button>
+                )}
+                {selected?.goodsReceipt && selected.goodsReceipt.status === 'DRAFT' && (
+                  <Button size="small" type="primary" shape="round" icon={<InboxOutlined />} loading={busy} onClick={() => void handlePostReceipt(selected.goodsReceipt!.id)}>
+                    Receive Products ({selected.goodsReceipt.number})
+                  </Button>
+                )}
+                {selected && selected.status !== 'RECEIVED' && selected.status !== 'CANCELLED' && (
+                  <Button size="small" shape="round" icon={<CloseOutlined />} loading={busy} onClick={() => void handleCancel(selected.id)}>
+                    Cancel
+                  </Button>
+                )}
+                {selected && (selected.status === 'DRAFT' || selected.status === 'CANCELLED') && (
+                  <Popconfirm title={`Hapus ${selected.orderNumber}?`} onConfirm={() => void handleDelete(selected.id)}>
+                    <Button size="small" danger shape="round" icon={<DeleteOutlined />}>Delete</Button>
+                  </Popconfirm>
+                )}
+              </Space>
+
+              <OdooDebugWrap
+                model="purchase.order"
+                field="state"
+                type="selection"
+                dbTable="commercial.purchase_orders"
+                dbColumn="status"
+                debugLevel={debugLevel}
+              >
+                <OdooStatusbar
+                  current={activeStatus}
+                  stages={[
+                    { key: 'DRAFT', label: 'RFQ' },
+                    { key: 'CONFIRMED', label: 'Purchase Order' },
+                    { key: 'RECEIVED', label: 'Received' }
+                  ]}
+                />
+              </OdooDebugWrap>
+            </div>
+
+            <div className="odoo-form-sheet p-6 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
+                    Request for Quotation
+                  </div>
                   <OdooDebugWrap
                     model="purchase.order"
                     field="name"
@@ -525,138 +641,104 @@ export const PurchaseView: React.FC<Props> = ({
                     dbColumn="order_number"
                     debugLevel={debugLevel}
                   >
-                    <span className="font-mono font-bold">{selected?.orderNumber ?? 'New RFQ'}</span>
+                    <h2 className="text-2xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
+                      {selected?.orderNumber ?? 'New RFQ'}
+                    </h2>
                   </OdooDebugWrap>
-                  <OdooDebugWrap
-                    model="purchase.order"
-                    field="state"
-                    type="selection"
-                    dbTable="commercial.purchase_orders"
-                    dbColumn="status"
-                    debugLevel={debugLevel}
-                  >
-                    <Tag color={STATUS_COLOR[activeStatus] ?? 'default'}>{activeStatus}</Tag>
-                  </OdooDebugWrap>
-                  <OdooAutosaveControls
-                    status={saveStatus}
-                    lastSavedAt={lastSavedAt}
-                    isNewDraft={isCreatingNew}
-                    readonly={!isEditable}
-                    onSaveNow={() => void flushSave(false)}
-                    onDiscard={handleDiscard}
-                  />
-                </Space>
-              }
-              extra={
-                <Space wrap>
-                  {activeStatus === 'DRAFT' && (
-                    <Button size="small" type="primary" icon={<CheckOutlined />} loading={busy} onClick={() => void handleConfirmPo()}>
-                      Confirm Order
-                    </Button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {selected?.goodsReceipt && (
+                    <OdooSmartButton
+                      icon={<InboxOutlined />}
+                      value={selected.goodsReceipt.number}
+                      label={`Receipt (${selected.goodsReceipt.status})`}
+                      tone="success"
+                    />
                   )}
-                  {selected?.goodsReceipt && selected.goodsReceipt.status === 'DRAFT' && (
-                    <Button size="small" type="primary" icon={<InboxOutlined />} loading={busy} onClick={() => void handlePostReceipt(selected.goodsReceipt!.id)}>
-                      Receive Products ({selected.goodsReceipt.number})
-                    </Button>
-                  )}
-                  {selected && selected.status !== 'RECEIVED' && selected.status !== 'CANCELLED' && (
-                    <Button size="small" icon={<CloseOutlined />} loading={busy} onClick={() => void handleCancel(selected.id)}>
-                      Cancel
-                    </Button>
-                  )}
-                  {selected && (selected.status === 'DRAFT' || selected.status === 'CANCELLED') && (
-                    <Popconfirm title={`Hapus ${selected.orderNumber}?`} onConfirm={() => void handleDelete(selected.id)}>
-                      <Button size="small" danger icon={<DeleteOutlined />}>Delete</Button>
-                    </Popconfirm>
-                  )}
-                </Space>
-              }
-            >
-              <div className="mb-5 max-w-lg">
-                <Steps
-                  size="small"
-                  current={activeStatus === 'DRAFT' ? 0 : activeStatus === 'CONFIRMED' ? 1 : 2}
-                  items={[{ title: 'RFQ (Draft)' }, { title: 'Purchase Order' }, { title: 'Received' }]}
-                />
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-                <div className="space-y-1">
-                  <OdooFieldLabel
-                    label="Vendor"
-                    model="purchase.order"
-                    field="partner_id"
-                    type="many2one"
-                    relation="res.partner"
-                    dbTable="commercial.purchase_orders"
-                    dbColumn="partner_id"
-                    required
-                    readonly={!isEditable}
-                    help="Supplier/Vendor pembelian. Perubahan otomatis disimpan (autosave)."
-                    debugLevel={debugLevel}
-                  />
-                  <Select
-                    showSearch
-                    optionFilterProp="label"
-                    className="w-full"
-                    disabled={!isEditable}
-                    value={partnerId || undefined}
-                    onChange={(v) => {
-                      setPartnerId(v);
-                      markDirty();
-                    }}
-                    options={suppliers.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
-                  />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <OdooFieldLabel
+                      label="Vendor"
+                      model="purchase.order"
+                      field="partner_id"
+                      type="many2one"
+                      relation="res.partner"
+                      dbTable="commercial.purchase_orders"
+                      dbColumn="partner_id"
+                      required
+                      readonly={!isEditable}
+                      debugLevel={debugLevel}
+                    />
+                    <Select
+                      showSearch
+                      optionFilterProp="label"
+                      className="w-full"
+                      disabled={!isEditable}
+                      value={partnerId || undefined}
+                      onChange={(v) => {
+                        setPartnerId(v);
+                        markDirty();
+                      }}
+                      options={suppliers.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <OdooFieldLabel
+                      label="Receipt Warehouse"
+                      model="purchase.order"
+                      field="picking_type_id"
+                      type="many2one"
+                      relation="stock.warehouse"
+                      dbTable="commercial.purchase_orders"
+                      dbColumn="warehouse_id"
+                      required
+                      readonly={!isEditable}
+                      debugLevel={debugLevel}
+                    />
+                    <Select
+                      showSearch
+                      optionFilterProp="label"
+                      className="w-full"
+                      disabled={!isEditable}
+                      value={warehouseId || undefined}
+                      onChange={(v) => {
+                        setWarehouseId(v);
+                        markDirty();
+                      }}
+                      options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+                    />
+                  </div>
                 </div>
 
-                <div className="space-y-1">
-                  <OdooFieldLabel
-                    label="Receipt Warehouse"
-                    model="purchase.order"
-                    field="picking_type_id"
-                    type="many2one"
-                    relation="stock.warehouse"
-                    dbTable="commercial.purchase_orders"
-                    dbColumn="warehouse_id"
-                    required
-                    readonly={!isEditable}
-                    debugLevel={debugLevel}
-                  />
-                  <Select
-                    showSearch
-                    optionFilterProp="label"
-                    className="w-full"
-                    disabled={!isEditable}
-                    value={warehouseId || undefined}
-                    onChange={(v) => {
-                      setWarehouseId(v);
-                      markDirty();
-                    }}
-                    options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <OdooFieldLabel
-                    label="Order Deadline"
-                    model="purchase.order"
-                    field="date_order"
-                    type="date"
-                    dbTable="commercial.purchase_orders"
-                    dbColumn="order_date"
-                    required
-                    readonly={!isEditable}
-                    debugLevel={debugLevel}
-                  />
-                  <Input
-                    type="date"
-                    disabled={!isEditable}
-                    value={orderDate}
-                    onChange={(e) => {
-                      setOrderDate(e.target.value);
-                      markDirty();
-                    }}
-                  />
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <OdooFieldLabel
+                      label="Order Deadline"
+                      model="purchase.order"
+                      field="date_order"
+                      type="date"
+                      dbTable="commercial.purchase_orders"
+                      dbColumn="order_date"
+                      required
+                      readonly={!isEditable}
+                      debugLevel={debugLevel}
+                    />
+                    <Input
+                      type="date"
+                      disabled={!isEditable}
+                      value={orderDate}
+                      onChange={(e) => {
+                        setOrderDate(e.target.value);
+                        markDirty();
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -680,7 +762,7 @@ export const PurchaseView: React.FC<Props> = ({
                       />
                     ),
                     width: 110,
-                    render: (_, r) => <span className="font-mono font-bold text-indigo-400">{items.find((i) => i.id === r.itemId)?.sku ?? '-'}</span>
+                    render: (_, r) => <span className="font-mono font-bold text-[#00A1FF]">{items.find((i) => i.id === r.itemId)?.sku ?? '-'}</span>
                   },
                   {
                     title: (
@@ -733,7 +815,7 @@ export const PurchaseView: React.FC<Props> = ({
                         debugLevel={debugLevel}
                       />
                     ),
-                    width: 120,
+                    width: 115,
                     align: 'right',
                     render: (_, r, idx) =>
                       isEditable ? (
@@ -769,7 +851,7 @@ export const PurchaseView: React.FC<Props> = ({
                         debugLevel={debugLevel}
                       />
                     ),
-                    width: 170,
+                    width: 165,
                     align: 'right',
                     render: (_, r, idx) =>
                       isEditable ? (
@@ -804,7 +886,7 @@ export const PurchaseView: React.FC<Props> = ({
                         debugLevel={debugLevel}
                       />
                     ),
-                    width: 150,
+                    width: 145,
                     align: 'right',
                     render: (_, r) => (
                       <span className="font-mono tabular-nums font-bold">
@@ -816,7 +898,7 @@ export const PurchaseView: React.FC<Props> = ({
                     ? [
                         {
                           title: '',
-                          width: 48,
+                          width: 44,
                           align: 'right' as const,
                           render: (_: unknown, __: DraftLine, idx: number) =>
                             gridLines.length > 1 ? (
@@ -838,57 +920,35 @@ export const PurchaseView: React.FC<Props> = ({
               />
 
               {isEditable && (
-                <div className="mt-2">
+                <div>
                   <Button size="small" type="link" icon={<PlusOutlined />} onClick={addLine}>
                     Add a line (Alt+N)
                   </Button>
                 </div>
               )}
 
-              <div className="mt-4 flex justify-end">
-                <Card size="small" className="w-80 font-mono tabular-nums text-xs">
+              <div className="flex justify-end">
+                <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">
                   <div className="flex justify-between items-center">
-                    <OdooFieldLabel
-                      label="Untaxed:"
-                      model="purchase.order"
-                      field="amount_untaxed"
-                      type="monetary"
-                      dbTable="commercial.purchase_orders"
-                      dbColumn="subtotal"
-                      readonly
-                      debugLevel={debugLevel}
-                    />
+                    <OdooFieldLabel label="Untaxed:" model="purchase.order" field="amount_untaxed" type="monetary" dbTable="commercial.purchase_orders" dbColumn="subtotal" readonly debugLevel={debugLevel} />
                     <span>Rp {formatIDR(liveSubtotal)}</span>
                   </div>
-                  <div className="flex justify-between items-center mt-1">
-                    <OdooFieldLabel
-                      label="PPN Masukan (11%):"
-                      model="purchase.order"
-                      field="amount_tax"
-                      type="monetary"
-                      dbTable="commercial.purchase_orders"
-                      dbColumn="tax_amount"
-                      readonly
-                      debugLevel={debugLevel}
-                    />
+                  <div className="flex justify-between items-center">
+                    <OdooFieldLabel label="PPN Masukan (11%):" model="purchase.order" field="amount_tax" type="monetary" dbTable="commercial.purchase_orders" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
                     <span>Rp {formatIDR(liveTax)}</span>
                   </div>
-                  <div className="flex justify-between items-center font-bold text-sm pt-2 mt-2 border-t border-slate-700/30">
-                    <OdooFieldLabel
-                      label="Total:"
-                      model="purchase.order"
-                      field="amount_total"
-                      type="monetary"
-                      dbTable="commercial.purchase_orders"
-                      dbColumn="grand_total"
-                      readonly
-                      debugLevel={debugLevel}
-                    />
-                    <span className="text-indigo-400">Rp {formatIDR(liveGrandTotal)}</span>
+                  <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">
+                    <OdooFieldLabel label="Total:" model="purchase.order" field="amount_total" type="monetary" dbTable="commercial.purchase_orders" dbColumn="grand_total" readonly debugLevel={debugLevel} />
+                    <span className="text-[#00A1FF]">Rp {formatIDR(liveGrandTotal)}</span>
                   </div>
-                </Card>
+                </div>
               </div>
-            </Card>
+            </div>
+
+            <OdooChatterStrip
+              docNumber={selected?.orderNumber ?? 'New RFQ'}
+              subtitle={`Document status: ${activeStatus} · Autosave active on Draft`}
+            />
           </div>
         </div>
       )}

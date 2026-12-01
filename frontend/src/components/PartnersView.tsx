@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
-  Card,
   Checkbox,
   Input,
   InputNumber,
@@ -261,111 +260,129 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
+      <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNewInline}>
-            New Contact
-          </Button>
-          <span className="text-base font-bold">CRM &amp; Contacts (Customers / Vendors)</span>
+          {!inFormView ? (
+            <Button size="small" type="primary" shape="round" icon={<PlusOutlined />} onClick={openNewInline}>
+              New Contact
+            </Button>
+          ) : (
+            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
+              Contacts
+            </Button>
+          )}
+          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
+            {inFormView ? `/ ${selected?.name ?? 'New Contact'}` : 'CRM & Contacts (Customers / Vendors)'}
+          </span>
+          {inFormView && (
+            <OdooAutosaveControls
+              status={saveStatus}
+              lastSavedAt={lastSavedAt}
+              isNewDraft={isCreatingNew}
+              onSaveNow={() => void flushSave(false)}
+              onDiscard={handleDiscard}
+            />
+          )}
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: res.partner (commercial.partners)</Tag>}
         </Space>
 
-        <Space wrap size="small">
-          <Input.Search
-            allowClear
-            size="small"
-            placeholder="Search partner..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 200 }}
-          />
-          <Button size="small" type={filterType === 'ALL' ? 'primary' : 'default'} onClick={() => setFilterType('ALL')}>
-            All
-          </Button>
-          <Button size="small" type={filterType === 'CUSTOMER' ? 'primary' : 'default'} onClick={() => setFilterType('CUSTOMER')}>
-            Customers
-          </Button>
-          <Button size="small" type={filterType === 'SUPPLIER' ? 'primary' : 'default'} onClick={() => setFilterType('SUPPLIER')}>
-            Vendors
-          </Button>
-        </Space>
+        {!inFormView && (
+          <Space wrap size="small">
+            <Input.Search
+              allowClear
+              size="small"
+              placeholder="Search partner..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ width: 200 }}
+            />
+            <Button size="small" shape="round" type={filterType === 'ALL' ? 'primary' : 'default'} onClick={() => setFilterType('ALL')}>
+              All
+            </Button>
+            <Button size="small" shape="round" type={filterType === 'CUSTOMER' ? 'primary' : 'default'} onClick={() => setFilterType('CUSTOMER')}>
+              Customers
+            </Button>
+            <Button size="small" shape="round" type={filterType === 'SUPPLIER' ? 'primary' : 'default'} onClick={() => setFilterType('SUPPLIER')}>
+              Vendors
+            </Button>
+          </Space>
+        )}
       </div>
 
       {!inFormView ? (
-        <Table
-          size="small"
-          rowKey="id"
-          dataSource={filtered}
-          onRow={(record) => ({
-            onClick: () => {
-              setIsCreatingNew(false);
-              setDirtyVersion(0);
-              setSaveStatus('idle');
-              setSelectedId(record.id);
-            },
-            className: 'cursor-pointer'
-          })}
-          columns={[
-            { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
-            { title: 'Name', dataIndex: 'name' },
-            {
-              title: 'Type',
-              render: (_, p) => (
-                <Space size={4}>
-                  {p.isCustomer && <Tag color="blue">Customer</Tag>}
-                  {p.isSupplier && <Tag color="gold">Vendor</Tag>}
-                </Space>
-              )
-            },
-            { title: 'Email', dataIndex: 'email' },
-            { title: 'Credit Limit', dataIndex: 'creditLimit', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
-            { title: 'Terms', dataIndex: 'paymentTermsDays', align: 'right', render: (v) => `${v} Days` },
-            {
-              title: 'Actions',
-              align: 'right',
-              render: (_, row) => (
-                <Space size="small" onClick={(e) => e.stopPropagation()}>
-                  <Popconfirm title={`Hapus partner ${row.name}?`} onConfirm={() => void handleDelete(row.id)}>
-                    <Button size="small" danger icon={<DeleteOutlined />} />
-                  </Popconfirm>
-                </Space>
-              )
-            }
-          ]}
-        />
+        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={filtered}
+            onRow={(record) => ({
+              onClick: () => {
+                setIsCreatingNew(false);
+                setDirtyVersion(0);
+                setSaveStatus('idle');
+                setSelectedId(record.id);
+              },
+              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
+            })}
+            columns={[
+              { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
+              { title: 'Name', dataIndex: 'name', render: (v) => <span className="font-medium">{v}</span> },
+              {
+                title: 'Type',
+                render: (_, p) => (
+                  <Space size={4}>
+                    {p.isCustomer && <Tag color="blue">Customer</Tag>}
+                    {p.isSupplier && <Tag color="gold">Vendor</Tag>}
+                  </Space>
+                )
+              },
+              { title: 'Email', dataIndex: 'email' },
+              { title: 'Credit Limit', dataIndex: 'creditLimit', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
+              { title: 'Terms', dataIndex: 'paymentTermsDays', align: 'right', render: (v) => `${v} Days` },
+              {
+                title: 'Actions',
+                align: 'right',
+                render: (_, row) => (
+                  <Space size="small" onClick={(e) => e.stopPropagation()}>
+                    <Popconfirm title={`Hapus partner ${row.name}?`} onConfirm={() => void handleDelete(row.id)}>
+                      <Button size="small" danger icon={<DeleteOutlined />} />
+                    </Popconfirm>
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </div>
       ) : (
-        <Card
-          size="small"
-          title={
-            <Space wrap>
-              <Button size="small" onClick={() => void handleBackToList()}>← Back to List</Button>
-              <OdooDebugWrap
-                model="res.partner"
-                field="name"
-                type="char"
-                dbTable="commercial.partners"
-                dbColumn="name"
-                debugLevel={debugLevel}
-              >
-                <span className="font-bold">{selected ? selected.name : 'New Contact'}</span>
-              </OdooDebugWrap>
-              <OdooAutosaveControls
-                status={saveStatus}
-                lastSavedAt={lastSavedAt}
-                isNewDraft={isCreatingNew}
-                onSaveNow={() => void flushSave(false)}
-                onDiscard={handleDiscard}
-              />
-            </Space>
-          }
-          extra={
-            selected && (
-              <Popconfirm title={`Hapus partner ${selected.name}?`} onConfirm={() => void handleDelete(selected.id)}>
-                <Button size="small" danger icon={<DeleteOutlined />}>Delete</Button>
-              </Popconfirm>
-            )
-          }
-        >
+        <div className="max-w-4xl mx-auto">
+          <div className="odoo-form-sheet p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#00A1FF] to-[#8965E5] text-white font-bold text-lg flex items-center justify-center shadow-xs">
+                  {(name || 'C').charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <OdooDebugWrap
+                    model="res.partner"
+                    field="name"
+                    type="char"
+                    dbTable="commercial.partners"
+                    dbColumn="name"
+                    debugLevel={debugLevel}
+                  >
+                    <h2 className="text-xl font-bold text-[#111C2D] dark:text-white m-0">
+                      {selected ? selected.name : 'New Contact'}
+                    </h2>
+                  </OdooDebugWrap>
+                  <div className="text-xs font-mono text-[#5A6A85] dark:text-slate-400">{code || 'Kode belum diisi'}</div>
+                </div>
+              </div>
+              {selected && (
+                <Popconfirm title={`Hapus partner ${selected.name}?`} onConfirm={() => void handleDelete(selected.id)}>
+                  <Button size="small" danger shape="round" icon={<DeleteOutlined />}>Delete</Button>
+                </Popconfirm>
+              )}
+            </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <OdooFieldLabel
@@ -508,7 +525,8 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
               </div>
             </div>
           </div>
-        </Card>
+          </div>
+        </div>
       )}
     </div>
   );
