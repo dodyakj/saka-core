@@ -1,6 +1,6 @@
 import { AiSettingsDrawer } from './AiSettingsDrawer';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
-import { TechnicalModelsView } from './technical/TechnicalModelsView';
+import { TechnicalModelsView, TechnicalTarget } from './technical/TechnicalModelsView';
 import React, { useState } from 'react';
 import {
   Button,
@@ -55,6 +55,7 @@ interface Props {
   activeTab?: string;
   onChangeTab?: (key: string) => void;
   onOpenAppsStore?: () => void;
+  technicalTarget?: TechnicalTarget | null;
 }
 
 const DEFAULT_MODELS = [
@@ -80,7 +81,7 @@ export const SettingsAdminView: React.FC<Props> = ({
   onSwitchCompany,
   onDatabaseSwitched,
   onRefresh,
-  onMessage, activeTab, onChangeTab, onOpenAppsStore }) => {
+  onMessage, activeTab, onChangeTab, onOpenAppsStore, technicalTarget }) => {
   // Users CRUD state
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -347,7 +348,7 @@ export const SettingsAdminView: React.FC<Props> = ({
             ),
             children: <StorageSettingsPanel token={token} onOpenAppsStore={onOpenAppsStore} onMessage={onMessage} />
           },
-          ...(debugLevel !== 'off'
+          ...(debugLevel !== 'off' || technicalTarget
             ? [
                 {
                   key: 'technical',
@@ -356,7 +357,7 @@ export const SettingsAdminView: React.FC<Props> = ({
                       <DatabaseOutlined /> Technical
                     </Space>
                   ),
-                  children: <TechnicalModelsView token={token} onMessage={onMessage} />
+                  children: <TechnicalModelsView token={token} target={technicalTarget} onMessage={onMessage} />
                 }
               ]
             : []),

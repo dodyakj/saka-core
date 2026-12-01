@@ -68,6 +68,21 @@ public sealed class AddonManifest
 
     [JsonPropertyName("uiSlots")]
     public List<string> UiSlots { get; set; } = [];
+
+    /// <summary>Menus contributed by the add-on (ir.ui.menu records, like Odoo menuitem in XML).</summary>
+    [JsonPropertyName("menus")]
+    public List<AddonMenu> Menus { get; set; } = [];
+}
+
+public sealed class AddonMenu
+{
+    [JsonPropertyName("xmlId")] public string XmlId { get; set; } = "";
+    [JsonPropertyName("parent")] public string? Parent { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("sequence")] public int Sequence { get; set; } = 10;
+    [JsonPropertyName("action")] public string? Action { get; set; }
+    [JsonPropertyName("permission")] public string? Permission { get; set; }
+    [JsonPropertyName("debugOnly")] public bool DebugOnly { get; set; }
 }
 
 public sealed record ErpAppDescriptor(

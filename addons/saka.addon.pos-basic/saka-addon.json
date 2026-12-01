@@ -9,7 +9,34 @@
   "author": "SAKA Community",
   "description": "Kasir retail sederhana dengan sinkronisasi stok gudang real-time dan cetak struk thermal.",
   "schemaName": "addon_pos",
-  "dependencies": ["saka.core.identity", "saka.core.inventory", "saka.core.commercial"],
-  "permissions": ["sales.order.read", "sales.order.write", "inventory.stock.read"],
-  "uiSlots": ["sidebar.sales", "invoice.actions.print"]
+  "dependencies": [
+    "saka.core.identity",
+    "saka.core.inventory",
+    "saka.core.commercial"
+  ],
+  "permissions": [
+    "sales.order.read",
+    "sales.order.write",
+    "inventory.stock.read"
+  ],
+  "uiSlots": [
+    "sidebar.sales",
+    "invoice.actions.print"
+  ],
+  "menus": [
+    {
+      "xmlId": "pos_basic.menu_root",
+      "parent": null,
+      "name": "Point of Sale",
+      "sequence": 25,
+      "action": "app:pos-basic"
+    },
+    {
+      "xmlId": "pos_basic.menu_sessions",
+      "parent": "pos_basic.menu_root",
+      "name": "Dashboard",
+      "sequence": 1,
+      "action": "app:pos-basic"
+    }
+  ]
 }

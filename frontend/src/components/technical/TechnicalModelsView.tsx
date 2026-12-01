@@ -5,10 +5,47 @@ import { OdooColumn, OdooFilter, OdooGroupBy, OdooListView, OdooSearchField } fr
 import { displayValue, FieldDef, Fields, ModelSummary, orm, OrmRecord } from '../../orm';
 import { GenericForm } from './GenericForm';
 
+export interface TechnicalTarget {
+  target: 'models' | 'model' | 'page';
+  value?: string;
+  label?: string;
+  nonce: number;
+}
+
 interface Props {
   token: string;
+  /** Menu action to show (Technical menu / model action from another app). */
+  target?: TechnicalTarget | null;
+  /** Rendered inside a business app (hide the ← Models navigation). */
+  embedded?: boolean;
   onMessage: (m: string, isError?: boolean) => void;
 }
+
+const PAGE_INFO: Record<string, string> = {
+  messages: 'mail.message — pesan & log chatter',
+  channels: 'discuss.channel — channel Discuss',
+  'activity-types': 'mail.activity.type — jenis aktivitas (call, meeting, to-do)',
+  emails: 'mail.mail — antrean email keluar',
+  'email-templates': 'mail.template — template email dokumen',
+  'mail-servers': 'ir.mail_server — SMTP keluar',
+  sms: 'sms.sms — antrean SMS',
+  actions: 'ir.actions.act_window — window actions',
+  'server-actions': 'ir.actions.server — server actions',
+  cron: 'ir.cron — scheduled actions',
+  iap: 'iap.account — In-App Purchase',
+  views: 'ir.ui.view — arsitektur view XML',
+  automation: 'base.automation — automation rules',
+  reports: 'ir.actions.report — laporan QWeb/PDF',
+  sequences: 'ir.sequence — penomoran dokumen',
+  'external-ids': 'ir.model.data — external identifiers (xml_id)',
+  'record-rules': 'ir.rule — record rules',
+  privacy: 'privacy.log — log akses data pribadi',
+  'working-schedules': 'resource.calendar — jam kerja',
+  calendar: 'calendar.event — event kalender',
+  languages: 'res.lang — bahasa',
+  translations: 'ir.translation — terjemahan',
+  courier: 'saka.addon.courier-id — ongkir & lacak resi'
+};
 
 const TYPE_COLOR: Record<string, string> = {
   many2one: 'purple',
@@ -142,13 +179,14 @@ const GenericList: React.FC<{
   );
 };
 
-export const TechnicalModelsView: React.FC<Props> = ({ token, onMessage }) => {
+export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, onMessage }) => {
   const api = useMemo(() => orm(token), [token]);
   const [models, setModels] = useState<ModelSummary[] | null>(null);
   const [current, setCurrent] = useState<ModelSummary | null>(null);
   const [fields, setFields] = useState<Fields | null>(null);
   const [tab, setTab] = useState<'records' | 'fields'>('records');
   const [recordId, setRecordId] = useState<string | null | undefined>(undefined); // undefined = list, null = new
+  const [page, setPage] = useState<{ key: string; label?: string } | null>(null);
 
   useEffect(() => {
     api.models().then(setModels).catch((e) => onMessage(e instanceof Error ? e.message : 'Gagal memuat model.', true));
@@ -166,12 +204,46 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, onMessage }) => {
     }
   };
 
+  // follow menu actions (technical:model:x / technical:page:x / technical:models)
+  useEffect(() => {
+    if (!target || !models) return;
+    if (target.target === 'page') {
+      setCurrent(null);
+      setPage({ key: target.value ?? '', label: target.label });
+      return;
+    }
+    setPage(null);
+    if (target.target === 'models') {
+      setCurrent(null);
+      setRecordId(undefined);
+      return;
+    }
+    const m = models.find((x) => x.model === target.value);
+    if (m) void openModel(m);
+    else onMessage(`Model ${target.value} tidak tersedia / tidak ada akses.`, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target?.nonce, models]);
+
   const openRelated = (model: string, id: string) => {
     const m = models?.find((x) => x.model === model);
     if (m) void openModel(m, id);
   };
 
   if (!models) return <div className="py-16 text-center"><Spin /></div>;
+
+  if (page)
+    return (
+      <div className="mm-card saka-page bg-white dark:bg-[#1A2537] p-8 text-center space-y-3">
+        <DatabaseOutlined className="text-3xl text-[#714B67]" />
+        <div className="text-lg font-semibold">{page.label ?? page.key}</div>
+        <div className="font-mono text-[12px] text-[#5A6A85]">{PAGE_INFO[page.key] ?? page.key}</div>
+        <p className="text-[13px] text-[#5A6A85] max-w-lg mx-auto">
+          Menu ini sudah terdaftar di <code>ir.ui.menu</code> seperti Odoo, tetapi halamannya belum diimplementasikan di SAKA. Fitur ini
+          tercatat di roadmap (docs/ROADMAP.md). Menu dapat dinonaktifkan atau diubah di <strong>Technical → User Interface → Menu Items</strong>.
+        </p>
+        <Button onClick={() => setPage(null)}>← Models</Button>
+      </div>
+    );
 
   if (!current)
     return (
@@ -205,15 +277,17 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, onMessage }) => {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
-        <Button
-          size="small"
-          onClick={() => {
-            setCurrent(null);
-            setRecordId(undefined);
-          }}
-        >
-          ← Models
-        </Button>
+        {!embedded && (
+          <Button
+            size="small"
+            onClick={() => {
+              setCurrent(null);
+              setRecordId(undefined);
+            }}
+          >
+            ← Models
+          </Button>
+        )}
         <span className="font-mono text-sm text-[#00A1FF]">{current.model}</span>
         {recordId === undefined && (
           <Segmented

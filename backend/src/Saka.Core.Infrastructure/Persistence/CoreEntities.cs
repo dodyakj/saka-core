@@ -45,6 +45,7 @@ public sealed class User
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+[SakaModel("saka.audit.log", "Audit Log", RecName = nameof(Action), Order = "CreatedAt desc", ReadPermission = "audit.read")]
 public sealed class AuditLog
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -489,4 +490,60 @@ public sealed class Invoice
     public string? SourceDocument { get; set; }
     [Many2One("account.journal.entry", "Journal Entry", Readonly = true)]
     public Guid? JournalEntryId { get; set; }
+}
+
+// ==========================================
+// 6. TECHNICAL (ir.ui.menu, ir.config_parameter)
+// ==========================================
+[SakaModel("ir.ui.menu", "Menu", Order = "Sequence", ReadPermission = "apps.manage", WritePermission = "apps.manage", AllowGenericWrite = true)]
+public sealed class UiMenu
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    [Char("Menu", Required = true)]
+    public string Name { get; set; } = string.Empty;
+
+    [Many2One("ir.ui.menu", "Parent Menu", OnDelete = "restrict")]
+    public Guid? ParentId { get; set; }
+
+    [Integer("Sequence")]
+    public int Sequence { get; set; } = 10;
+
+    /// <summary>Client action: app:sales · sales:to-invoice · settings:ai · technical:model:ir.ui.menu · technical:page:x · dbmanager.</summary>
+    [Char("Action", Help = "app:<id> · settings:<tab> · technical:model:<model> · technical:page:<key> · dbmanager")]
+    public string? Action { get; set; }
+
+    [Char("Module", Readonly = true, Help = "Modul / add-on pemilik menu")]
+    public string ModuleId { get; set; } = "base";
+
+    [Char("External ID", Readonly = true, Copy = false)]
+    public string XmlId { get; set; } = string.Empty;
+
+    [Selection("Edition", "CORE:Community (CE)", "PRIME:Enterprise (EE)")]
+    public string Edition { get; set; } = "CORE";
+
+    [Char("Required Permission", Help = "Kosong = semua user; atau kode izin, mis. sales.order.read")]
+    public string? Permission { get; set; }
+
+    [Boolean("Debug Mode Only", Help = "Hanya tampil dengan ?debug=1 (Odoo group_no_one)")]
+    public bool DebugOnly { get; set; }
+
+    [Char("Icon")]
+    public string? Icon { get; set; }
+
+    [Boolean("Active")]
+    public bool Active { get; set; } = true;
+
+    [One2Many("ir.ui.menu", nameof(ParentId), "Submenus", Name = "child_ids")]
+    public List<UiMenu> Children { get; set; } = [];
+}
+
+[SakaModel("ir.config_parameter", "System Parameter", RecName = nameof(Key), Order = "Key", ReadPermission = "apps.manage", WritePermission = "apps.manage", AllowGenericWrite = true)]
+public sealed class ConfigParameter
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Char("Key", Required = true)]
+    public string Key { get; set; } = string.Empty;
+    [Text("Value")]
+    public string Value { get; set; } = string.Empty;
 }

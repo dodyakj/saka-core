@@ -48,6 +48,7 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | ORM tahap 3: command x2many (0–6), domain x2many, active/archive, copy(), schema upgrader aditif, model baru Tags (m2m) & Rekening Bank (o2m) | ✅ | ✅ 3 unit test baru (28 total) | ✅ | 🟡 butuh restart backend |
 | Settings → Technical → Models (debug=1): list & form generik dari fields_get | ✅ | 🟡 UI tampil; data butuh backend baru | ⬜ | 🟡 |
 | Settings → SAKA-AI & Storage; add-on `saka.addon.storage-minio` (MinIO per perusahaan, secret terenkripsi, test koneksi) | ✅ | ✅ API (lokal) · MinIO belum diuji | ⬜ | 🟡 |
+| Menu data-driven `ir.ui.menu` ala Odoo: katalog base CE (Settings + Technical lengkap), app CE & EE, menu dari manifest add-on, sync noupdate, filter modul/izin/debug, editor Menu Items + Submenus, System Parameters, Audit Logs | ✅ | ✅ 1 test (29 total) + browser | ✅ | ✅ live di 5080 |
 | SAKA-AI bawaan tanpa model: sapaan, identitas, bantuan, panduan cara pakai, laporan dengan kalimat natural | ✅ | ✅ | ⬜ | 🟡 |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |

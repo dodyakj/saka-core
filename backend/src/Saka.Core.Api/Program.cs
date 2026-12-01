@@ -301,6 +301,67 @@ public sealed class Program
             return Results.Ok(ErpModuleCatalog.GetCatalog(lic, reg.PrimePluginLoaded, installedSet, addonManifests));
         }).RequireAuthorization();
 
+        // ir.ui.menu tree for the current user (installed modules, edition, permissions). Odoo: load_menus
+        app.MapGet("/api/menus", async (HttpContext http, ITenantContext tenant, IConfiguration cfg, ILicenseService lic, PluginRegistry reg, SakaDbContext db, CancellationToken ct) =>
+        {
+            var addonsDirCfg = cfg["Plugins:AddonsDirectory"] ?? "../../../addons";
+            var primaryDir = Path.IsPathRooted(addonsDirCfg)
+                ? addonsDirCfg
+                : Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, addonsDirCfg));
+            var extraDir = cfg["Plugins:ExtraAddonsDirectory"];
+            var dirs = string.IsNullOrWhiteSpace(extraDir) ? new[] { primaryDir } : new[] { primaryDir, extraDir };
+            var manifests = PluginRegistry.DiscoverAddonManifests(dirs);
+
+            // sync declared menus (noupdate): core catalogue + addon manifests
+            var defs = MenuCatalog.Defaults.Concat(manifests.SelectMany(a => a.Menus.Select(mm => new MenuDef(
+                mm.XmlId, mm.Parent, mm.Name, mm.Sequence, mm.Action, a.Id,
+                string.Equals(a.RequiredEdition, "PRIME", StringComparison.OrdinalIgnoreCase) ? "PRIME" : "CORE",
+                mm.Permission, mm.DebugOnly))));
+            await MenuCatalog.SyncAsync(db, defs, ct);
+            if (!await db.ConfigParameters.AnyAsync(ct))
+            {
+                db.ConfigParameters.AddRange(
+                    new ConfigParameter { Key = "web.base.url", Value = $"{http.Request.Scheme}://{http.Request.Host}" },
+                    new ConfigParameter { Key = "saka.version", Value = "SAKABETA0.1" },
+                    new ConfigParameter { Key = "database.uuid", Value = Guid.NewGuid().ToString() });
+                await db.SaveChangesAsync(ct);
+            }
+
+            var installedIds = (await db.InstalledModules
+                .Where(m => m.CompanyId == tenant.CompanyId && m.IsInstalled)
+                .Select(m => m.ModuleId)
+                .ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var visibleModules = ErpModuleCatalog.GetCatalog(lic, reg.PrimePluginLoaded, installedIds, manifests)
+                .Where(a => a.IsInstalled).Select(a => a.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            visibleModules.UnionWith(["base", "settings", "addons"]);
+
+            var menus = await db.UiMenus.AsNoTracking().Where(m => m.Active).ToListAsync(ct);
+            var byId = menus.ToDictionary(m => m.Id);
+            var memo = new Dictionary<Guid, bool>();
+            bool Visible(UiMenu m)
+            {
+                if (memo.TryGetValue(m.Id, out var v)) return v;
+                v = visibleModules.Contains(m.ModuleId)
+                    && (string.IsNullOrWhiteSpace(m.Permission) || tenant.HasPermission(m.Permission))
+                    && (m.ParentId is null || (byId.TryGetValue(m.ParentId.Value, out var p) && Visible(p)));
+                memo[m.Id] = v;
+                return v;
+            }
+            return Results.Ok(menus.Where(Visible).OrderBy(m => m.Sequence).ThenBy(m => m.Name).Select(m => new
+            {
+                id = m.Id,
+                xmlId = m.XmlId,
+                name = m.Name,
+                parentId = m.ParentId,
+                sequence = m.Sequence,
+                action = m.Action,
+                module = m.ModuleId,
+                edition = m.Edition,
+                debugOnly = m.DebugOnly,
+                icon = m.Icon
+            }));
+        }).RequireAuthorization();
+
         app.MapPost("/api/apps/{moduleId}/install", async (
             string moduleId,
             ITenantContext tenant,

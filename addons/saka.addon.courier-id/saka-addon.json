@@ -9,7 +9,25 @@
   "author": "SAKA Indonesia Community",
   "description": "Cek ongkos kirim dan lacak resi pengiriman langsung di halaman Surat Jalan (Delivery Order).",
   "schemaName": "addon_courier",
-  "dependencies": ["saka.core.commercial", "saka.core.inventory"],
-  "permissions": ["sales.delivery.read", "sales.delivery.post"],
-  "uiSlots": ["delivery.tabs", "delivery.actions"]
+  "dependencies": [
+    "saka.core.commercial",
+    "saka.core.inventory"
+  ],
+  "permissions": [
+    "sales.delivery.read",
+    "sales.delivery.post"
+  ],
+  "uiSlots": [
+    "delivery.tabs",
+    "delivery.actions"
+  ],
+  "menus": [
+    {
+      "xmlId": "courier_id.menu_tracking",
+      "parent": "stock.menu_stock_warehouse_mgmt",
+      "name": "Ekspedisi & Lacak Resi",
+      "sequence": 5,
+      "action": "technical:page:courier"
+    }
+  ]
 }

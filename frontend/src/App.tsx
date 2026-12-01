@@ -71,6 +71,8 @@ import { SettingsAdminView } from './components/SettingsAdminView';
 import { DebugDrawer } from './components/DebugDrawer';
 import { AiChatView } from './components/AiChatView';
 import { MODEL_APP, OPEN_RECORD_EVENT, OpenRecordDetail, PendingRecord } from './openRecord';
+import { buildMenuTree, MenuNode, parseAction, rootForApp, UiMenu } from './menuActions';
+import { TechnicalModelsView, TechnicalTarget } from './components/technical/TechnicalModelsView';
 import { DocsPortalView, SAKA_VERSION } from './components/DocsPortalView';
 import { PrimeWorkspaceView } from './components/PrimeWorkspaceView';
 import { DatabaseManagerView } from './components/DatabaseManagerView';
@@ -116,6 +118,9 @@ export function App() {
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
   const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(null);
   const [settingsTab, setSettingsTab] = useState('ai');
+  const [menus, setMenus] = useState<UiMenu[]>([]);
+  /** Technical / model action target: inside Settings, or inside another app (e.g. Contacts → Contact Tags). */
+  const [technicalTarget, setTechnicalTarget] = useState<(TechnicalTarget & { app: string }) | null>(null);
   const [salesTab, setSalesTab] = useState<SalesSubTab>('orders');
   const [invoicingTab, setInvoicingTab] = useState<InvoicingSubTab>('customer');
   const [accountingTab, setAccountingTab] = useState<AccountingSubTab>('dashboard');
@@ -237,6 +242,7 @@ export function App() {
       ]);
       setEditionInfo(edRes);
       setApps(appsRes);
+      apiFetch<UiMenu[]>('/api/menus', token).then(setMenus).catch(() => setMenus([]));
       setAddons(addonRes);
       setSecPolicy(polRes);
 
@@ -386,7 +392,7 @@ export function App() {
     setActiveApp(map[app.id] ?? 'addons');
   };
 
-  const moduleMenus = useMemo(() => {
+  const legacyMenus = useMemo(() => {
     switch (activeApp) {
       case 'invoicing':
         return [
@@ -493,6 +499,76 @@ export function App() {
         return [];
     }
   }, [activeApp, openDbManager, debugLevel]);
+
+  useEffect(() => {
+    setTechnicalTarget((t) => (t && t.app !== activeApp ? null : t));
+  }, [activeApp]);
+
+  // ---- ir.ui.menu: data-driven submenu (falls back to legacyMenus when /api/menus is unavailable) ----
+  const menuTree = useMemo(() => buildMenuTree(menus, debugLevel !== 'off'), [menus, debugLevel]);
+  const runMenu = useCallback(
+    (node: MenuNode) => {
+      const a = parseAction(node.action);
+      setTechnicalTarget(null);
+      switch (a.kind) {
+        case 'app':
+          setActiveApp(a.app as ActiveApp);
+          break;
+        case 'sales':
+          setActiveApp('sales');
+          setSalesTab(a.tab as SalesSubTab);
+          break;
+        case 'invoicing':
+          setActiveApp('invoicing');
+          setInvoicingTab(a.tab as InvoicingSubTab);
+          break;
+        case 'accounting':
+          setActiveApp('accounting');
+          setAccountingTab(a.tab as AccountingSubTab);
+          break;
+        case 'settings':
+          setActiveApp('settings');
+          setSettingsTab(a.tab);
+          break;
+        case 'technical': {
+          const t = { target: a.target, value: a.value, label: node.name, nonce: Date.now() };
+          if (activeApp === 'settings' || a.target !== 'model') {
+            setActiveApp('settings');
+            setSettingsTab('technical');
+            setTechnicalTarget({ ...t, app: 'settings' });
+          } else {
+            setTechnicalTarget({ ...t, app: activeApp });
+          }
+          break;
+        }
+        case 'dbmanager':
+          openDbManager();
+          break;
+      }
+    },
+    [activeApp, openDbManager]
+  );
+  const moduleMenus = useMemo(() => {
+    const root = rootForApp(menuTree, activeApp);
+    if (!root) return menus.length ? [] : legacyMenus;
+    return root.children.map((l2) =>
+      l2.children.length
+        ? {
+            label: l2.name,
+            items: l2.children.map((l3) =>
+              l3.children.length
+                ? {
+                    key: l3.id,
+                    type: 'group' as const,
+                    label: l3.name,
+                    children: l3.children.map((l4) => ({ key: l4.id, label: l4.name, onClick: () => runMenu(l4) }))
+                  }
+                : { key: l3.id, label: l3.name, onClick: () => runMenu(l3) }
+            )
+          }
+        : { label: l2.name, onClick: () => runMenu(l2) }
+    );
+  }, [menuTree, activeApp, menus.length, legacyMenus, runMenu]);
 
   if (docsOpen) {
     return (
@@ -839,11 +915,12 @@ export function App() {
                     <Dropdown
                       key={m.label}
                       menu={{
-                        items: m.items.map((it) => ({
-                          key: it.key,
-                          label: it.label,
-                          onClick: it.onClick
-                        }))
+                        items: m.items.map((it) =>
+                          'children' in it && it.children
+                            ? { key: it.key, type: 'group' as const, label: it.label, children: it.children }
+                            : { key: it.key, label: it.label, onClick: 'onClick' in it ? it.onClick : undefined }
+                        ),
+                        className: 'saka-menu-dropdown'
                       }}
                     >
                       <button className="px-3 py-1.5 rounded-full text-[13px] font-medium text-[#2A3547] dark:text-slate-200 hover:bg-[#00A1FF]/10 hover:text-[#00A1FF] flex items-center gap-1 whitespace-nowrap transition">
@@ -935,7 +1012,10 @@ export function App() {
           )}
 
           <main className="flex-1 p-5 min-w-0">
-          <div key={`${activeApp}-${salesTab}-${invoicingTab}-${accountingTab}`} className="saka-page">
+          <div key={`${activeApp}-${salesTab}-${invoicingTab}-${accountingTab}-${technicalTarget?.app === activeApp && activeApp !== 'settings' ? technicalTarget.nonce : ''}`} className="saka-page">
+          {technicalTarget && technicalTarget.app === activeApp && activeApp !== 'settings' ? (
+            <TechnicalModelsView token={token} target={technicalTarget} embedded onMessage={showMessage} />
+          ) : (<>
           {activeApp === 'home' && (
             <AppLauncherView
               apps={apps}
@@ -1067,6 +1147,7 @@ export function App() {
               onMessage={showMessage}
               activeTab={settingsTab}
               onChangeTab={setSettingsTab}
+              technicalTarget={technicalTarget?.app === 'settings' ? technicalTarget : null}
               onOpenAppsStore={() => setActiveApp('addons')}
             />
           )}
@@ -1111,6 +1192,7 @@ export function App() {
               </p>
             </Card>
           )}
+          </>)}
           </div>
           </main>
         </div>

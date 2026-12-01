@@ -223,3 +223,38 @@ Errors are returned as `{ "error": "…" }` with status 400 (invalid input), 403
 - Studio: add custom fields to a model from the web client (needs the schema upgrader + dynamic properties)
 - Generic form/list views rendered from `fields_get` (no-code / SAKA Studio)
 - Field-level access (groups) and record rules beyond company
+
+## Menus (`ir.ui.menu`)
+
+Menus are database records, as in Odoo: `name`, `parent_id`, `sequence`, `action`, `module_id`, `xml_id`,
+`edition` (CE/EE), `permission`, `debug_only` and `active`, plus the one2many `child_ids` (Submenus).
+
+- **Declaration**
+  - Core modules: `MenuCatalog.Defaults` (`Saka.Core.Infrastructure/Persistence/MenuCatalog.cs`), modelled on the Odoo 18/19 tree.
+    It covers base CE (Settings → General Settings, Users & Companies, Translations, **Technical** with Discuss, Activities,
+    Email, Phone/SMS, Actions, IAP, User Interface, Database Structure, Automation, Reporting, Sequences & Identifiers,
+    Parameters, Security, Privacy, Resource, Calendar), the CE apps (Sales, Purchase, Inventory, Invoicing, Contacts,
+    AI, Apps) and the EE apps (Accounting, Manufacturing, Consolidation, Studio, Insight, Coretax, Helpdesk).
+  - Add-ons: the `menus` array in `saka-addon.json`:
+    ```json
+    "menus": [{ "xmlId": "storage_minio.menu_settings", "parent": "base.menu_general_settings",
+                "name": "Object Storage (MinIO / S3)", "sequence": 3, "action": "settings:storage",
+                "permission": "apps.manage", "debugOnly": false }]
+    ```
+- **Sync (noupdate=1):** missing XML ids are inserted on each `/api/menus` call. Existing records are never overwritten,
+  so renaming, re-sequencing or deactivating a menu in **Technical → User Interface → Menu Items** is kept.
+- **Visibility** (`GET /api/menus`): the menu is active, its module/add-on is installed for the company, the user has
+  `permission`, and its parent is visible. `debug_only` menus show only with `?debug=1` (Odoo `group_no_one`).
+- **Actions** (interpreted by `frontend/src/menuActions.ts`):
+
+| Action                        | Opens |
+|-------------------------------|-------|
+| `app:<id>`                    | an app (`app:sales`, `app:crm`, …) |
+| `sales:<tab>`, `invoicing:<tab>`, `accounting:<tab>` | a tab inside the app |
+| `settings:<tab>`              | a Settings tab (`ai`, `storage`, `groups`, `superadmin`, `general`, `security`, `technical`) |
+| `technical:models`            | Technical → Models |
+| `technical:model:<model>`     | the generic list/form of a model (inside the current app, e.g. Contacts → Contact Tags) |
+| `technical:page:<key>`        | a page that is not implemented yet (placeholder listing the Odoo model it corresponds to) |
+| `dbmanager`                   | `/web/database/manager` |
+
+- **Other technical models:** `ir.config_parameter` (System Parameters) and `saka.audit.log` (Audit Logs, read-only).

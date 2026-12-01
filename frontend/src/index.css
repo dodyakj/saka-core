@@ -152,3 +152,8 @@
 /* many2one internal link (Odoo o_external_button) */
 .saka-m2o-link { color: #5A6A85; transition: color .15s, border-color .15s, transform .15s; }
 .saka-m2o-link:hover { color: #00A1FF !important; border-color: #00A1FF !important; transform: translateX(2px); }
+
+/* ir.ui.menu dropdown sections (Odoo-style grouped submenus) */
+.saka-menu-dropdown .ant-dropdown-menu-item-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #714B67; padding-top: 8px; }
+.saka-menu-dropdown .ant-dropdown-menu-item-group-list { margin: 0 0 4px 0 !important; }
+.saka-menu-dropdown .ant-dropdown-menu-item-group-list .ant-dropdown-menu-item { padding-left: 20px; }

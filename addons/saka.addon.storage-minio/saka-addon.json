@@ -9,7 +9,32 @@
   "author": "SAKA Indonesia Community",
   "description": "Simpan lampiran (ir.attachment) di MinIO atau S3-compatible object storage. Atur endpoint, bucket, dan kredensial di Settings → Storage. Tanpa add-on ini lampiran disimpan di filestore lokal.",
   "schemaName": "addon_storage",
-  "dependencies": ["saka.core.attachments"],
-  "permissions": ["apps.manage"],
-  "uiSlots": ["settings.storage"]
+  "dependencies": [
+    "saka.core.attachments"
+  ],
+  "permissions": [
+    "apps.manage"
+  ],
+  "uiSlots": [
+    "settings.storage"
+  ],
+  "menus": [
+    {
+      "xmlId": "storage_minio.menu_settings",
+      "parent": "base.menu_general_settings",
+      "name": "Object Storage (MinIO / S3)",
+      "sequence": 3,
+      "action": "settings:storage",
+      "permission": "apps.manage"
+    },
+    {
+      "xmlId": "storage_minio.menu_technical",
+      "parent": "base.next_id_9",
+      "name": "Attachment Storage (MinIO)",
+      "sequence": 4,
+      "action": "settings:storage",
+      "permission": "apps.manage",
+      "debugOnly": true
+    }
+  ]
 }

@@ -293,4 +293,35 @@ public sealed class OrmTests : IAsyncLifetime
         await _db.SaveChangesAsync();
         Assert.Empty((await SchemaUpgrader.UpgradeAsync(_db)).CreatedTables); // idempotent
     }
+
+    [Fact]
+    public async Task MenuCatalog_SyncsTree_NoUpdateKeepsUserEdits()
+    {
+        var defs = MenuCatalog.Defaults;
+        Assert.Equal(defs.Count, defs.Select(d => d.XmlId).Distinct().Count()); // unique xml ids
+        Assert.All(defs.Where(d => d.Parent is not null), d => Assert.Contains(defs, p => p.XmlId == d.Parent));
+
+        Assert.Equal(defs.Count, await MenuCatalog.SyncAsync(_db, defs));
+        var technical = await _db.UiMenus.SingleAsync(m => m.XmlId == "base.menu_custom");
+        Assert.True(technical.DebugOnly);
+        var submenus = await _db.UiMenus.Where(m => m.ParentId == technical.Id).OrderBy(m => m.Sequence).Select(m => m.Name).ToListAsync();
+        Assert.Equal(["Discuss", "Activities"], submenus.Take(2).ToList());
+        Assert.Contains("Database Structure", submenus);
+        Assert.Contains("Sequences & Identifiers", submenus);
+
+        // user renames a menu → a second sync must not overwrite it (noupdate)
+        var menuItems = await _db.UiMenus.SingleAsync(m => m.XmlId == "base.menu_grouping");
+        menuItems.Name = "Menu Editor";
+        await _db.SaveChangesAsync();
+        Assert.Equal(0, await MenuCatalog.SyncAsync(_db, defs));
+        Assert.Equal("Menu Editor", (await _db.UiMenus.AsNoTracking().SingleAsync(m => m.XmlId == "base.menu_grouping")).Name);
+
+        // ir.ui.menu is editable through the ORM; deleting a parent with children is restricted
+        var orm = Orm([.. AllPerms, "apps.manage"]);
+        var m = orm.Model("ir.ui.menu", write: true);
+        var ex = await Assert.ThrowsAsync<OrmException>(() => orm.UnlinkAsync(m, [technical.Id], default));
+        Assert.Equal(409, ex.Status);
+        var children = (await orm.FormatAsync(m, await orm.ByIdsAsync(m, [technical.Id], default, includeO2m: true), ["child_ids"], default))[0]["child_ids"];
+        Assert.True(((List<Guid>)children!).Count >= 15);
+    }
 }
