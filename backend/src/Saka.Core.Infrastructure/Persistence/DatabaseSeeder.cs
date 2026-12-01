@@ -18,6 +18,7 @@ public static class DatabaseSeeder
         "inventory",
         "invoicing",
         "crm",
+        "ai-chat",
         "addons",
         "settings"
     ];
@@ -64,9 +65,14 @@ public static class DatabaseSeeder
         var companyIds = await db.Companies.Select(c => c.Id).ToListAsync(ct);
         foreach (var compId in companyIds)
         {
-            if (!await db.InstalledModules.AnyAsync(m => m.CompanyId == compId, ct))
+            var existingModuleIds = await db.InstalledModules
+                .Where(m => m.CompanyId == compId)
+                .Select(m => m.ModuleId)
+                .ToListAsync(ct);
+
+            foreach (var modId in DefaultInstalledModules)
             {
-                foreach (var modId in DefaultInstalledModules)
+                if (!existingModuleIds.Contains(modId))
                 {
                     db.InstalledModules.Add(new InstalledModule
                     {
@@ -265,8 +271,8 @@ public static class DatabaseSeeder
         db.Branches.Add(branch2);
 
         const string adminPerms = "*";
-        const string salesPerms = "sales.order.read,sales.order.write,sales.order.delete,sales.delivery.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read";
-        const string purchasePerms = "purchase.order.read,purchase.order.write,purchase.order.delete,purchase.receipt.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read";
+        const string salesPerms = "ai.chat.use,sales.order.read,sales.order.write,sales.order.delete,sales.delivery.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read";
+        const string purchasePerms = "ai.chat.use,purchase.order.read,purchase.order.write,purchase.order.delete,purchase.receipt.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read";
 
         db.Users.AddRange(
             new User

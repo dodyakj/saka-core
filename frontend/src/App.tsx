@@ -13,6 +13,7 @@ import {
 } from 'antd';
 import {
   AppstoreOutlined,
+  BookOutlined,
   BugOutlined,
   ClockCircleOutlined,
   CrownOutlined,
@@ -20,6 +21,7 @@ import {
   LogoutOutlined,
   MessageOutlined,
   MoonOutlined,
+  RobotOutlined,
   SearchOutlined,
   SunOutlined,
   SwapOutlined
@@ -58,6 +60,9 @@ import { PartnersView } from './components/PartnersView';
 import { AppsStoreView } from './components/AppsStoreView';
 import { SettingsAdminView } from './components/SettingsAdminView';
 import { DebugDrawer } from './components/DebugDrawer';
+import { AiChatView } from './components/AiChatView';
+import { DocsPortalView, SAKA_VERSION } from './components/DocsPortalView';
+import { PrimeWorkspaceView } from './components/PrimeWorkspaceView';
 
 type ActiveApp =
   | 'home'
@@ -67,11 +72,18 @@ type ActiveApp =
   | 'purchase'
   | 'inventory'
   | 'crm'
+  | 'ai-chat'
   | 'addons'
   | 'settings'
   | 'pos-basic'
   | 'project'
-  | 'employees';
+  | 'employees'
+  | 'mrp'
+  | 'consolidation'
+  | 'studio'
+  | 'insight'
+  | 'indonesia-pack'
+  | 'helpdesk-sign';
 
 function readInitialDebugLevel(): DebugLevel {
   const param = new URLSearchParams(window.location.search).get('debug');
@@ -93,7 +105,11 @@ export function App() {
   const [debugLevel, setDebugLevel] = useState<DebugLevel>(readInitialDebugLevel);
   const [debugDrawerOpen, setDebugDrawerOpen] = useState(false);
   const [chatterOpen, setChatterOpen] = useState(false);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(() =>
+    window.location.pathname.startsWith('/documentation')
+  );
 
   const [apps, setApps] = useState<ErpAppDescriptor[]>([]);
   const [editionInfo, setEditionInfo] = useState<{ edition: 'CORE' | 'PRIME'; primePluginLoaded: boolean }>({
@@ -139,6 +155,20 @@ export function App() {
     const url = new URL(window.location.href);
     if (lvl === 'off') url.searchParams.delete('debug');
     else url.searchParams.set('debug', lvl);
+    window.history.replaceState({}, '', url.toString());
+  }, []);
+
+  const openDocsPortal = useCallback(() => {
+    setDocsOpen(true);
+    const url = new URL(window.location.href);
+    url.pathname = `/documentation/${SAKA_VERSION}`;
+    window.history.replaceState({}, '', url.toString());
+  }, []);
+
+  const closeDocsPortal = useCallback(() => {
+    setDocsOpen(false);
+    const url = new URL(window.location.href);
+    url.pathname = '/';
     window.history.replaceState({}, '', url.toString());
   }, []);
 
@@ -285,11 +315,18 @@ export function App() {
       invoicing: 'invoicing',
       accounting: 'accounting',
       crm: 'crm',
+      'ai-chat': 'ai-chat',
       addons: 'addons',
       settings: 'settings',
       'pos-basic': 'pos-basic',
       project: 'project',
-      employees: 'employees'
+      employees: 'employees',
+      mrp: 'mrp',
+      consolidation: 'consolidation',
+      studio: 'studio',
+      insight: 'insight',
+      'indonesia-pack': 'indonesia-pack',
+      'helpdesk-sign': 'helpdesk-sign'
     };
     setActiveApp(map[app.id] ?? 'addons');
   };
@@ -369,10 +406,34 @@ export function App() {
           { label: 'Users & Companies', onClick: () => setActiveApp('settings') },
           { label: 'Database Manager', onClick: () => setActiveApp('settings') }
         ];
+      case 'ai-chat':
+        return [
+          { label: 'ERP Report Copilot', onClick: () => setActiveApp('ai-chat') },
+          { label: 'Sales Reports', onClick: () => setActiveApp('sales') },
+          { label: 'Inventory Reports', onClick: () => setActiveApp('inventory') }
+        ];
       default:
         return [];
     }
   }, [activeApp]);
+
+  if (docsOpen) {
+    return (
+      <ConfigProvider
+        theme={{
+          algorithm: darkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+          token: { colorPrimary: '#714B67', borderRadius: 8 }
+        }}
+      >
+        <DocsPortalView
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((v) => !v)}
+          onBackToApp={closeDocsPortal}
+          appActionLabel={session ? 'Back to SAKA ERP' : 'Back to Login'}
+        />
+      </ConfigProvider>
+    );
+  }
 
   if (!session || !token) {
     return (
@@ -381,6 +442,7 @@ export function App() {
           localStorage.setItem('saka_session', JSON.stringify(s));
           setSession(s);
         }}
+        onOpenDocs={openDocsPortal}
       />
     );
   }
@@ -390,6 +452,8 @@ export function App() {
     setSession(null);
   };
 
+  const aiChatInstalled = apps.some((a) => a.id === 'ai-chat' && a.isInstalled);
+
   const commandActions: CommandAction[] = [
     { id: 'home', label: 'Odoo Home App Menu (9-Dots)', category: 'Navigasi', onSelect: () => setActiveApp('home') },
     { id: 'sales', label: 'Sales Orders & Quotations', category: 'Sales (Core)', onSelect: () => { setActiveApp('sales'); setSalesTab('orders'); } },
@@ -397,6 +461,8 @@ export function App() {
     { id: 'purchase', label: 'Purchase Orders & Goods Receipt', category: 'Purchase (Core)', onSelect: () => setActiveApp('purchase') },
     { id: 'inventory', label: 'Inventory Products & Stock Ledger', category: 'Inventory (Core)', onSelect: () => setActiveApp('inventory') },
     { id: 'invoicing', label: 'Invoicing (Customer Invoices & Vendor Bills)', category: 'Invoicing (Core)', onSelect: () => { setActiveApp('invoicing'); setInvoicingTab('customer'); } },
+    { id: 'ai-chat', label: 'SAKA AI Chat (Tanya Laporan ERP Live)', category: 'AI & Analytics', onSelect: () => setActiveApp('ai-chat') },
+    { id: 'docs', label: `SAKA Documentation Portal (${SAKA_VERSION})`, category: 'Dokumentasi', onSelect: openDocsPortal },
     { id: 'addons', label: 'SAKA Apps Store (Install / Uninstall)', category: 'Apps', onSelect: () => setActiveApp('addons') },
     { id: 'settings', label: 'Settings, Access Groups, DB Manager & CVE', category: 'SuperAdmin', onSelect: () => setActiveApp('settings') }
   ];
@@ -409,11 +475,18 @@ export function App() {
     purchase: 'Purchase',
     inventory: 'Inventory',
     crm: 'Contacts',
+    'ai-chat': 'SAKA AI Chat',
     addons: 'Apps',
     settings: 'Settings',
     'pos-basic': 'Point of Sale',
     project: 'Project',
-    employees: 'Employees'
+    employees: 'Employees',
+    mrp: 'Manufacturing (MRP II)',
+    consolidation: 'Consolidation',
+    studio: 'SAKA Studio',
+    insight: 'SAKA Insight BI',
+    'indonesia-pack': 'Coretax Indonesia',
+    'helpdesk-sign': 'Helpdesk & Sign'
   };
 
   return (
@@ -439,18 +512,18 @@ export function App() {
               : 'bg-[#1E293B] border-slate-700 text-white'
           }`}
         >
-          <div className="flex items-center gap-2 overflow-x-auto">
+          <div className="flex items-center gap-1.5 min-w-0">
             <Button
               type="text"
               icon={<AppstoreOutlined className="text-lg text-white" />}
               onClick={() => setActiveApp(activeApp === 'home' ? 'sales' : 'home')}
               title="Home Menu (App Switcher)"
-              className="text-white hover:bg-white/10"
+              className="text-white hover:bg-white/10 shrink-0"
             />
 
             <button
               onClick={() => setActiveApp(activeApp === 'home' ? 'sales' : activeApp)}
-              className="font-bold text-sm px-2 py-1 rounded hover:bg-white/10 flex items-center gap-2 shrink-0 text-white"
+              className="font-bold text-sm px-2 py-1 rounded hover:bg-white/10 flex items-center gap-2 shrink-0 text-white whitespace-nowrap"
             >
               <span className="w-5 h-5 rounded bg-[#714B67] flex items-center justify-center text-[11px] font-bold">
                 S
@@ -489,6 +562,37 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <Tag color="purple" className="hidden md:inline-flex font-mono text-[10px] m-0">
+              {SAKA_VERSION}
+            </Tag>
+            <Tag color={editionInfo.edition === 'PRIME' ? 'gold' : 'green'} className="hidden sm:inline-flex font-mono text-[10px] m-0">
+              {editionInfo.edition}
+            </Tag>
+
+            {aiChatInstalled && (
+              <Button
+                type="text"
+                size="small"
+                onClick={() => setAiDrawerOpen(true)}
+                icon={<RobotOutlined className="text-indigo-300" />}
+                className="text-slate-200 hover:bg-white/10"
+                title="SAKA AI Chat (Laporan ERP Live)"
+              >
+                <span className="hidden sm:inline text-xs font-medium">AI Chat</span>
+              </Button>
+            )}
+
+            <Button
+              type="text"
+              size="small"
+              onClick={openDocsPortal}
+              icon={<BookOutlined className="text-purple-300" />}
+              className="text-slate-200 hover:bg-white/10"
+              title={`SAKA Documentation (${SAKA_VERSION})`}
+            >
+              <span className="hidden xl:inline text-xs">Docs</span>
+            </Button>
+
             <Button
               type="text"
               size="small"
@@ -579,6 +683,7 @@ export function App() {
                 items: [
                   { key: 'role', disabled: true, label: `${session.user.fullName} (${session.user.role})` },
                   { key: 'apps', label: 'SAKA Apps Store', onClick: () => setActiveApp('addons') },
+                  { key: 'docs', label: `Documentation (${SAKA_VERSION})`, icon: <BookOutlined />, onClick: openDocsPortal },
                   { key: 'settings', label: 'Settings, Access Groups & DB Manager', onClick: () => setActiveApp('settings') },
                   { type: 'divider' },
                   { key: 'logout', label: 'Log Out', icon: <LogoutOutlined />, danger: true, onClick: handleLogout }
@@ -604,6 +709,7 @@ export function App() {
               debugLevel={debugLevel}
               onSelectApp={openAppByDescriptor}
               onOpenAppsStore={() => setActiveApp('addons')}
+              onOpenDocs={openDocsPortal}
             />
           )}
 
@@ -724,6 +830,31 @@ export function App() {
             />
           )}
 
+          {activeApp === 'ai-chat' && (
+            <AiChatView
+              token={token}
+              companyName={session.user.companyName}
+              edition={editionInfo.edition}
+              debugLevel={debugLevel}
+              onMessage={showMessage}
+            />
+          )}
+
+          {(activeApp === 'mrp' ||
+            activeApp === 'consolidation' ||
+            activeApp === 'studio' ||
+            activeApp === 'insight' ||
+            activeApp === 'indonesia-pack' ||
+            activeApp === 'helpdesk-sign') && (
+            <PrimeWorkspaceView
+              token={token}
+              moduleKind={activeApp}
+              debugLevel={debugLevel}
+              onBackToApps={() => setActiveApp('addons')}
+              onMessage={showMessage}
+            />
+          )}
+
           {(activeApp === 'pos-basic' || activeApp === 'project' || activeApp === 'employees') && (
             <Card
               title={`${appLabelMap[activeApp]} (Installed Community Module)`}
@@ -772,6 +903,31 @@ export function App() {
                 </div>
               )
             }))}
+          />
+        </Drawer>
+
+        <Drawer
+          title={
+            <div className="flex items-center gap-2">
+              <RobotOutlined className="text-indigo-400" />
+              <span>SAKA AI Chat (Live ERP Copilot)</span>
+              <Tag color={editionInfo.edition === 'PRIME' ? 'gold' : 'green'} className="m-0">
+                {editionInfo.edition}
+              </Tag>
+            </div>
+          }
+          placement="right"
+          width={640}
+          open={aiDrawerOpen}
+          onClose={() => setAiDrawerOpen(false)}
+        >
+          <AiChatView
+            token={token}
+            companyName={session.user.companyName}
+            edition={editionInfo.edition}
+            debugLevel={debugLevel}
+            compact
+            onMessage={showMessage}
           />
         </Drawer>
       </div>

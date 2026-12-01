@@ -78,8 +78,8 @@ export const DebugDrawer: React.FC<Props> = ({
             </Button>
           </Space>
           <p className="text-xs text-slate-400 mt-3 mb-0">
-            • <strong>debug=1</strong>: Menampilkan nama model/tabel PostgreSQL, ID UUIDv7, &amp; metadata teknis di UI.
-            <br />• <strong>debug=assets</strong>: Memeriksa bundle JS/CSS Vite, modul plugin .NET yang termuat, &amp; slot UI.
+            • <strong>debug=1</strong>: Menampilkan nama model/tabel DB, technical field badge di samping label form, &amp; Odoo Field Inspector Tooltip saat hover.
+            <br />• <strong>debug=assets</strong>: Memeriksa bundle JS/CSS Vite, modul plugin .NET yang termuat, &amp; slot UI (vSAKABETA0.1).
             <br />• <strong>debug=tests</strong>: Menampilkan status kontrol keamanan, penyedia DB, &amp; diagnosa runtime.
           </p>
         </Card>

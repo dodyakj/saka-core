@@ -349,3 +349,33 @@ export interface DebugInfoDto {
   assemblies: { id: string; name: string; edition: string; assembly: string; version: string }[];
   webAssets: string[];
 }
+
+export interface AiMetricCard {
+  label: string;
+  value: string;
+  tone?: string | null;
+}
+
+export interface AiTablePayload {
+  title: string;
+  columns: string[];
+  rows: Record<string, string>[];
+}
+
+export interface AiChatResponse {
+  companyName: string;
+  edition: 'CORE' | 'PRIME';
+  answer: string;
+  metrics: AiMetricCard[];
+  tables: AiTablePayload[];
+  suggestedFollowUps: string[];
+}
+
+export interface AiChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+  response?: AiChatResponse;
+  error?: string;
+}

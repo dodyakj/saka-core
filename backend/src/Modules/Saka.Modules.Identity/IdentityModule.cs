@@ -314,9 +314,9 @@ public sealed class IdentityModule : ISakaModule
             string perms = requestedRole switch
             {
                 "SUPERADMIN" or "ADMIN" => "*",
-                "SALES_OFFICER" => "sales.order.read,sales.order.write,sales.order.delete,sales.delivery.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read",
-                "PURCHASE_OFFICER" => "purchase.order.read,purchase.order.write,purchase.order.delete,purchase.receipt.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read",
-                _ => "sales.order.read,purchase.order.read,inventory.stock.read,invoicing.invoice.read,accounting.journal.read,partners.read"
+                "SALES_OFFICER" => "sales.order.read,sales.order.write,sales.order.delete,sales.delivery.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read,ai.chat.use",
+                "PURCHASE_OFFICER" => "purchase.order.read,purchase.order.write,purchase.order.delete,purchase.receipt.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read,ai.chat.use",
+                _ => "sales.order.read,purchase.order.read,inventory.stock.read,invoicing.invoice.read,accounting.journal.read,partners.read,ai.chat.use"
             };
 
             var newUser = new User

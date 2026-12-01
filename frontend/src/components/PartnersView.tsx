@@ -1,19 +1,24 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
+  Card,
   Checkbox,
-  Form,
   Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Space,
   Table,
   Tag
 } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Partner } from '../types';
+import {
+  AutosaveStatus,
+  OdooAutosaveControls,
+  OdooDebugWrap,
+  OdooFieldLabel
+} from './OdooFormKit';
 
 interface Props {
   token: string;
@@ -26,9 +31,8 @@ interface Props {
 export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onRefresh, onMessage }) => {
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<'ALL' | 'CUSTOMER' | 'SUPPLIER'>('ALL');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<Partner | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isCreatingNew, setIsCreatingNew] = useState(false);
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -39,8 +43,150 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
   const [creditLimit, setCreditLimit] = useState(100_000_000);
   const [paymentTermsDays, setPaymentTermsDays] = useState(30);
 
-  const openNew = () => {
-    setEditing(null);
+  const [saveStatus, setSaveStatus] = useState<AutosaveStatus>('idle');
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [dirtyVersion, setDirtyVersion] = useState(0);
+
+  const autosaveTimerRef = useRef<number | null>(null);
+  const loadedFormKeyRef = useRef<string | null>(null);
+  const lastPersistedSnapshotRef = useRef<string>('');
+
+  const selected = useMemo(
+    () => partners.find((p) => p.id === selectedId) ?? null,
+    [partners, selectedId]
+  );
+  const inFormView = isCreatingNew || selected !== null;
+
+  useEffect(() => {
+    if (isCreatingNew) return;
+    if (!selected) {
+      loadedFormKeyRef.current = null;
+      return;
+    }
+
+    if (loadedFormKeyRef.current !== selected.id || dirtyVersion === 0) {
+      setCode(selected.code);
+      setName(selected.name);
+      setEmail(selected.email ?? '');
+      setPhone(selected.phone ?? '');
+      setIsCustomer(selected.isCustomer);
+      setIsSupplier(selected.isSupplier);
+      setCreditLimit(selected.creditLimit);
+      setPaymentTermsDays(selected.paymentTermsDays);
+      loadedFormKeyRef.current = selected.id;
+      lastPersistedSnapshotRef.current = JSON.stringify({
+        code: selected.code,
+        name: selected.name,
+        email: selected.email ?? '',
+        phone: selected.phone ?? '',
+        isCustomer: selected.isCustomer,
+        isSupplier: selected.isSupplier,
+        creditLimit: selected.creditLimit,
+        paymentTermsDays: selected.paymentTermsDays
+      });
+      if (dirtyVersion === 0 && saveStatus !== 'saved') {
+        setSaveStatus('idle');
+      }
+    }
+  }, [selected, isCreatingNew, dirtyVersion, saveStatus]);
+
+  const clearPendingTimer = () => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+  };
+
+  const flushSave = useCallback(
+    async (silent = true) => {
+      clearPendingTimer();
+      if (!code.trim() || !name.trim()) {
+        if (!silent) onMessage('Code dan Name wajib diisi untuk menyimpan Contact.', true);
+        return;
+      }
+
+      const payloadObj = {
+        code: code.trim(),
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        isCustomer,
+        isSupplier,
+        creditLimit,
+        paymentTermsDays
+      };
+      const snapshot = JSON.stringify(payloadObj);
+      if (!isCreatingNew && selected && snapshot === lastPersistedSnapshotRef.current) {
+        setDirtyVersion(0);
+        setSaveStatus('saved');
+        return;
+      }
+
+      setSaveStatus('saving');
+      try {
+        if (isCreatingNew) {
+          const created = await apiFetch<{ id: string }>('/api/partners', token, {
+            method: 'POST',
+            body: JSON.stringify(payloadObj)
+          });
+          lastPersistedSnapshotRef.current = snapshot;
+          loadedFormKeyRef.current = created.id;
+          setSelectedId(created.id);
+          setIsCreatingNew(false);
+          if (!silent) onMessage(`Partner ${name} ditambahkan.`);
+        } else if (selected) {
+          await apiFetch(`/api/partners/${selected.id}`, token, {
+            method: 'PUT',
+            body: JSON.stringify(payloadObj)
+          });
+          lastPersistedSnapshotRef.current = snapshot;
+          if (!silent) onMessage(`Partner ${name} diperbarui.`);
+        }
+        setDirtyVersion(0);
+        setSaveStatus('saved');
+        setLastSavedAt(new Date().toLocaleTimeString('id-ID', { hour12: false }));
+        await onRefresh();
+      } catch (err) {
+        setSaveStatus('error');
+        onMessage(err instanceof Error ? err.message : 'Gagal menyimpan partner.', true);
+      }
+    },
+    [code, name, email, phone, isCustomer, isSupplier, creditLimit, paymentTermsDays, isCreatingNew, selected, token, onRefresh, onMessage]
+  );
+
+  useEffect(() => {
+    if (!inFormView || dirtyVersion === 0) return;
+    if (!code.trim() || !name.trim()) return;
+    clearPendingTimer();
+    autosaveTimerRef.current = window.setTimeout(() => {
+      void flushSave(true);
+    }, 650);
+    return () => clearPendingTimer();
+  }, [dirtyVersion, inFormView, code, name, flushSave]);
+
+  const markDirty = () => {
+    setSaveStatus('dirty');
+    setDirtyVersion((v) => v + 1);
+  };
+
+  useEffect(() => {
+    if (!inFormView) return;
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void flushSave(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [inFormView, flushSave]);
+
+  const openNewInline = () => {
+    clearPendingTimer();
+    setSelectedId(null);
+    setIsCreatingNew(true);
+    loadedFormKeyRef.current = 'new';
+    lastPersistedSnapshotRef.current = '';
     setCode('');
     setName('');
     setEmail('');
@@ -49,58 +195,57 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
     setIsSupplier(false);
     setCreditLimit(100_000_000);
     setPaymentTermsDays(30);
-    setModalOpen(true);
+    setDirtyVersion(0);
+    setSaveStatus('idle');
+    setLastSavedAt(null);
   };
 
-  const openEdit = (p: Partner) => {
-    setEditing(p);
-    setCode(p.code);
-    setName(p.name);
-    setEmail(p.email ?? '');
-    setPhone(p.phone ?? '');
-    setIsCustomer(p.isCustomer);
-    setIsSupplier(p.isSupplier);
-    setCreditLimit(p.creditLimit);
-    setPaymentTermsDays(p.paymentTermsDays);
-    setModalOpen(true);
+  const handleBackToList = async () => {
+    if (dirtyVersion > 0 && code.trim() && name.trim()) {
+      await flushSave(true);
+    }
+    clearPendingTimer();
+    setSelectedId(null);
+    setIsCreatingNew(false);
+    setDirtyVersion(0);
+    setSaveStatus('idle');
   };
 
-  const handleSave = async () => {
-    setBusy(true);
-    try {
-      const payload = { code, name, email, phone, isCustomer, isSupplier, creditLimit, paymentTermsDays };
-      if (editing) {
-        await apiFetch(`/api/partners/${editing.id}`, token, {
-          method: 'PUT',
-          body: JSON.stringify(payload)
-        });
-        onMessage(`Partner ${name} diperbarui.`);
-      } else {
-        await apiFetch('/api/partners', token, {
-          method: 'POST',
-          body: JSON.stringify(payload)
-        });
-        onMessage(`Partner ${name} ditambahkan.`);
-      }
-      setModalOpen(false);
-      await onRefresh();
-    } catch (err) {
-      onMessage(err instanceof Error ? err.message : 'Gagal menyimpan partner.', true);
-    } finally {
-      setBusy(false);
+  const handleDiscard = () => {
+    clearPendingTimer();
+    if (isCreatingNew) {
+      setIsCreatingNew(false);
+      setSelectedId(null);
+      setDirtyVersion(0);
+      setSaveStatus('idle');
+      return;
+    }
+    if (selected) {
+      setCode(selected.code);
+      setName(selected.name);
+      setEmail(selected.email ?? '');
+      setPhone(selected.phone ?? '');
+      setIsCustomer(selected.isCustomer);
+      setIsSupplier(selected.isSupplier);
+      setCreditLimit(selected.creditLimit);
+      setPaymentTermsDays(selected.paymentTermsDays);
+      setDirtyVersion(0);
+      setSaveStatus('idle');
     }
   };
 
   const handleDelete = async (id: string) => {
-    setBusy(true);
+    clearPendingTimer();
     try {
       await apiFetch(`/api/partners/${id}`, token, { method: 'DELETE' });
+      if (selectedId === id) {
+        setSelectedId(null);
+        setIsCreatingNew(false);
+      }
       await onRefresh();
       onMessage('Partner berhasil dihapus.');
     } catch (err) {
       onMessage(err instanceof Error ? err.message : 'Gagal menghapus partner.', true);
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -118,11 +263,11 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
         <Space wrap>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNew}>
+          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNewInline}>
             New Contact
           </Button>
           <span className="text-base font-bold">CRM &amp; Contacts (Customers / Vendors)</span>
-          {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: commercial.partners</Tag>}
+          {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: res.partner (commercial.partners)</Tag>}
         </Space>
 
         <Space wrap size="small">
@@ -146,78 +291,225 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
         </Space>
       </div>
 
-      <Table
-        size="small"
-        rowKey="id"
-        dataSource={filtered}
-        columns={[
-          { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
-          { title: 'Name', dataIndex: 'name' },
-          {
-            title: 'Type',
-            render: (_, p) => (
-              <Space size={4}>
-                {p.isCustomer && <Tag color="blue">Customer</Tag>}
-                {p.isSupplier && <Tag color="gold">Vendor</Tag>}
-              </Space>
-            )
-          },
-          { title: 'Email', dataIndex: 'email' },
-          { title: 'Credit Limit', dataIndex: 'creditLimit', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
-          { title: 'Terms', dataIndex: 'paymentTermsDays', align: 'right', render: (v) => `${v} Days` },
-          {
-            title: 'Actions',
-            align: 'right',
-            render: (_, row) => (
-              <Space size="small">
-                <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} />
-                <Popconfirm title={`Hapus partner ${row.name}?`} onConfirm={() => handleDelete(row.id)}>
-                  <Button size="small" danger icon={<DeleteOutlined />} />
-                </Popconfirm>
-              </Space>
+      {!inFormView ? (
+        <Table
+          size="small"
+          rowKey="id"
+          dataSource={filtered}
+          onRow={(record) => ({
+            onClick: () => {
+              setIsCreatingNew(false);
+              setDirtyVersion(0);
+              setSaveStatus('idle');
+              setSelectedId(record.id);
+            },
+            className: 'cursor-pointer'
+          })}
+          columns={[
+            { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
+            { title: 'Name', dataIndex: 'name' },
+            {
+              title: 'Type',
+              render: (_, p) => (
+                <Space size={4}>
+                  {p.isCustomer && <Tag color="blue">Customer</Tag>}
+                  {p.isSupplier && <Tag color="gold">Vendor</Tag>}
+                </Space>
+              )
+            },
+            { title: 'Email', dataIndex: 'email' },
+            { title: 'Credit Limit', dataIndex: 'creditLimit', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
+            { title: 'Terms', dataIndex: 'paymentTermsDays', align: 'right', render: (v) => `${v} Days` },
+            {
+              title: 'Actions',
+              align: 'right',
+              render: (_, row) => (
+                <Space size="small" onClick={(e) => e.stopPropagation()}>
+                  <Popconfirm title={`Hapus partner ${row.name}?`} onConfirm={() => void handleDelete(row.id)}>
+                    <Button size="small" danger icon={<DeleteOutlined />} />
+                  </Popconfirm>
+                </Space>
+              )
+            }
+          ]}
+        />
+      ) : (
+        <Card
+          size="small"
+          title={
+            <Space wrap>
+              <Button size="small" onClick={() => void handleBackToList()}>← Back to List</Button>
+              <OdooDebugWrap
+                model="res.partner"
+                field="name"
+                type="char"
+                dbTable="commercial.partners"
+                dbColumn="name"
+                debugLevel={debugLevel}
+              >
+                <span className="font-bold">{selected ? selected.name : 'New Contact'}</span>
+              </OdooDebugWrap>
+              <OdooAutosaveControls
+                status={saveStatus}
+                lastSavedAt={lastSavedAt}
+                isNewDraft={isCreatingNew}
+                onSaveNow={() => void flushSave(false)}
+                onDiscard={handleDiscard}
+              />
+            </Space>
+          }
+          extra={
+            selected && (
+              <Popconfirm title={`Hapus partner ${selected.name}?`} onConfirm={() => void handleDelete(selected.id)}>
+                <Button size="small" danger icon={<DeleteOutlined />}>Delete</Button>
+              </Popconfirm>
             )
           }
-        ]}
-      />
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Code"
+                model="res.partner"
+                field="ref"
+                type="char"
+                dbTable="commercial.partners"
+                dbColumn="code"
+                required
+                debugLevel={debugLevel}
+              />
+              <Input
+                value={code}
+                placeholder="CUST-003"
+                onChange={(e) => { setCode(e.target.value); markDirty(); }}
+              />
+            </div>
 
-      <Modal
-        title={editing ? `Edit ${editing.name}` : 'Tambah Pelanggan / Vendor Baru'}
-        open={modalOpen}
-        confirmLoading={busy}
-        onCancel={() => setModalOpen(false)}
-        onOk={handleSave}
-      >
-        <Form layout="vertical" className="mt-3">
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item label="Code" required>
-              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="CUST-003" />
-            </Form.Item>
-            <Form.Item label="Name" required>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="PT Mitra Abadi" />
-            </Form.Item>
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Name"
+                model="res.partner"
+                field="name"
+                type="char"
+                dbTable="commercial.partners"
+                dbColumn="name"
+                required
+                debugLevel={debugLevel}
+              />
+              <Input
+                value={name}
+                placeholder="PT Mitra Abadi"
+                onChange={(e) => { setName(e.target.value); markDirty(); }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Email"
+                model="res.partner"
+                field="email"
+                type="char"
+                dbTable="commercial.partners"
+                dbColumn="email"
+                debugLevel={debugLevel}
+              />
+              <Input
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); markDirty(); }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Phone"
+                model="res.partner"
+                field="phone"
+                type="char"
+                dbTable="commercial.partners"
+                dbColumn="phone"
+                debugLevel={debugLevel}
+              />
+              <Input
+                value={phone}
+                onChange={(e) => { setPhone(e.target.value); markDirty(); }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Credit Limit (IDR)"
+                model="res.partner"
+                field="credit_limit"
+                type="monetary"
+                dbTable="commercial.partners"
+                dbColumn="credit_limit"
+                debugLevel={debugLevel}
+              />
+              <InputNumber
+                className="w-full font-mono"
+                min={0}
+                value={creditLimit}
+                formatter={(val) => `${val ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                parser={(val) => Number((val ?? '').replace(/\./g, '').replace(/[^\d-]/g, '') || 0)}
+                onChange={(v) => { setCreditLimit(Number(v ?? 0)); markDirty(); }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Payment Terms (Days)"
+                model="res.partner"
+                field="property_payment_term_id"
+                type="integer"
+                dbTable="commercial.partners"
+                dbColumn="payment_terms_days"
+                debugLevel={debugLevel}
+              />
+              <InputNumber
+                className="w-full font-mono"
+                min={1}
+                value={paymentTermsDays}
+                onChange={(v) => { setPaymentTermsDays(Number(v ?? 30)); markDirty(); }}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item label="Email">
-              <Input value={email} onChange={(e) => setEmail(e.target.value)} />
-            </Form.Item>
-            <Form.Item label="Phone">
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </Form.Item>
+
+          <div className="mt-4 pt-3 border-t border-slate-700/30 flex flex-wrap gap-6">
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Is Customer"
+                model="res.partner"
+                field="customer_rank"
+                type="boolean"
+                dbTable="commercial.partners"
+                dbColumn="is_customer"
+                debugLevel={debugLevel}
+              />
+              <div>
+                <Checkbox checked={isCustomer} onChange={(e) => { setIsCustomer(e.target.checked); markDirty(); }}>
+                  Customer
+                </Checkbox>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <OdooFieldLabel
+                label="Is Vendor"
+                model="res.partner"
+                field="supplier_rank"
+                type="boolean"
+                dbTable="commercial.partners"
+                dbColumn="is_supplier"
+                debugLevel={debugLevel}
+              />
+              <div>
+                <Checkbox checked={isSupplier} onChange={(e) => { setIsSupplier(e.target.checked); markDirty(); }}>
+                  Vendor
+                </Checkbox>
+              </div>
+            </div>
           </div>
-          <Space className="mb-3">
-            <Checkbox checked={isCustomer} onChange={(e) => setIsCustomer(e.target.checked)}>Customer</Checkbox>
-            <Checkbox checked={isSupplier} onChange={(e) => setIsSupplier(e.target.checked)}>Vendor</Checkbox>
-          </Space>
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item label="Credit Limit (IDR)">
-              <InputNumber className="w-full" min={0} value={creditLimit} onChange={(v) => setCreditLimit(Number(v ?? 0))} />
-            </Form.Item>
-            <Form.Item label="Payment Terms (Days)">
-              <InputNumber className="w-full" min={1} value={paymentTermsDays} onChange={(v) => setPaymentTermsDays(Number(v ?? 30))} />
-            </Form.Item>
-          </div>
-        </Form>
-      </Modal>
+        </Card>
+      )}
     </div>
   );
 };

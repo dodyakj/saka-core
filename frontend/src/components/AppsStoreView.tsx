@@ -43,6 +43,30 @@ export const AppsStoreView: React.FC<Props> = ({
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'INSTALLED' | 'NOT_INSTALLED' | 'CORE' | 'PRIME'>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [installingAll, setInstallingAll] = useState(false);
+
+  const installableApps = useMemo(
+    () => apps.filter((a) => !a.isInstalled && a.isActive),
+    [apps]
+  );
+
+  const handleInstallAllEligible = async () => {
+    if (installableApps.length === 0) return;
+    setInstallingAll(true);
+    try {
+      for (const app of installableApps) {
+        await apiFetch(`/api/apps/${encodeURIComponent(app.id)}/install`, token, {
+          method: 'POST'
+        });
+      }
+      await onRefresh();
+      onMessage(`Berhasil menginstal ${installableApps.length} modul (${edition}).`);
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal menginstal semua modul.', true);
+    } finally {
+      setInstallingAll(false);
+    }
+  };
 
   const categories = useMemo(() => {
     const set = new Set(apps.map((a) => a.category));
@@ -113,6 +137,17 @@ export const AppsStoreView: React.FC<Props> = ({
             onChange={(e) => setSearch(e.target.value)}
             style={{ width: 240 }}
           />
+          {canManageApps && installableApps.length > 0 && (
+            <Button
+              size="small"
+              type="primary"
+              icon={<DownloadOutlined />}
+              loading={installingAll}
+              onClick={() => void handleInstallAllEligible()}
+            >
+              Install All Eligible ({installableApps.length})
+            </Button>
+          )}
           <Button size="small" icon={<KeyOutlined />} onClick={onOpenPrimeSettings}>
             Activate Prime License
           </Button>

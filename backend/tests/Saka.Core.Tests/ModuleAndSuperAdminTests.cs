@@ -40,24 +40,30 @@ public sealed class ModuleAndSuperAdminTests
         Assert.True(await moduleSvc.IsModuleInstalledAsync(DatabaseSeeder.DefaultCompanyId, "sales"));
         Assert.True(await moduleSvc.IsModuleInstalledAsync(DatabaseSeeder.DefaultCompanyId, "purchase"));
         Assert.True(await moduleSvc.IsModuleInstalledAsync(DatabaseSeeder.DefaultCompanyId, "invoicing"));
+        Assert.True(await moduleSvc.IsModuleInstalledAsync(DatabaseSeeder.DefaultCompanyId, "ai-chat"));
         Assert.False(await moduleSvc.IsModuleInstalledAsync(DatabaseSeeder.DefaultCompanyId, "accounting"));
         Assert.False(await moduleSvc.IsModuleInstalledAsync(DatabaseSeeder.DefaultCompanyId, "pos-basic"));
     }
 
     [Fact]
-    public void ErpModuleCatalog_PlacesInvoicingInCore_AndAccountingInPrime()
+    public void ErpModuleCatalog_PlacesInvoicingAndAiChatInCore_AndAccountingInPrime()
     {
         var licenseSvc = new RsaLicenseService("");
-        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "sales", "purchase", "invoicing" };
+        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "sales", "purchase", "invoicing", "ai-chat" };
 
         var catalog = ErpModuleCatalog.GetCatalog(licenseSvc, primePluginLoaded: false, installed);
 
         var invoicing = catalog.First(m => m.Id == "invoicing");
+        var aiChat = catalog.First(m => m.Id == "ai-chat");
         var accounting = catalog.First(m => m.Id == "accounting");
 
         Assert.Equal("CORE", invoicing.Edition);
         Assert.True(invoicing.IsFreeInCore);
         Assert.True(invoicing.IsInstalled);
+
+        Assert.Equal("CORE", aiChat.Edition);
+        Assert.True(aiChat.IsFreeInCore);
+        Assert.True(aiChat.IsInstalled);
 
         Assert.Equal("PRIME", accounting.Edition);
         Assert.False(accounting.IsFreeInCore);

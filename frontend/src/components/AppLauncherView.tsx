@@ -19,7 +19,9 @@ import {
   LifeBuoy,
   Truck,
   Crown,
-  Search
+  Search,
+  Bot,
+  BookMarked
 } from 'lucide-react';
 import { DebugLevel, ErpAppDescriptor } from '../types';
 
@@ -28,6 +30,7 @@ interface Props {
   debugLevel: DebugLevel;
   onSelectApp: (app: ErpAppDescriptor) => void;
   onOpenAppsStore: () => void;
+  onOpenDocs?: () => void;
 }
 
 const APP_STYLES: Record<string, { icon: React.ReactNode; bg: string }> = {
@@ -37,6 +40,8 @@ const APP_STYLES: Record<string, { icon: React.ReactNode; bg: string }> = {
   invoicing: { icon: <BookOpen className="w-7 h-7 text-white" />, bg: 'from-teal-500 to-emerald-600' },
   accounting: { icon: <BookOpen className="w-7 h-7 text-white" />, bg: 'from-[#714B67] to-purple-700' },
   crm: { icon: <Users className="w-7 h-7 text-white" />, bg: 'from-emerald-500 to-green-600' },
+  'ai-chat': { icon: <Bot className="w-7 h-7 text-white" />, bg: 'from-indigo-500 to-fuchsia-600' },
+  docs: { icon: <BookMarked className="w-7 h-7 text-white" />, bg: 'from-purple-600 to-indigo-700' },
   'pos-basic': { icon: <Calculator className="w-7 h-7 text-white" />, bg: 'from-violet-500 to-indigo-600' },
   project: { icon: <FolderKanban className="w-7 h-7 text-white" />, bg: 'from-sky-500 to-blue-600' },
   employees: { icon: <UserCheck className="w-7 h-7 text-white" />, bg: 'from-teal-500 to-emerald-600' },
@@ -55,7 +60,8 @@ export const AppLauncherView: React.FC<Props> = ({
   apps,
   debugLevel,
   onSelectApp,
-  onOpenAppsStore
+  onOpenAppsStore,
+  onOpenDocs
 }) => {
   const [query, setQuery] = useState('');
   const installedApps = apps.filter(
@@ -110,13 +116,21 @@ export const AppLauncherView: React.FC<Props> = ({
         })}
       </div>
 
-      <div className="mt-10 text-center">
+      <div className="mt-10 flex flex-wrap items-center justify-center gap-4 text-xs">
         <button
           onClick={onOpenAppsStore}
-          className="text-xs text-slate-400 hover:text-indigo-400 underline underline-offset-4"
+          className="text-slate-400 hover:text-indigo-400 underline underline-offset-4"
         >
           Install / Uninstall modul lainnya di SAKA Apps Store ({apps.filter((a) => !a.isInstalled).length} modul tersedia)
         </button>
+        {onOpenDocs && (
+          <button
+            onClick={onOpenDocs}
+            className="text-purple-400 hover:text-purple-300 underline underline-offset-4 font-semibold"
+          >
+            SAKA Documentation (SAKABETA0.1 · Odoo 20 Parity)
+          </button>
+        )}
       </div>
     </div>
   );

@@ -30,6 +30,7 @@ import {
 import { apiFetch } from '../api';
 import { AccessGroupDto, AdminOverviewDto, DebugLevel, ModelAccessRuleDto, SecurityPolicyDto } from '../types';
 import { DatabaseManagerView } from './DatabaseManagerView';
+import { OdooFieldLabel } from './OdooFormKit';
 
 interface Props {
   token: string;
@@ -616,19 +617,30 @@ export const SettingsAdminView: React.FC<Props> = ({
       >
         <Form layout="vertical" className="mt-3">
           {!editingUserId && (
-            <Form.Item label="Email" required>
+            <Form.Item
+              label={<OdooFieldLabel label="Email" model="res.users" field="login" type="char" dbTable="identity.users" dbColumn="email" required debugLevel={debugLevel} />}
+              required
+            >
               <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="user@saka.local" />
             </Form.Item>
           )}
-          <Form.Item label="Nama Lengkap" required>
+          <Form.Item
+            label={<OdooFieldLabel label="Nama Lengkap" model="res.users" field="name" type="char" dbTable="identity.users" dbColumn="full_name" required debugLevel={debugLevel} />}
+            required
+          >
             <Input value={newFullName} onChange={(e) => setNewFullName(e.target.value)} />
           </Form.Item>
           {!editingUserId && (
-            <Form.Item label="Kata Sandi" required>
+            <Form.Item
+              label={<OdooFieldLabel label="Kata Sandi" model="res.users" field="password" type="char (PBKDF2)" dbTable="identity.users" dbColumn="password_hash" required debugLevel={debugLevel} />}
+              required
+            >
               <Input.Password value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
             </Form.Item>
           )}
-          <Form.Item label="Role">
+          <Form.Item
+            label={<OdooFieldLabel label="Role" model="res.users" field="role" type="selection" dbTable="identity.users" dbColumn="role" debugLevel={debugLevel} />}
+          >
             <Select
               value={newRole}
               onChange={setNewRole}
@@ -642,7 +654,9 @@ export const SettingsAdminView: React.FC<Props> = ({
             />
           </Form.Item>
           {editingUserId && adminOverview && (
-            <Form.Item label="Assigned Access Groups">
+            <Form.Item
+              label={<OdooFieldLabel label="Assigned Access Groups" model="res.users" field="groups_id" type="many2many" relation="res.groups" dbTable="identity.user_access_groups" debugLevel={debugLevel} />}
+            >
               <Select
                 mode="multiple"
                 value={selectedUserGroupIds}
@@ -652,7 +666,9 @@ export const SettingsAdminView: React.FC<Props> = ({
             </Form.Item>
           )}
           {!editingUserId && isSuperAdmin && adminOverview && (
-            <Form.Item label="Company">
+            <Form.Item
+              label={<OdooFieldLabel label="Company" model="res.users" field="company_id" type="many2one" relation="res.company" dbTable="identity.users" dbColumn="company_id" debugLevel={debugLevel} />}
+            >
               <Select
                 value={newCompanyId}
                 onChange={setNewCompanyId}
@@ -673,21 +689,21 @@ export const SettingsAdminView: React.FC<Props> = ({
       >
         <Form layout="vertical" className="mt-3">
           <div className="grid grid-cols-3 gap-3">
-            <Form.Item label="Code" required>
+            <Form.Item label={<OdooFieldLabel label="Code" model="res.groups" field="code" type="char" dbTable="identity.access_groups" dbColumn="code" required debugLevel={debugLevel} />} required>
               <Input value={grpCode} disabled={Boolean(editingGroup)} onChange={(e) => setGrpCode(e.target.value)} />
             </Form.Item>
-            <Form.Item label="Name" required>
+            <Form.Item label={<OdooFieldLabel label="Name" model="res.groups" field="name" type="char" dbTable="identity.access_groups" dbColumn="name" required debugLevel={debugLevel} />} required>
               <Input value={grpName} onChange={(e) => setGrpName(e.target.value)} />
             </Form.Item>
-            <Form.Item label="Category">
+            <Form.Item label={<OdooFieldLabel label="Category" model="res.groups" field="category_id" type="char" dbTable="identity.access_groups" dbColumn="category" debugLevel={debugLevel} />}>
               <Input value={grpCategory} onChange={(e) => setGrpCategory(e.target.value)} />
             </Form.Item>
           </div>
-          <Form.Item label="Permissions CSV">
+          <Form.Item label={<OdooFieldLabel label="Permissions CSV" model="res.groups" field="permissions_csv" type="text" dbTable="identity.access_groups" dbColumn="permissions_csv" debugLevel={debugLevel} />}>
             <Input value={grpPerms} onChange={(e) => setGrpPerms(e.target.value)} className="font-mono text-xs" />
           </Form.Item>
           {adminOverview && (
-            <Form.Item label="Members (Users)">
+            <Form.Item label={<OdooFieldLabel label="Members (Users)" model="res.groups" field="users" type="many2many" relation="res.users" dbTable="identity.user_access_groups" debugLevel={debugLevel} />}>
               <Select
                 mode="multiple"
                 value={grpUserIds}

@@ -10,6 +10,7 @@ using Saka.Core.Api.Security;
 using Saka.Core.Infrastructure.Persistence;
 using Saka.Core.Infrastructure.Security;
 using Saka.Modules.Accounting;
+using Saka.Modules.AiChat;
 using Saka.Modules.Commercial;
 using Saka.Modules.Identity;
 using Saka.Modules.Inventory;
@@ -140,7 +141,8 @@ public sealed class Program
             new IdentityModule(),
             new InventoryModule(),
             new AccountingModule(),
-            new CommercialModule()
+            new CommercialModule(),
+            new AiChatModule()
         });
 
         var pluginsDirCfg = builder.Configuration["Plugins:Directory"] ?? "plugins";
@@ -200,6 +202,7 @@ public sealed class Program
         {
             status = "healthy",
             service = "SAKA ERP Core API",
+            version = "SAKABETA0.1",
             activeDatabase = dbMgr.ActiveDatabase,
             edition = lic.CurrentEdition.ToString().ToUpperInvariant(),
             primePluginLoaded = reg.PrimePluginLoaded,
@@ -259,6 +262,7 @@ public sealed class Program
 
         app.MapGet("/api/system/edition", (ILicenseService lic, PluginRegistry reg, IDatabaseManagerService dbMgr) => Results.Ok(new
         {
+            version = "SAKABETA0.1",
             activeDatabase = dbMgr.ActiveDatabase,
             edition = lic.CurrentEdition.ToString().ToUpperInvariant(),
             primePluginLoaded = reg.PrimePluginLoaded,
@@ -523,14 +527,9 @@ public sealed class Program
                .WithMetadata(new RequiresPrimeEditionAttribute("SAKA_PRIME"));
         }
 
-        // 9. Serve Web-Based UI static build (SPA fallback)
-        app.MapFallback(context =>
+        // 9. Serve Web-Based UI static build (explicit routes + SPA fallback)
+        Task ServeSpaIndexAsync(HttpContext context)
         {
-            if (context.Request.Path.StartsWithSegments("/api"))
-            {
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
-                return Task.CompletedTask;
-            }
             var indexPath = Path.Combine(app.Environment.WebRootPath ?? "", "index.html");
             if (File.Exists(indexPath))
             {
@@ -542,8 +541,24 @@ public sealed class Program
             return context.Response.WriteAsJsonAsync(new
             {
                 service = "SAKA ERP Core API",
+                version = "SAKABETA0.1",
                 message = "Web UI dev server runs on Vite (:5173) or build frontend into wwwroot/."
             });
+        }
+
+        // Explicit SPA routes for dotted paths like /documentation/SAKABETA0.1 (bypass MapFallback non-file heuristic)
+        app.MapGet("/documentation", ServeSpaIndexAsync);
+        app.MapGet("/documentation/{**slug}", ServeSpaIndexAsync);
+        app.MapGet("/web/database/manager", ServeSpaIndexAsync);
+
+        app.MapFallback(context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return Task.CompletedTask;
+            }
+            return ServeSpaIndexAsync(context);
         });
 
         await app.RunAsync();
