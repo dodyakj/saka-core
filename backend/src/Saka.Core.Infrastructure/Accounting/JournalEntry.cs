@@ -2,6 +2,7 @@ namespace Saka.Modules.Accounting.Domain;
 
 public enum JournalStatus { Draft, Posted, Reversed }
 
+[Saka.SharedKernel.Orm.SakaModel("account.journal.entry", "Journal Entry", RecName = nameof(JournalNumber), Order = "PostingDate desc", ReadPermission = "accounting.journal.read", WritePermission = "accounting.journal.write")]
 public class JournalEntry
 {
     public Guid Id { get; private set; } = Guid.CreateVersion7();

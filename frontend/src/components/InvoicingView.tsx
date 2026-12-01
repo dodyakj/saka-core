@@ -23,6 +23,8 @@ import { AttachmentsButton } from './AttachmentsButton';
 import { invoiceDoc, journalDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
+import { PendingRecord } from '../openRecord';
+import { Many2OneField, ReferenceLink } from './Many2OneLink';
 import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
@@ -37,6 +39,8 @@ export type InvoicingSubTab = 'customer' | 'vendor' | 'journals' | 'coa';
 
 interface Props {
   token: string;
+  /** Open this record's form (from openRecord / many2one links). */
+  openRecord?: PendingRecord | null;
   subTab: InvoicingSubTab;
   onChangeSubTab: (t: InvoicingSubTab) => void;
   invoices: InvoiceDto[];
@@ -50,6 +54,7 @@ interface Props {
 
 export const InvoicingView: React.FC<Props> = ({
   token,
+  openRecord: openRecordReq,
   subTab,
   invoices,
   partners,
@@ -63,6 +68,12 @@ export const InvoicingView: React.FC<Props> = ({
   const [detailAccount, setDetailAccount] = useState<ChartOfAccount | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  useEffect(() => {
+    if (!openRecordReq) return;
+    setIsCreatingNew(false);
+    setSelectedId(openRecordReq.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRecordReq?.nonce]);
   const [busy, setBusy] = useState(false);
 
   const [partnerId, setPartnerId] = useState('');
@@ -583,18 +594,20 @@ export const InvoicingView: React.FC<Props> = ({
                     readonly={!isEditable}
                     debugLevel={debugLevel}
                   />
-                  <Select
-                    showSearch
-                    optionFilterProp="label"
-                    className="w-full"
-                    disabled={!isEditable}
-                    value={partnerId || undefined}
-                    onChange={(v) => {
-                      setPartnerId(v);
-                      markDirty();
-                    }}
-                    options={partners.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))}
-                  />
+                  <Many2OneField model="res.partner" id={partnerId} label="Partner">
+                    <Select
+                      showSearch
+                      optionFilterProp="label"
+                      className="w-full"
+                      disabled={!isEditable}
+                      value={partnerId || undefined}
+                      onChange={(v) => {
+                        setPartnerId(v);
+                        markDirty();
+                      }}
+                      options={partners.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))}
+                    />
+                  </Many2OneField>
                 </div>
 
                 <div className="space-y-1">
@@ -634,15 +647,18 @@ export const InvoicingView: React.FC<Props> = ({
                     readonly={!isEditable}
                     debugLevel={debugLevel}
                   />
-                  <Input
-                    disabled={!isEditable}
-                    value={sourceDocument}
-                    placeholder="SO/2026/12/0001"
-                    onChange={(e) => {
-                      setSourceDocument(e.target.value);
-                      markDirty();
-                    }}
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      disabled={!isEditable}
+                      value={sourceDocument}
+                      placeholder="SO/2026/12/0001"
+                      onChange={(e) => {
+                        setSourceDocument(e.target.value);
+                        markDirty();
+                      }}
+                    />
+                    <ReferenceLink token={token} reference={sourceDocument} onMessage={onMessage} />
+                  </div>
                 </div>
               </div>
 

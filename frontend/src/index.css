@@ -148,3 +148,7 @@
 @media (prefers-reduced-motion: reduce) { .saka-app-icon { animation: none; } }
 .saka-app-placeholder .saka-tile-icon { opacity: 0.25; outline: 2px dashed #00A1FF; outline-offset: 3px; transform: none !important; box-shadow: none !important; }
 .saka-app-placeholder .saka-app-label { opacity: 0 !important; }
+
+/* many2one internal link (Odoo o_external_button) */
+.saka-m2o-link { color: #5A6A85; transition: color .15s, border-color .15s, transform .15s; }
+.saka-m2o-link:hover { color: #00A1FF !important; border-color: #00A1FF !important; transform: translateX(2px); }

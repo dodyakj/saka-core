@@ -11,6 +11,7 @@ import {
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Partner } from '../types';
+import { PendingRecord } from '../openRecord';
 import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
@@ -21,15 +22,23 @@ import {
 
 interface Props {
   token: string;
+  /** Open this record's form (from openRecord / many2one links). */
+  openRecord?: PendingRecord | null;
   partners: Partner[];
   debugLevel: DebugLevel;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
 }
 
-export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onRefresh, onMessage }) => {
+export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq, partners, debugLevel, onRefresh, onMessage }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  useEffect(() => {
+    if (!openRecordReq) return;
+    setIsCreatingNew(false);
+    setSelectedId(openRecordReq.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRecordReq?.nonce]);
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');

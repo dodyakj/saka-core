@@ -1,10 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using Saka.SharedKernel.Orm;
 
 namespace Saka.Core.Infrastructure.Persistence;
 
 // ==========================================
 // 1. IDENTITY & MULTI-TENANCY
 // ==========================================
+[SakaModel("res.company", "Company")]
 public sealed class Company
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -16,6 +18,7 @@ public sealed class Company
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+[SakaModel("res.branch", "Branch")]
 public sealed class Branch
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -25,15 +28,18 @@ public sealed class Branch
     public string? Address { get; set; }
 }
 
+[SakaModel("res.users", "User", RecName = "FullName")]
 public sealed class User
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
     public Guid DefaultBranchId { get; set; }
     public string Email { get; set; } = string.Empty;
+    [Char(Technical = true)]
     public string PasswordHash { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string Role { get; set; } = "USER";
+    [Char(Technical = true)]
     public string PermissionsCsv { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -95,25 +101,35 @@ public sealed class UserGroup
 // ==========================================
 // 2. INVENTORY & WAREHOUSE
 // ==========================================
+[SakaModel("product.product", "Product", CodeField = nameof(Sku), ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write")]
 public sealed class Item
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
+    [Char("Internal Reference", Required = true)]
     public string Sku { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    [Selection("Product Type", "STORABLE:Storable", "CONSUMABLE:Consumable", "SERVICE:Service")]
     public string ItemType { get; set; } = "STORABLE"; // STORABLE, CONSUMABLE, SERVICE
     public string Uom { get; set; } = "PCS";
+    [Selection("Costing Method", "AVERAGE:Average Cost (AVCO)", "FIFO:First In First Out (FIFO)")]
     public string CostingMethod { get; set; } = "AVERAGE"; // AVERAGE, FIFO
+    [Monetary("Cost")]
     public decimal StandardCost { get; set; }
+    [Monetary("Sales Price")]
     public decimal SalesPrice { get; set; }
+    [Many2One("account.account", "Stock Valuation Account")]
     public Guid InventoryAccountId { get; set; }
+    [Many2One("account.account", "COGS Account")]
     public Guid CogsAccountId { get; set; }
 }
 
+[SakaModel("stock.warehouse", "Warehouse", CodeField = nameof(Code), ReadPermission = "inventory.stock.read")]
 public sealed class Warehouse
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
+    [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
@@ -226,20 +242,24 @@ public sealed class StockLedger
 // ==========================================
 // 3. ACCOUNTING
 // ==========================================
+[SakaModel("account.account", "Account", CodeField = nameof(Code), Order = "Code", ReadPermission = "accounting.journal.read")]
 public sealed class ChartOfAccount
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    [Selection("Type", "ASSET:Asset", "LIABILITY:Liability", "EQUITY:Equity", "REVENUE:Income", "EXPENSE:Expense")]
     public string AccountType { get; set; } = "ASSET"; // ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE
     public bool IsReconcilable { get; set; }
+    [Many2One("account.account", "Parent Account")]
     public Guid? ParentId { get; set; }
 }
 
 // ==========================================
 // 4. COMMERCIAL (SALES, PURCHASE, INVOICES)
 // ==========================================
+[SakaModel("res.partner", "Contact", CodeField = nameof(Code), ReadPermission = "partners.read", WritePermission = "partners.write")]
 public sealed class Partner
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -248,45 +268,68 @@ public sealed class Partner
     public string Name { get; set; } = string.Empty;
     public string? Email { get; set; }
     public string? Phone { get; set; }
+    [Boolean("Is a Customer")]
     public bool IsCustomer { get; set; }
+    [Boolean("Is a Vendor")]
     public bool IsSupplier { get; set; }
+    [Monetary("Credit Limit")]
     public decimal CreditLimit { get; set; }
+    [Integer("Payment Terms (days)")]
     public int PaymentTermsDays { get; set; } = 30;
 }
 
+[SakaModel("sale.order", "Sales Order", RecName = nameof(OrderNumber), Order = "OrderDate desc", ReadPermission = "sales.order.read", WritePermission = "sales.order.write")]
 public sealed class SalesOrder
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
+    [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
+    [Many2One("stock.warehouse", "Warehouse", Required = true)]
     public Guid WarehouseId { get; set; }
+    [Many2One("res.partner", "Customer", Required = true)]
     public Guid PartnerId { get; set; }
+    [Char("Order Reference", Readonly = true)]
     public string OrderNumber { get; set; } = string.Empty;
+    [Date("Order Date", Required = true)]
     public DateOnly OrderDate { get; set; }
+    [Selection("Status", "DRAFT:Quotation", "SENT:Quotation Sent", "CONFIRMED:Sales Order", "DELIVERED:Delivered", "CANCELLED:Cancelled")]
     public string Status { get; set; } = "DRAFT"; // DRAFT, CONFIRMED, DELIVERED, CANCELLED
+    [Monetary("Untaxed Amount", Readonly = true)]
     public decimal Subtotal { get; set; }
+    [Monetary("Taxes", Readonly = true)]
     public decimal TaxAmount { get; set; }
+    [Monetary("Total", Readonly = true)]
     public decimal GrandTotal { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    [One2Many("sale.order.line", nameof(SalesOrderLine.SalesOrderId), "Order Lines")]
     public List<SalesOrderLine> Lines { get; set; } = [];
 }
 
+[SakaModel("sale.order.line", "Sales Order Line", ReadPermission = "sales.order.read")]
 public sealed class SalesOrderLine
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Many2One("sale.order", "Order", OnDelete = "cascade")]
     public Guid SalesOrderId { get; set; }
+    [Many2One("product.product", "Product", Required = true)]
     public Guid ItemId { get; set; }
     public decimal Qty { get; set; }
+    [Monetary("Unit Price")]
     public decimal UnitPrice { get; set; }
+    [Monetary("Subtotal", Readonly = true)]
     public decimal Subtotal { get; set; }
 }
 
+[SakaModel("stock.picking.out", "Delivery Order", RecName = nameof(Number), ReadPermission = "sales.order.read")]
 public sealed class DeliveryOrder
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
     public Guid BranchId { get; set; }
+    [Many2One("stock.warehouse", "Warehouse")]
     public Guid WarehouseId { get; set; }
+    [Many2One("sale.order", "Source Order")]
     public Guid SalesOrderId { get; set; }
     public string Number { get; set; } = string.Empty;
     public DateOnly DeliveryDate { get; set; }
@@ -306,39 +349,53 @@ public sealed class DeliveryOrderLine
     public Guid CogsAccountId { get; set; }
 }
 
+[SakaModel("purchase.order", "Purchase Order", RecName = nameof(OrderNumber), Order = "OrderDate desc", ReadPermission = "purchase.order.read", WritePermission = "purchase.order.write")]
 public sealed class PurchaseOrder
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
+    [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
+    [Many2One("stock.warehouse", "Deliver To", Required = true)]
     public Guid WarehouseId { get; set; }
+    [Many2One("res.partner", "Vendor", Required = true)]
     public Guid PartnerId { get; set; }
+    [Char("Order Reference", Readonly = true)]
     public string OrderNumber { get; set; } = string.Empty;
     public DateOnly OrderDate { get; set; }
+    [Selection("Status", "DRAFT:RFQ", "SENT:RFQ Sent", "CONFIRMED:Purchase Order", "RECEIVED:Received", "CANCELLED:Cancelled")]
     public string Status { get; set; } = "DRAFT"; // DRAFT, CONFIRMED, RECEIVED, CANCELLED
     public decimal Subtotal { get; set; }
     public decimal TaxAmount { get; set; }
+    [Monetary("Total", Readonly = true)]
     public decimal GrandTotal { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    [One2Many("purchase.order.line", nameof(PurchaseOrderLine.PurchaseOrderId), "Order Lines")]
     public List<PurchaseOrderLine> Lines { get; set; } = [];
 }
 
+[SakaModel("purchase.order.line", "Purchase Order Line", ReadPermission = "purchase.order.read")]
 public sealed class PurchaseOrderLine
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Many2One("purchase.order", "Order", OnDelete = "cascade")]
     public Guid PurchaseOrderId { get; set; }
+    [Many2One("product.product", "Product", Required = true)]
     public Guid ItemId { get; set; }
     public decimal Qty { get; set; }
+    [Monetary("Unit Price")]
     public decimal UnitCost { get; set; }
     public decimal Subtotal { get; set; }
 }
 
+[SakaModel("stock.picking.in", "Receipt", RecName = nameof(Number), ReadPermission = "purchase.order.read")]
 public sealed class GoodsReceipt
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
     public Guid BranchId { get; set; }
     public Guid WarehouseId { get; set; }
+    [Many2One("purchase.order", "Source Order")]
     public Guid PurchaseOrderId { get; set; }
     public string Number { get; set; } = string.Empty;
     public DateOnly ReceiptDate { get; set; }
@@ -359,20 +416,28 @@ public sealed class GoodsReceiptLine
     public Guid AccruedPayableAccountId { get; set; }
 }
 
+[SakaModel("account.move", "Invoice / Bill", RecName = nameof(InvoiceNumber), Order = "InvoiceDate desc", ReadPermission = "invoicing.invoice.read", WritePermission = "invoicing.invoice.write")]
 public sealed class Invoice
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
     public Guid BranchId { get; set; }
+    [Many2One("res.partner", "Partner", Required = true)]
     public Guid PartnerId { get; set; }
+    [Selection("Type", "OUT_INVOICE:Customer Invoice", "IN_INVOICE:Vendor Bill")]
     public string InvoiceType { get; set; } = "OUT_INVOICE"; // OUT_INVOICE, IN_INVOICE
+    [Char("Number", Readonly = true)]
     public string InvoiceNumber { get; set; } = string.Empty;
     public DateOnly InvoiceDate { get; set; }
     public DateOnly DueDate { get; set; }
     public decimal Subtotal { get; set; }
     public decimal TaxAmount { get; set; }
+    [Monetary("Total")]
     public decimal GrandTotal { get; set; }
+    [Selection("Status", "DRAFT:Draft", "POSTED:Posted", "PAID:Paid", "CANCELLED:Cancelled")]
     public string Status { get; set; } = "POSTED"; // DRAFT, POSTED, PAID, CANCELLED
+    [Char("Source Document")]
     public string? SourceDocument { get; set; }
+    [Many2One("account.journal.entry", "Journal Entry", Readonly = true)]
     public Guid? JournalEntryId { get; set; }
 }

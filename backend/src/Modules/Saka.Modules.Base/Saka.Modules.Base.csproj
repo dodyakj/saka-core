@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Saka.Modules.Base</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Saka.SharedKernel\Saka.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\Saka.Core.Infrastructure\Saka.Core.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

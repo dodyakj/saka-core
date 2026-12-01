@@ -42,7 +42,9 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Attachments: upload drag-drop, list, download, hapus; MinIO (`SAKA_MINIO_*`) atau filestore lokal `/tmp/saka-filestore` | ✅ | 🟡 lokal diuji, MinIO belum | ⬜ | 🟡 |
 | AI Chat: fix 500 (ORDER BY decimal di SQLite), setting provider/model/API key (OpenRouter free default, OpenAI, Anthropic, custom), test koneksi, riwayat percakapan, fallback rule-based | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
 | Home: ikon ramping, label saat hover, drag-drop urutan (animasi geser, tersimpan per browser) | ✅ | ✅ | ⬜ | ✅ |
-| Field relasional (many2one/one2many/many2many) bisa diklik + model framework C# ala Odoo | ⬜ | ⬜ | ⬜ | ⬜ |
+| SAKA ORM: atribut field Odoo (m2o, o2m, m2m, selection, monetary…), registry 15 model, API fields_get / name_search / name_get / read, filter company + izin | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
+| Many2one klik → buka record (Customer/Vendor/Partner), smart button Invoice, Source Document → SO/PO | ✅ | ✅ (m2o & smart button), 🟡 Source Document butuh backend baru | ⬜ | 🟡 |
+| ORM lanjutan: search_read + domain, read_group, create/write/unlink, computed/onchange/constrains, view generik dari fields_get | ⬜ | ⬜ | ⬜ | ⬜ |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |
 | Code-splitting bundle (1,78 MB → < 500 KB/chunk) | ⬜ | ⬜ | ⬜ | ⬜ |

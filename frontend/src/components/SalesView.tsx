@@ -24,6 +24,9 @@ import { AttachmentsButton } from './AttachmentsButton';
 import { salesOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
+import { PendingRecord } from '../openRecord';
+import { Many2OneField } from './Many2OneLink';
+import { openRecord as goToRecord } from '../openRecord';
 import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
@@ -39,6 +42,8 @@ export type SalesSubTab = 'orders' | 'to-invoice';
 
 interface Props {
   token: string;
+  /** Open this record's form (from openRecord / many2one links). */
+  openRecord?: PendingRecord | null;
   subTab: SalesSubTab;
   onChangeSubTab: (t: SalesSubTab) => void;
   orders: SalesOrderDto[];
@@ -47,7 +52,7 @@ interface Props {
   warehouses: Warehouse[];
   debugLevel: DebugLevel;
   onRefresh: () => Promise<void>;
-  onOpenInvoiceInInvoicing?: () => void;
+
   onMessage: (msg: string, isError?: boolean) => void;
 }
 
@@ -67,6 +72,7 @@ interface DraftLine {
 
 export const SalesView: React.FC<Props> = ({
   token,
+  openRecord: openRecordReq,
   subTab,
   orders,
   partners,
@@ -74,11 +80,16 @@ export const SalesView: React.FC<Props> = ({
   warehouses,
   debugLevel,
   onRefresh,
-  onOpenInvoiceInInvoicing,
   onMessage
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  useEffect(() => {
+    if (!openRecordReq) return;
+    setIsCreatingNew(false);
+    setSelectedId(openRecordReq.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRecordReq?.nonce]);
   const [busy, setBusy] = useState(false);
 
   const customers = useMemo(() => partners.filter((p) => p.isCustomer), [partners]);
@@ -660,7 +671,7 @@ export const SalesView: React.FC<Props> = ({
                     icon={<FileTextOutlined />}
                     value={selected.linkedInvoice.invoiceNumber}
                     label={`Invoice (${selected.linkedInvoice.status})`}
-                    onClick={onOpenInvoiceInInvoicing}
+                    onClick={() => goToRecord('account.move', selected.linkedInvoice!.id)}
                     tone="purple"
                   />
                 )}
@@ -684,18 +695,20 @@ export const SalesView: React.FC<Props> = ({
                     help="Pelanggan tujuan Quotation / Sales Order (autosave otomatis)."
                     debugLevel={debugLevel}
                   />
-                  <Select
-                    showSearch
-                    optionFilterProp="label"
-                    className="w-full"
-                    disabled={!isEditable}
-                    value={partnerId || undefined}
-                    onChange={(v) => {
-                      setPartnerId(v);
-                      markDirty();
-                    }}
-                    options={customers.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
-                  />
+                  <Many2OneField model="res.partner" id={partnerId} label="Customer">
+                    <Select
+                      showSearch
+                      optionFilterProp="label"
+                      className="w-full"
+                      disabled={!isEditable}
+                      value={partnerId || undefined}
+                      onChange={(v) => {
+                        setPartnerId(v);
+                        markDirty();
+                      }}
+                      options={customers.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+                    />
+                  </Many2OneField>
                 </div>
 
                 <div className="space-y-1">

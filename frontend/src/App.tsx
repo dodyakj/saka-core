@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -70,6 +70,7 @@ import { AppsStoreView } from './components/AppsStoreView';
 import { SettingsAdminView } from './components/SettingsAdminView';
 import { DebugDrawer } from './components/DebugDrawer';
 import { AiChatView } from './components/AiChatView';
+import { MODEL_APP, OPEN_RECORD_EVENT, OpenRecordDetail, PendingRecord } from './openRecord';
 import { DocsPortalView, SAKA_VERSION } from './components/DocsPortalView';
 import { PrimeWorkspaceView } from './components/PrimeWorkspaceView';
 import { DatabaseManagerView } from './components/DatabaseManagerView';
@@ -113,10 +114,28 @@ export function App() {
   const [layoutMode, setLayoutMode] = useState<'horizontal' | 'vertical'>('horizontal');
   const [activeApp, setActiveApp] = useState<ActiveApp>('home');
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
+  const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(null);
   const [salesTab, setSalesTab] = useState<SalesSubTab>('orders');
   const [invoicingTab, setInvoicingTab] = useState<InvoicingSubTab>('customer');
   const [accountingTab, setAccountingTab] = useState<AccountingSubTab>('dashboard');
   const [debugLevel, setDebugLevel] = useState<DebugLevel>(readInitialDebugLevel);
+  const invoicesRef = useRef<{ id: string; invoiceType: string }[]>([]);
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const { model, id } = (e as CustomEvent<OpenRecordDetail>).detail ?? {};
+      const app = model ? MODEL_APP[model] : undefined;
+      if (!app || !id) return;
+      if (model === 'sale.order') setSalesTab('orders');
+      if (model === 'account.move') {
+        const inv = invoicesRef.current.find((i) => i.id === id);
+        setInvoicingTab(inv?.invoiceType === 'IN_INVOICE' ? 'vendor' : 'customer');
+      }
+      setActiveApp(app as ActiveApp);
+      setPendingRecord({ model, id, nonce: Date.now() });
+    };
+    window.addEventListener(OPEN_RECORD_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_RECORD_EVENT, onOpen);
+  }, []);
   const [debugDrawerOpen, setDebugDrawerOpen] = useState(false);
   const [chatterOpen, setChatterOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
@@ -273,6 +292,7 @@ export function App() {
       setAccounts(coaRes);
       setJournals(jrnRes);
       setInvoices(invRes);
+      invoicesRef.current = invRes;
       setAccDash(accDashRes);
       setBalanceSheet(bsRes);
       setAdminOverview(admRes);
@@ -906,6 +926,7 @@ export function App() {
           {activeApp === 'invoicing' && (
             <InvoicingView
               token={token}
+              openRecord={pendingRecord?.model === 'account.move' ? pendingRecord : null}
               subTab={invoicingTab}
               onChangeSubTab={setInvoicingTab}
               invoices={invoices}
@@ -940,6 +961,7 @@ export function App() {
           {activeApp === 'sales' && (
             <SalesView
               token={token}
+              openRecord={pendingRecord?.model === 'sale.order' ? pendingRecord : null}
               subTab={salesTab}
               onChangeSubTab={setSalesTab}
               orders={salesOrders}
@@ -948,14 +970,14 @@ export function App() {
               warehouses={warehouses}
               debugLevel={debugLevel}
               onRefresh={loadAll}
-              onOpenInvoiceInInvoicing={() => { setActiveApp('invoicing'); setInvoicingTab('customer'); }}
-              onMessage={showMessage}
+                            onMessage={showMessage}
             />
           )}
 
           {activeApp === 'purchase' && (
             <PurchaseView
               token={token}
+              openRecord={pendingRecord?.model === 'purchase.order' ? pendingRecord : null}
               orders={purchaseOrders}
               partners={partners}
               items={items}
@@ -981,6 +1003,7 @@ export function App() {
           {activeApp === 'crm' && (
             <PartnersView
               token={token}
+              openRecord={pendingRecord?.model === 'res.partner' ? pendingRecord : null}
               partners={partners}
               debugLevel={debugLevel}
               onRefresh={loadAll}

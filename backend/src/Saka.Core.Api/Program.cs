@@ -12,6 +12,7 @@ using Saka.Core.Infrastructure.Security;
 using Saka.Modules.Accounting;
 using Saka.Modules.AiChat;
 using Saka.Modules.Attachments;
+using Saka.Modules.Base;
 using Saka.Modules.Commercial;
 using Saka.Modules.Identity;
 using Saka.Modules.Inventory;
@@ -145,7 +146,8 @@ public sealed class Program
             new AccountingModule(),
             new CommercialModule(),
             new AiChatModule(),
-            new AttachmentsModule()
+            new AttachmentsModule(),
+            new BaseOrmModule()
         });
 
         var pluginsDirCfg = builder.Configuration["Plugins:Directory"] ?? "plugins";
