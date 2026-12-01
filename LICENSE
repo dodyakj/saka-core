@@ -1,0 +1,3 @@
+SAKA Core (Open Edition) is dual-licensed under the GNU Lesser General Public License v3.0 (LGPLv3) or the MIT License, at your option, for open-source core modules (`Saka.SharedKernel`, `Saka.Core.*`, `Saka.Modules.*`, and Web Core UI).
+
+Commercial enterprise modules (`Saka.Prime.*`) and encrypted commercial add-ons live in the separate `saka-prime` repository and require a valid RSA-signed `saka-prime.lic` commercial license.

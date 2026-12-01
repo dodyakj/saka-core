@@ -1,0 +1,29 @@
+# .NET & C#
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.db
+*.db-shm
+*.db-wal
+saka-prime.lic
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# Plugins loaded at runtime
+backend/src/Saka.Core.Api/plugins/*.dll
+backend/src/Saka.Core.Api/plugins/*.pdb
+!backend/src/Saka.Core.Api/plugins/.gitkeep
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Built static web assets
+backend/src/Saka.Core.Api/wwwroot/

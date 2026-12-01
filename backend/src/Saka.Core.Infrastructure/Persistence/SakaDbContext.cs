@@ -1,0 +1,245 @@
+using Microsoft.EntityFrameworkCore;
+using Saka.Modules.Accounting.Domain;
+
+namespace Saka.Core.Infrastructure.Persistence;
+
+public sealed class SakaDbContext : DbContext
+{
+    public SakaDbContext(DbContextOptions<SakaDbContext> options) : base(options) { }
+
+    // Identity
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    // Inventory
+    public DbSet<Item> Items => Set<Item>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<StockLedger> StockLedgers => Set<StockLedger>();
+
+    // Accounting
+    public DbSet<ChartOfAccount> ChartOfAccounts => Set<ChartOfAccount>();
+    public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+
+    // Commercial
+    public DbSet<Partner> Partners => Set<Partner>();
+    public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
+    public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
+    public DbSet<DeliveryOrder> DeliveryOrders => Set<DeliveryOrder>();
+    public DbSet<DeliveryOrderLine> DeliveryOrderLines => Set<DeliveryOrderLine>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
+    public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        bool isPostgres = Database.IsNpgsql();
+
+        string? Schema(string schema) => isPostgres ? schema : null;
+
+        // Identity
+        modelBuilder.Entity<Company>(b =>
+        {
+            b.ToTable("companies", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<Branch>(b =>
+        {
+            b.ToTable("branches", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<User>(b =>
+        {
+            b.ToTable("users", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.Email).IsUnique();
+        });
+
+        modelBuilder.Entity<AuditLog>(b =>
+        {
+            b.ToTable("audit_logs", Schema("identity"));
+            b.HasKey(x => x.Id);
+        });
+
+        // Inventory
+        modelBuilder.Entity<Item>(b =>
+        {
+            b.ToTable("items", Schema("inventory"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Sku }).IsUnique();
+            b.Property(x => x.StandardCost).HasPrecision(18, 4);
+            b.Property(x => x.SalesPrice).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<Warehouse>(b =>
+        {
+            b.ToTable("warehouses", Schema("inventory"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.BranchId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<StockBalance>(b =>
+        {
+            b.ToTable("stock_balances", Schema("inventory"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.WarehouseId, x.ItemId }).IsUnique();
+            b.Property(x => x.QtyOnHand).HasPrecision(18, 4);
+            b.Property(x => x.QtyReserved).HasPrecision(18, 4);
+            b.Property(x => x.AverageCost).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<StockLedger>(b =>
+        {
+            b.ToTable("stock_ledgers", Schema("inventory"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.QtyIn).HasPrecision(18, 4);
+            b.Property(x => x.QtyOut).HasPrecision(18, 4);
+            b.Property(x => x.UnitCost).HasPrecision(18, 4);
+            b.Property(x => x.BalanceQty).HasPrecision(18, 4);
+        });
+
+        // Accounting
+        modelBuilder.Entity<ChartOfAccount>(b =>
+        {
+            b.ToTable("chart_of_accounts", Schema("accounting"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<JournalEntry>(b =>
+        {
+            b.ToTable("journal_entries", Schema("accounting"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.TotalDebit).HasPrecision(18, 4);
+            b.Property(x => x.TotalCredit).HasPrecision(18, 4);
+            b.Property(x => x.Status).HasConversion<string>();
+            b.HasMany(x => x.Lines)
+                .WithOne()
+                .HasForeignKey(l => l.JournalEntryId)
+                .OnDelete(DeleteBehavior.Cascade);
+            b.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<JournalLine>(b =>
+        {
+            b.ToTable("journal_lines", Schema("accounting"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Debit).HasPrecision(18, 4);
+            b.Property(x => x.Credit).HasPrecision(18, 4);
+        });
+
+        // Commercial
+        modelBuilder.Entity<Partner>(b =>
+        {
+            b.ToTable("partners", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
+            b.Property(x => x.CreditLimit).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<SalesOrder>(b =>
+        {
+            b.ToTable("sales_orders", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.OrderNumber }).IsUnique();
+            b.Property(x => x.Subtotal).HasPrecision(18, 4);
+            b.Property(x => x.TaxAmount).HasPrecision(18, 4);
+            b.Property(x => x.GrandTotal).HasPrecision(18, 4);
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.SalesOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SalesOrderLine>(b =>
+        {
+            b.ToTable("sales_order_lines", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Qty).HasPrecision(18, 4);
+            b.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            b.Property(x => x.Subtotal).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<DeliveryOrder>(b =>
+        {
+            b.ToTable("delivery_orders", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Number }).IsUnique();
+            b.HasMany(x => x.Items).WithOne().HasForeignKey(l => l.DeliveryOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DeliveryOrderLine>(b =>
+        {
+            b.ToTable("delivery_order_lines", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Qty).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<PurchaseOrder>(b =>
+        {
+            b.ToTable("purchase_orders", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.OrderNumber }).IsUnique();
+            b.Property(x => x.Subtotal).HasPrecision(18, 4);
+            b.Property(x => x.TaxAmount).HasPrecision(18, 4);
+            b.Property(x => x.GrandTotal).HasPrecision(18, 4);
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PurchaseOrderLine>(b =>
+        {
+            b.ToTable("purchase_order_lines", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Qty).HasPrecision(18, 4);
+            b.Property(x => x.UnitCost).HasPrecision(18, 4);
+            b.Property(x => x.Subtotal).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<GoodsReceipt>(b =>
+        {
+            b.ToTable("goods_receipts", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Number }).IsUnique();
+            b.HasMany(x => x.Items).WithOne().HasForeignKey(l => l.GoodsReceiptId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<GoodsReceiptLine>(b =>
+        {
+            b.ToTable("goods_receipt_lines", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Qty).HasPrecision(18, 4);
+            b.Property(x => x.UnitCost).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<Invoice>(b =>
+        {
+            b.ToTable("invoices", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Subtotal).HasPrecision(18, 4);
+            b.Property(x => x.TaxAmount).HasPrecision(18, 4);
+            b.Property(x => x.GrandTotal).HasPrecision(18, 4);
+        });
+
+        // SQLite tidak mendukung ORDER BY DateTimeOffset secara native tanpa converter
+        if (!isPostgres)
+        {
+            var dtoConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.DateTimeOffsetToBinaryConverter();
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                foreach (var property in entityType.GetProperties())
+                {
+                    if (property.ClrType == typeof(DateTimeOffset) || property.ClrType == typeof(DateTimeOffset?))
+                    {
+                        property.SetValueConverter(dtoConverter);
+                    }
+                }
+            }
+        }
+    }
+}

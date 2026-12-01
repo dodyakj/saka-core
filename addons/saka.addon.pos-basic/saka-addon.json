@@ -1,0 +1,15 @@
+{
+  "id": "saka.addon.pos-basic",
+  "name": "SAKA POS Retail Dasar",
+  "version": "1.0.0",
+  "minCoreVersion": "1.0.0",
+  "requiredEdition": "CORE",
+  "category": "Sales",
+  "license": "MIT",
+  "author": "SAKA Community",
+  "description": "Kasir retail sederhana dengan sinkronisasi stok gudang real-time dan cetak struk thermal.",
+  "schemaName": "addon_pos",
+  "dependencies": ["saka.core.identity", "saka.core.inventory", "saka.core.commercial"],
+  "permissions": ["sales.order.read", "sales.order.write", "inventory.stock.read"],
+  "uiSlots": ["sidebar.sales", "invoice.actions.print"]
+}

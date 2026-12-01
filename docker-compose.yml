@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: saka-postgres
+    environment:
+      POSTGRES_DB: saka_erp
+      POSTGRES_USER: saka
+      POSTGRES_PASSWORD: saka_dev_password_change_me
+    ports:
+      - "5432:5432"
+    volumes:
+      - saka_pgdata:/var/lib/postgresql/data
+      - ./database/postgres/001_core_schema.sql:/docker-entrypoint-initdb.d/001_core_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saka -d saka_erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: saka-redis
+    ports:
+      - "6379:6379"
+
+  saka-core-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: saka-core-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__Provider: Postgres
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=saka_erp;Username=saka;Password=saka_dev_password_change_me"
+      Plugins__AddonsDirectory: "addons"
+      Jwt__Secret: "CHANGE_THIS_IN_PRODUCTION_SAKA_JWT_SECRET_64_CHARS_MINIMUM_KEY!"
+    ports:
+      - "5080:5080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+volumes:
+  saka_pgdata:

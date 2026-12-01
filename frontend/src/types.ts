@@ -1,0 +1,227 @@
+export interface LoginResponse {
+  accessToken: string;
+  expiresInSeconds: number;
+  user: {
+    id: string;
+    email: string;
+    fullName: string;
+    role: string;
+    companyId: string;
+    companyCode: string;
+    companyName: string;
+    branchId: string;
+    branchName: string;
+  };
+}
+
+export interface ErpAppDescriptor {
+  id: string;
+  name: string;
+  category: string;
+  edition: 'CORE' | 'PRIME';
+  featureCode: string;
+  description: string;
+  odooEquivalent: string;
+  isFreeInCore: boolean;
+  isActive: boolean;
+  route: string;
+}
+
+export interface DashboardSummary {
+  edition: 'CORE' | 'PRIME';
+  salesTotal: number;
+  purchaseTotal: number;
+  stockValue: number;
+  salesCount: number;
+  purchaseCount: number;
+  postedJournals: number;
+  itemCount: number;
+}
+
+export interface Partner {
+  id: string;
+  code: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  isCustomer: boolean;
+  isSupplier: boolean;
+  creditLimit: number;
+  paymentTermsDays: number;
+}
+
+export interface Warehouse {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface Item {
+  id: string;
+  sku: string;
+  name: string;
+  itemType: string;
+  uom: string;
+  costingMethod: string;
+  standardCost: number;
+  salesPrice: number;
+}
+
+export interface StockBalanceRow {
+  id: string;
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  itemId: string;
+  sku: string;
+  itemName: string;
+  uom: string;
+  salesPrice: number;
+  qtyOnHand: number;
+  qtyReserved: number;
+  averageCost: number;
+  stockValue: number;
+  rowVersion: number;
+}
+
+export interface StockLedgerRow {
+  id: string;
+  transactionDate: string;
+  referenceType: string;
+  referenceNo: string;
+  warehouseName: string;
+  sku: string;
+  itemName: string;
+  qtyIn: number;
+  qtyOut: number;
+  unitCost: number;
+  balanceQty: number;
+}
+
+export interface SalesOrderLineDto {
+  id: string;
+  itemId: string;
+  sku: string;
+  itemName: string;
+  uom: string;
+  qty: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface SalesOrderDto {
+  id: string;
+  orderNumber: string;
+  orderDate: string;
+  partnerId: string;
+  partnerName: string;
+  warehouseId: string;
+  status: string;
+  subtotal: number;
+  taxAmount: number;
+  grandTotal: number;
+  deliveryOrder?: {
+    id: string;
+    number: string;
+    status: string;
+    journalEntryId?: string;
+  } | null;
+  lines: SalesOrderLineDto[];
+}
+
+export interface PurchaseOrderLineDto {
+  id: string;
+  itemId: string;
+  sku: string;
+  itemName: string;
+  uom: string;
+  qty: number;
+  unitCost: number;
+  subtotal: number;
+}
+
+export interface PurchaseOrderDto {
+  id: string;
+  orderNumber: string;
+  orderDate: string;
+  partnerId: string;
+  partnerName: string;
+  warehouseId: string;
+  status: string;
+  subtotal: number;
+  taxAmount: number;
+  grandTotal: number;
+  goodsReceipt?: {
+    id: string;
+    number: string;
+    status: string;
+    journalEntryId?: string;
+  } | null;
+  lines: PurchaseOrderLineDto[];
+}
+
+export interface ChartOfAccount {
+  id: string;
+  code: string;
+  name: string;
+  accountType: string;
+  isReconcilable: boolean;
+}
+
+export interface JournalEntryDto {
+  id: string;
+  journalNumber: string;
+  postingDate: string;
+  referenceDoc?: string;
+  description?: string;
+  status: string;
+  totalDebit: number;
+  totalCredit: number;
+  lines: {
+    id: string;
+    accountId: string;
+    debit: number;
+    credit: number;
+    description?: string;
+  }[];
+}
+
+export interface InvoiceDto {
+  id: string;
+  invoiceType: string;
+  invoiceNumber: string;
+  partnerName: string;
+  invoiceDate: string;
+  dueDate: string;
+  subtotal: number;
+  taxAmount: number;
+  grandTotal: number;
+  status: string;
+}
+
+export interface AddonDto {
+  id: string;
+  name: string;
+  version: string;
+  minCoreVersion: string;
+  requiredEdition: string;
+  category: string;
+  license: string;
+  author: string;
+  description: string;
+  schemaName: string;
+  dependencies: string[];
+  permissions: string[];
+  uiSlots: string[];
+  isEligible: boolean;
+}
+
+export interface SecurityPolicyDto {
+  policyVersion: string;
+  contact: string;
+  triageSlaHours: number;
+  referenceStandard: string;
+  hardeningControls: string[];
+  inScopeCveCategories: string[];
+  nonQualifyingCategories: string[];
+}
