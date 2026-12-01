@@ -44,6 +44,11 @@ public sealed class SakaModelAttribute(string name, string description) : Attrib
     public string? Order { get; init; }
     public string? ReadPermission { get; init; }
     public string? WritePermission { get; init; }
+    /// <summary>
+    /// Allow generic create/write/unlink through /api/orm. Keep false for models whose business
+    /// logic (numbering, state machine, accounting) lives in dedicated endpoints.
+    /// </summary>
+    public bool AllowGenericWrite { get; init; }
 }
 
 public enum FieldType

@@ -101,13 +101,14 @@ public sealed class UserGroup
 // ==========================================
 // 2. INVENTORY & WAREHOUSE
 // ==========================================
-[SakaModel("product.product", "Product", CodeField = nameof(Sku), ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write")]
+[SakaModel("product.product", "Product", CodeField = nameof(Sku), ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write", AllowGenericWrite = true)]
 public sealed class Item
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
     [Char("Internal Reference", Required = true)]
     public string Sku { get; set; } = string.Empty;
+    [Char("Product Name", Required = true)]
     public string Name { get; set; } = string.Empty;
     [Selection("Product Type", "STORABLE:Storable", "CONSUMABLE:Consumable", "SERVICE:Service")]
     public string ItemType { get; set; } = "STORABLE"; // STORABLE, CONSUMABLE, SERVICE
@@ -124,7 +125,7 @@ public sealed class Item
     public Guid CogsAccountId { get; set; }
 }
 
-[SakaModel("stock.warehouse", "Warehouse", CodeField = nameof(Code), ReadPermission = "inventory.stock.read")]
+[SakaModel("stock.warehouse", "Warehouse", CodeField = nameof(Code), ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write", AllowGenericWrite = true)]
 public sealed class Warehouse
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -132,6 +133,7 @@ public sealed class Warehouse
     [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
     public string Code { get; set; } = string.Empty;
+    [Char("Warehouse", Required = true)]
     public string Name { get; set; } = string.Empty;
 }
 
@@ -242,12 +244,14 @@ public sealed class StockLedger
 // ==========================================
 // 3. ACCOUNTING
 // ==========================================
-[SakaModel("account.account", "Account", CodeField = nameof(Code), Order = "Code", ReadPermission = "accounting.journal.read")]
+[SakaModel("account.account", "Account", CodeField = nameof(Code), Order = "Code", ReadPermission = "accounting.journal.read", WritePermission = "accounting.journal.write", AllowGenericWrite = true)]
 public sealed class ChartOfAccount
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
+    [Char("Code", Required = true)]
     public string Code { get; set; } = string.Empty;
+    [Char("Account Name", Required = true)]
     public string Name { get; set; } = string.Empty;
     [Selection("Type", "ASSET:Asset", "LIABILITY:Liability", "EQUITY:Equity", "REVENUE:Income", "EXPENSE:Expense")]
     public string AccountType { get; set; } = "ASSET"; // ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE
@@ -259,12 +263,14 @@ public sealed class ChartOfAccount
 // ==========================================
 // 4. COMMERCIAL (SALES, PURCHASE, INVOICES)
 // ==========================================
-[SakaModel("res.partner", "Contact", CodeField = nameof(Code), ReadPermission = "partners.read", WritePermission = "partners.write")]
+[SakaModel("res.partner", "Contact", CodeField = nameof(Code), ReadPermission = "partners.read", WritePermission = "partners.write", AllowGenericWrite = true)]
 public sealed class Partner
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
+    [Char("Reference", Required = true)]
     public string Code { get; set; } = string.Empty;
+    [Char("Name", Required = true)]
     public string Name { get; set; } = string.Empty;
     public string? Email { get; set; }
     public string? Phone { get; set; }

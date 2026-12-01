@@ -44,7 +44,8 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Home: ikon ramping, label saat hover, drag-drop urutan (animasi geser, tersimpan per browser) | ✅ | ✅ | ⬜ | ✅ |
 | SAKA ORM: atribut field Odoo (m2o, o2m, m2m, selection, monetary…), registry 15 model, API fields_get / name_search / name_get / read, filter company + izin | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
 | Many2one klik → buka record (Customer/Vendor/Partner), smart button Invoice, Source Document → SO/PO | ✅ | ✅ (m2o & smart button), 🟡 Source Document butuh backend baru | ⬜ | 🟡 |
-| ORM lanjutan: search_read + domain, read_group, create/write/unlink, computed/onchange/constrains, view generik dari fields_get | ⬜ | ⬜ | ⬜ | ⬜ |
+| ORM tahap 2: search_read + domain Odoo, search_count, read_group (granularitas tanggal), create/write/unlink (validasi required/selection/m2o, hooks, ondelete restrict, audit, all-or-nothing) | ✅ | ✅ 8 unit test + smoke HTTP | ✅ | 🟡 butuh restart backend |
+| ORM tahap 3: command o2m/m2m, archive/copy, view generik dari fields_get | ⬜ | ⬜ | ⬜ | ⬜ |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |
 | Code-splitting bundle (1,78 MB → < 500 KB/chunk) | ⬜ | ⬜ | ⬜ | ⬜ |

@@ -61,18 +61,89 @@ or ApiKey are **never** exposed.
 
 ## Base API (`/api/orm`, JWT required)
 
-| Odoo RPC                | SAKA endpoint                                  | Result |
-|-------------------------|------------------------------------------------|--------|
-| `ir.model` list         | `GET /api/orm/models`                          | model, name, field count, rec_name |
-| `fields_get()`          | `GET /api/orm/{model}/fields_get`              | `{ field: { type, string, required, readonly, relation, relation_field, selection } }` |
-| `name_search(name)`     | `GET /api/orm/{model}/name_search?name=&limit=`| `[{ id, display_name }]` (ilike on rec name + code) |
-| `name_get(ids)`         | `GET /api/orm/{model}/name_get?ids=a,b`        | `[{ id, display_name }]` |
-| `read([id])`            | `GET /api/orm/{model}/{id}`                    | values; many2one = `[id, display_name]`, one2many = `[ids]` |
+| Odoo                     | SAKA endpoint                                   | Body / result |
+|--------------------------|-------------------------------------------------|---------------|
+| `ir.model`               | `GET /api/orm/models`                           | model, name, fields, rec_name, writable |
+| `fields_get()`           | `GET /api/orm/{model}/fields_get`               | `{ field: { type, string, required, readonly, store, relation, relation_field, selection } }` |
+| `name_search(name)`      | `GET /api/orm/{model}/name_search?name=&limit=` | `[{ id, display_name }]` |
+| `name_get(ids)`          | `GET /api/orm/{model}/name_get?ids=a,b`         | `[{ id, display_name }]` |
+| `read([id])`             | `GET /api/orm/{model}/{id}?fields=a,b`          | values (many2one = `[id, name]`, one2many = `[ids]`) |
+| `search_read()`          | `POST /api/orm/{model}/search_read`             | `{ domain, fields, limit, offset, order }` → records |
+| `search_count()`         | `POST /api/orm/{model}/search_count`            | `{ domain }` → number |
+| `read_group()`           | `POST /api/orm/{model}/read_group`              | `{ domain, groupby: ["partner_id", "order_date:month"], fields: ["grand_total"] }` → `[{ groupby…, __count, sums }]` |
+| `create(vals)`           | `POST /api/orm/{model}/create`                  | `{ values: {…} }` → `{ id }` |
+| `write(vals)`            | `POST /api/orm/{model}/write`                   | `{ ids: […], values: {…} }` → `{ updated }` |
+| `unlink()`               | `POST /api/orm/{model}/unlink`                  | `{ ids: […] }` → `{ deleted }` |
 
-Rules:
-- Every query is filtered on `CompanyId` = the user's company (multi-company record rule).
-- `ReadPermission` is enforced. A model without one (e.g. `res.users`) only allows
-  `name_get` / `name_search`, never `read`.
+### Domain
+
+Odoo Polish notation, with an implicit AND:
+
+```json
+["|", ["status", "=", "CONFIRMED"], ["partner_id.name", "ilike", "garuda"]]
+[["order_date", ">=", "2026-01-01"], ["grand_total", ">", 50000000], "!", ["status", "in", ["CANCELLED"]]]
+```
+
+- Operators: `=` `!=` `>` `>=` `<` `<=` `in` `not in` `like` `not like` `ilike` `not ilike` `=like` `=ilike`.
+  `like`/`ilike` = contains; `=like`/`=ilike` = exact match, with no `%` wildcards yet.
+- Prefixes: `&` (AND), `|` (OR), `!` (NOT).
+- Dotted many2one paths (`partner_id.name`, up to 3 levels) become company-scoped subqueries.
+- `false` / `null` means empty (e.g. `["parent_id", "=", false]`).
+- Max 64 terms. Non-stored (computed) fields cannot be searched or sorted.
+- `order`: `"grand_total desc, order_number"`.
+- `read_group` granularity for date fields: `:day` `:week` `:month` `:quarter` `:year`.
+
+### Writes — safe by default
+
+- Only models with `AllowGenericWrite = true` can go through create, write or unlink.
+  Currently that is `res.partner`, `product.product`, `stock.warehouse` and `account.account`.
+  Models with business logic (`sale.order`, `account.move`, journals) must use their module's endpoint, so
+  numbering, state machines and accounting cannot be bypassed.
+- These cannot be written: `id`, `company_id` (forced to the user's company), readonly fields,
+  non-stored fields, and one2many/many2many (commands `(0,0,vals)` are not supported yet).
+- Validation:
+  - Required fields.
+  - Selection values must be in their options.
+  - A many2one must point to an existing record in the same company.
+  - Model hooks.
+- `unlink` follows `ondelete="restrict"`: a record still referenced by another model gets **409**.
+- Writes are all-or-nothing. Every create, write and unlink is recorded in `AuditLogs` (`ORM_CREATE/WRITE/UNLINK`).
+
+### Hooks (`@api.onchange` / `@api.constrains` / `@api.ondelete`)
+
+```csharp
+public sealed class PartnerHooks : ModelHooks<Partner>
+{
+    public override string Model => "res.partner";
+
+    public override void OnChange(Partner p, IReadOnlySet<string> changed)          // onchange / stored compute
+    {
+        if (changed.Contains("code")) p.Code = p.Code.Trim().ToUpperInvariant();
+    }
+
+    public override async Task<IReadOnlyList<string>> ConstrainsAsync(               // constrains
+        Partner p, IQueryable<Partner> others, CancellationToken ct) =>
+        await others.AnyAsync(o => o.Id != p.Id && o.Code == p.Code, ct) ? ["Kode partner sudah dipakai."] : [];
+
+    public override Task<string?> BeforeUnlinkAsync(Partner p, CancellationToken ct) // ondelete
+        => Task.FromResult<string?>(null);
+}
+// services.AddSingleton<IModelHooks, PartnerHooks>();
+```
+
+Computed (non-stored) field: a plain getter, e.g. `public decimal Margin => SalesPrice - StandardCost;`.
+It appears in `read` / `search_read` but is not searchable or writable.
+
+### C# usage (inside a module)
+
+```csharp
+var m = orm.Model("res.partner");
+var rows = await orm.SearchAsync(m, domain, limit: 80, offset: 0, order: "name", tracking: false, ct);
+var data = await orm.FormatAsync(m, rows, ["name", "email"], ct);
+```
+
+Errors are returned as `{ "error": "…" }` with status 400 (invalid input), 403 (permission or model),
+404 (unknown model or record) or 409 (constraint, restrict).
 
 ## Web client
 
@@ -90,8 +161,8 @@ Rules:
 
 ## Next steps (roadmap)
 
-- `search_read` with domain (`[('state','=','sale')]`), `read_group`, `create` / `write` / `unlink`
-- `@api.depends` computed fields, `@api.onchange`, `@api.constrains` as C# hooks
+- One2many/many2many write commands (`(0,0,vals)`, `(1,id,vals)`, `(2,id)`, `(6,0,ids)`)
+- `active` field + archive/unarchive, `copy()` (duplicate)
 - Many2many relation tables + EF mapping generator
 - Generic form/list views rendered from `fields_get` (no-code / SAKA Studio)
 - Field-level access (groups) and record rules beyond company

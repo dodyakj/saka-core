@@ -13,7 +13,11 @@ public sealed record FieldInfo(
     string? Help,
     string? Relation,
     string? InverseName,
-    IReadOnlyList<(string Key, string Label)>? Selection);
+    IReadOnlyList<(string Key, string Label)>? Selection)
+{
+    /// <summary>Stored in DB (has a setter). Non-stored = computed getter: not searchable/sortable/writable.</summary>
+    public bool Stored => Property.SetMethod is not null;
+}
 
 public sealed class ModelInfo
 {
@@ -26,6 +30,7 @@ public sealed class ModelInfo
     public string? Order { get; init; }
     public string? ReadPermission { get; init; }
     public string? WritePermission { get; init; }
+    public bool AllowGenericWrite { get; init; }
     public required IReadOnlyDictionary<string, FieldInfo> Fields { get; init; }
 
     /// <summary>Odoo display_name: "[CODE] Name" or rec name.</summary>
@@ -137,6 +142,7 @@ public sealed class ModelRegistry
             Order = attr.Order,
             ReadPermission = attr.ReadPermission,
             WritePermission = attr.WritePermission,
+            AllowGenericWrite = attr.AllowGenericWrite,
             Fields = fields
         };
     }

@@ -21,7 +21,7 @@ Urutan prioritas: **P1** = inti ERP (wajib untuk rilis 1.0) · **P2** = operasio
 - [ ] **P1** Breadcrumb & New / Save / Discard / Action (archive, duplicate, delete, export, import)
 - [ ] **P1** Chatter di setiap dokumen: log note, kirim pesan, followers, activity
 - [x] **P1** Attachments (`ir.attachment`): MinIO/S3 via `SAKA_MINIO_*`, fallback filestore lokal; di form SO, PO, Invoice
-- [~] **P1** SAKA ORM ala Odoo di C# (`docs/ORM.md`): atribut `[SakaModel]`, Char/Text/Integer/Float/Monetary/Boolean/Date/Datetime/Selection/Many2One/One2Many/Many2Many; API fields_get, name_search, name_get, read — search_read/domain, read_group, create/write/unlink, computed fields belum
+- [~] **P1** SAKA ORM ala Odoo di C# (`docs/ORM.md`): atribut `[SakaModel]`, Char/Text/Integer/Float/Monetary/Boolean/Date/Datetime/Selection/Many2One/One2Many/Many2Many; API fields_get, name_search, name_get, read, search_read + domain (&, |, !, path many2one), search_count, read_group, create/write/unlink (validasi, hooks onchange/constrains/ondelete, restrict, audit) — command one2many/many2many & view generik belum
 - [x] **P1** Many2one bisa diklik (→) ke record tujuan; smart button Invoice & Source Document membuka record
 - [ ] **P1** Import / export CSV-XLSX di semua list view
 - [ ] **P1** Record rules (multi-company, own documents)
