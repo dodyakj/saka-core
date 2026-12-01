@@ -11,17 +11,16 @@ import {
   Tag
 } from 'antd';
 import {
-  AppstoreOutlined,
   CheckOutlined,
   CloseOutlined,
   DeleteOutlined,
   InboxOutlined,
   PlusOutlined,
-  SplitCellsOutlined,
-  UnorderedListOutlined
+  SplitCellsOutlined
 } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
+import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
   OdooAutosaveControls,
@@ -67,8 +66,6 @@ export const PurchaseView: React.FC<Props> = ({
   onRefresh,
   onMessage
 }) => {
-  const [search, setSearch] = useState('');
-  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [splitView, setSplitView] = useState(false);
@@ -393,17 +390,97 @@ export const PurchaseView: React.FC<Props> = ({
     }
   };
 
-  const listData = orders.filter((o) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return o.orderNumber.toLowerCase().includes(q) || o.partnerName.toLowerCase().includes(q);
-  });
-
   const liveSubtotal = gridLines.reduce((acc, l) => acc + (Number(l.qty) || 0) * (Number(l.unitAmount) || 0), 0);
   const liveTax = Math.round(liveSubtotal * 0.11);
   const liveGrandTotal = liveSubtotal + liveTax;
   const activeStatus = selected?.status ?? 'DRAFT';
   const partnerName = partners.find((p) => p.id === partnerId)?.name ?? selected?.partnerName ?? '-';
+
+  const openRecord = (o: PurchaseOrderDto) => {
+    setIsCreatingNew(false);
+    setDirtyVersion(0);
+    setSaveStatus('idle');
+    setSelectedId(o.id);
+  };
+  const stageLabel = (o: PurchaseOrderDto) =>
+    o.status === 'DRAFT' ? 'RFQ' : o.status === 'CONFIRMED' ? 'Purchase Order' : o.status === 'RECEIVED' ? 'Received' : o.status === 'CANCELLED' ? 'Cancelled' : o.status;
+  const monthOf = (d: string) => new Date(d).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+  if (!inFormView) {
+    return (
+      <OdooListView<PurchaseOrderDto>
+        viewId="purchase-orders"
+        title="Requests for Quotation"
+        records={orders}
+        rowKey={(o) => o.id}
+        onNew={openNewInline}
+        onOpen={openRecord}
+        kanbanGroupBy="stage"
+        debugTag={debugLevel !== 'off' ? <Tag color="geekblue" className="font-mono text-[10px]">model: purchase.order</Tag> : undefined}
+        searchFields={[
+          { key: 'number', label: 'Reference', value: (o) => o.orderNumber },
+          { key: 'vendor', label: 'Vendor', value: (o) => o.partnerName },
+          { key: 'product', label: 'Product', value: (o) => o.lines.map((l) => `${l.sku} ${l.itemName}`).join(' ') }
+        ]}
+        filters={[
+          { key: 'rfq', label: 'RFQs', group: 'state', predicate: (o) => o.status === 'DRAFT' },
+          { key: 'po', label: 'Purchase Orders', group: 'state', predicate: (o) => o.status === 'CONFIRMED' || o.status === 'RECEIVED' },
+          { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (o) => o.status === 'CANCELLED' },
+          { key: 'to_receive', label: 'Waiting Receipt', group: 'receipt', predicate: (o) => o.status === 'CONFIRMED' && o.goodsReceipt?.status !== 'POSTED' },
+          { key: 'received', label: 'Received', group: 'receipt', predicate: (o) => o.goodsReceipt?.status === 'POSTED' },
+          { key: 'this_month', label: 'Bulan ini', group: 'date', predicate: (o) => o.orderDate.slice(0, 7) === new Date().toISOString().slice(0, 7) }
+        ]}
+        groupBys={[
+          { key: 'stage', label: 'Status', value: stageLabel },
+          { key: 'vendor', label: 'Vendor', value: (o) => o.partnerName },
+          { key: 'month', label: 'Order Date: Bulan', value: (o) => monthOf(o.orderDate) }
+        ]}
+        columns={[
+          { key: 'number', title: 'Reference', value: (o) => o.orderNumber, render: (o) => <span className="font-mono font-bold text-[#00A1FF]">{o.orderNumber}</span> },
+          { key: 'date', title: 'Order Date', value: (o) => o.orderDate, render: (o) => <span className="font-mono">{o.orderDate}</span> },
+          { key: 'vendor', title: 'Vendor', value: (o) => o.partnerName, render: (o) => <span className="font-medium">{o.partnerName}</span> },
+          { key: 'untaxed', title: 'Untaxed', align: 'right', optional: 'hide', sum: true, value: (o) => o.subtotal, render: (o) => <span className="font-mono">Rp {formatIDR(o.subtotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+          { key: 'total', title: 'Total', align: 'right', sum: true, value: (o) => o.grandTotal, render: (o) => <span className="font-mono font-bold">Rp {formatIDR(o.grandTotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+          { key: 'status', title: 'Status', value: (o) => o.status, render: (o) => <Tag color={STATUS_COLOR[o.status] ?? 'default'} className="m-0 rounded-full">{stageLabel(o)}</Tag> },
+          {
+            key: 'receipt',
+            title: 'Receipt',
+            value: (o) => o.goodsReceipt?.number ?? '',
+            render: (o) =>
+              o.goodsReceipt ? (
+                <Tag color={o.goodsReceipt.status === 'POSTED' ? 'green' : 'blue'} className="m-0">{o.goodsReceipt.number}</Tag>
+              ) : (
+                <span className="text-[#5A6A85] text-xs">—</span>
+              )
+          }
+        ]}
+        kanbanCard={(o) => (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-mono font-bold text-xs text-[#00A1FF]">{o.orderNumber}</span>
+              <span className="font-mono font-bold text-xs tabular-nums">Rp {formatIDR(o.grandTotal)}</span>
+            </div>
+            <div className="text-[13px] font-semibold">{o.partnerName}</div>
+            <div className="flex items-center justify-between text-[11px] text-[#5A6A85]">
+              <span className="font-mono">{o.orderDate}</span>
+              {o.goodsReceipt && <Tag color={o.goodsReceipt.status === 'POSTED' ? 'green' : 'blue'} className="m-0 text-[10px]">{o.goodsReceipt.number}</Tag>}
+            </div>
+          </div>
+        )}
+        actions={[
+          {
+            key: 'delete',
+            label: 'Delete (Draft / Cancelled)',
+            danger: true,
+            confirm: 'Hapus RFQ Draft/Cancelled dari {n} terpilih?',
+            onClick: async (rows) => {
+              for (const r of rows.filter((x) => x.status === 'DRAFT' || x.status === 'CANCELLED')) await handleDelete(r.id);
+            }
+          }
+        ]}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -435,22 +512,6 @@ export const PurchaseView: React.FC<Props> = ({
         </Space>
 
         <Space wrap size="small">
-          {!inFormView ? (
-            <>
-              <Input.Search
-                allowClear
-                size="small"
-                placeholder="Search PO or vendor..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ width: 210 }}
-              />
-              <div className="inline-flex rounded-full border border-[#E0E6EB] dark:border-slate-700 p-0.5">
-                <Button size="small" type={viewMode === 'list' ? 'primary' : 'text'} shape="circle" icon={<UnorderedListOutlined />} onClick={() => setViewMode('list')} />
-                <Button size="small" type={viewMode === 'kanban' ? 'primary' : 'text'} shape="circle" icon={<AppstoreOutlined />} onClick={() => setViewMode('kanban')} />
-              </div>
-            </>
-          ) : (
             <Button
               size="small"
               shape="round"
@@ -460,94 +521,8 @@ export const PurchaseView: React.FC<Props> = ({
             >
               Vendor Proforma Split
             </Button>
-          )}
         </Space>
       </div>
-
-      {!inFormView && viewMode === 'list' && (
-        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={listData}
-            onRow={(record) => ({
-              onClick: () => {
-                setIsCreatingNew(false);
-                setDirtyVersion(0);
-                setSaveStatus('idle');
-                setSelectedId(record.id);
-              },
-              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
-            })}
-            columns={[
-              { title: 'Reference', dataIndex: 'orderNumber', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
-              { title: 'Order Date', dataIndex: 'orderDate', render: (v) => <span className="font-mono">{v}</span> },
-              { title: 'Vendor', dataIndex: 'partnerName', render: (v) => <span className="font-medium">{v}</span> },
-              { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-              { title: 'Status', dataIndex: 'status', render: (v) => <Tag color={STATUS_COLOR[v] ?? 'default'}>{v}</Tag> },
-              {
-                title: 'Receipt',
-                render: (_, row) =>
-                  row.goodsReceipt ? (
-                    <Tag color={row.goodsReceipt.status === 'POSTED' ? 'green' : 'blue'}>{row.goodsReceipt.number}</Tag>
-                  ) : (
-                    '-'
-                  )
-              },
-              {
-                title: 'Actions',
-                align: 'right',
-                render: (_, row) => (
-                  <Space size="small" onClick={(e) => e.stopPropagation()}>
-                    {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
-                      <Popconfirm title={`Hapus ${row.orderNumber}?`} onConfirm={() => void handleDelete(row.id)}>
-                        <Button size="small" danger icon={<DeleteOutlined />} />
-                      </Popconfirm>
-                    )}
-                  </Space>
-                )
-              }
-            ]}
-          />
-        </div>
-      )}
-
-      {!inFormView && viewMode === 'kanban' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {(['DRAFT', 'CONFIRMED', 'RECEIVED'] as const).map((stage) => {
-            const stageOrders = listData.filter((o) => o.status === stage);
-            return (
-              <div key={stage} className="mm-card bg-white/80 dark:bg-[#1A2537]/80 p-3 space-y-2.5">
-                <div className="flex items-center justify-between px-1 pb-2 border-b border-[#E0E6EB] dark:border-slate-700/60">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#5A6A85] dark:text-slate-300">
-                    {stage === 'DRAFT' ? 'RFQ (Draft)' : stage === 'CONFIRMED' ? 'Purchase Order' : 'Received'}
-                  </span>
-                  <Tag color={STATUS_COLOR[stage]}>{stageOrders.length}</Tag>
-                </div>
-                {stageOrders.map((ord) => (
-                  <div
-                    key={ord.id}
-                    onClick={() => {
-                      setIsCreatingNew(false);
-                      setDirtyVersion(0);
-                      setSaveStatus('idle');
-                      setSelectedId(ord.id);
-                    }}
-                    className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-[#E0E6EB] dark:border-slate-700 hover:border-[#00A1FF] cursor-pointer shadow-xs transition space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-xs text-[#00A1FF]">{ord.orderNumber}</span>
-                      <span className="font-mono font-bold text-xs tabular-nums">Rp {formatIDR(ord.grandTotal)}</span>
-                    </div>
-                    <div className="text-xs font-semibold text-[#111C2D] dark:text-slate-100">{ord.partnerName}</div>
-                    <div className="text-[11px] font-mono text-[#5A6A85] dark:text-slate-400">{ord.orderDate}</div>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       {inFormView && (
         <div className={splitView ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'max-w-5xl mx-auto space-y-3'}>

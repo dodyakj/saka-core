@@ -6,12 +6,12 @@ import {
   InputNumber,
   Popconfirm,
   Space,
-  Table,
   Tag
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Partner } from '../types';
+import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
   OdooAutosaveControls,
@@ -28,8 +28,6 @@ interface Props {
 }
 
 export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onRefresh, onMessage }) => {
-  const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState<'ALL' | 'CUSTOMER' | 'SUPPLIER'>('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
 
@@ -248,15 +246,89 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
     }
   };
 
-  const filtered = partners.filter((p) => {
-    if (filterType === 'CUSTOMER' && !p.isCustomer) return false;
-    if (filterType === 'SUPPLIER' && !p.isSupplier) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
-    }
-    return true;
-  });
+  const openRecord = (p: Partner) => {
+    setIsCreatingNew(false);
+    setDirtyVersion(0);
+    setSaveStatus('idle');
+    setSelectedId(p.id);
+  };
+
+  if (!inFormView) {
+    return (
+      <OdooListView<Partner>
+        viewId="contacts"
+        title="Contacts"
+        records={partners}
+        rowKey={(p) => p.id}
+        onNew={openNewInline}
+        onOpen={openRecord}
+        defaultView="kanban"
+        debugTag={debugLevel !== 'off' ? <Tag color="geekblue" className="font-mono text-[10px]">model: res.partner</Tag> : undefined}
+        searchFields={[
+          { key: 'name', label: 'Name', value: (p) => p.name },
+          { key: 'code', label: 'Code', value: (p) => p.code },
+          { key: 'email', label: 'Email', value: (p) => p.email },
+          { key: 'phone', label: 'Phone', value: (p) => p.phone }
+        ]}
+        filters={[
+          { key: 'customer', label: 'Customers', group: 'role', predicate: (p) => p.isCustomer },
+          { key: 'vendor', label: 'Vendors', group: 'role', predicate: (p) => p.isSupplier },
+          { key: 'has_email', label: 'Punya Email', group: 'contact', predicate: (p) => !!p.email },
+          { key: 'no_email', label: 'Tanpa Email', group: 'contact', predicate: (p) => !p.email }
+        ]}
+        groupBys={[
+          { key: 'role', label: 'Tipe', value: (p) => (p.isCustomer && p.isSupplier ? 'Customer & Vendor' : p.isCustomer ? 'Customer' : p.isSupplier ? 'Vendor' : 'Lainnya') },
+          { key: 'terms', label: 'Payment Terms', value: (p) => `${p.paymentTermsDays} hari` }
+        ]}
+        columns={[
+          { key: 'code', title: 'Code', value: (p) => p.code, render: (p) => <span className="font-mono font-bold text-[#00A1FF]">{p.code}</span> },
+          { key: 'name', title: 'Name', value: (p) => p.name, render: (p) => <span className="font-medium">{p.name}</span> },
+          {
+            key: 'type',
+            title: 'Type',
+            sortable: false,
+            render: (p) => (
+              <Space size={4}>
+                {p.isCustomer && <Tag color="blue" className="m-0">Customer</Tag>}
+                {p.isSupplier && <Tag color="gold" className="m-0">Vendor</Tag>}
+              </Space>
+            )
+          },
+          { key: 'email', title: 'Email', value: (p) => p.email ?? '' },
+          { key: 'phone', title: 'Phone', value: (p) => p.phone ?? '', optional: 'hide' },
+          { key: 'credit', title: 'Credit Limit', align: 'right', sum: true, value: (p) => p.creditLimit, render: (p) => <span className="font-mono">Rp {formatIDR(p.creditLimit)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+          { key: 'terms', title: 'Terms', align: 'right', value: (p) => p.paymentTermsDays, render: (p) => `${p.paymentTermsDays} Days` }
+        ]}
+        kanbanCard={(p) => (
+          <div className="flex gap-3">
+            <div className="w-11 h-11 shrink-0 rounded-xl bg-gradient-to-br from-[#00A1FF] to-[#8965E5] text-white font-bold flex items-center justify-center">
+              {p.name.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-semibold text-[13px] truncate">{p.name}</div>
+              <div className="text-[11px] text-[#5A6A85] font-mono">{p.code}</div>
+              {p.email && <div className="text-[11px] text-[#5A6A85] truncate">{p.email}</div>}
+              <Space size={4} className="pt-1">
+                {p.isCustomer && <Tag color="blue" className="m-0 text-[10px]">Customer</Tag>}
+                {p.isSupplier && <Tag color="gold" className="m-0 text-[10px]">Vendor</Tag>}
+              </Space>
+            </div>
+          </div>
+        )}
+        actions={[
+          {
+            key: 'delete',
+            label: 'Delete',
+            danger: true,
+            confirm: 'Hapus {n} partner terpilih?',
+            onClick: async (rows) => {
+              for (const r of rows) await handleDelete(r.id);
+            }
+          }
+        ]}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -286,74 +358,9 @@ export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onR
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: res.partner (commercial.partners)</Tag>}
         </Space>
 
-        {!inFormView && (
-          <Space wrap size="small">
-            <Input.Search
-              allowClear
-              size="small"
-              placeholder="Search partner..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ width: 200 }}
-            />
-            <Button size="small" shape="round" type={filterType === 'ALL' ? 'primary' : 'default'} onClick={() => setFilterType('ALL')}>
-              All
-            </Button>
-            <Button size="small" shape="round" type={filterType === 'CUSTOMER' ? 'primary' : 'default'} onClick={() => setFilterType('CUSTOMER')}>
-              Customers
-            </Button>
-            <Button size="small" shape="round" type={filterType === 'SUPPLIER' ? 'primary' : 'default'} onClick={() => setFilterType('SUPPLIER')}>
-              Vendors
-            </Button>
-          </Space>
-        )}
       </div>
 
-      {!inFormView ? (
-        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={filtered}
-            onRow={(record) => ({
-              onClick: () => {
-                setIsCreatingNew(false);
-                setDirtyVersion(0);
-                setSaveStatus('idle');
-                setSelectedId(record.id);
-              },
-              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
-            })}
-            columns={[
-              { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
-              { title: 'Name', dataIndex: 'name', render: (v) => <span className="font-medium">{v}</span> },
-              {
-                title: 'Type',
-                render: (_, p) => (
-                  <Space size={4}>
-                    {p.isCustomer && <Tag color="blue">Customer</Tag>}
-                    {p.isSupplier && <Tag color="gold">Vendor</Tag>}
-                  </Space>
-                )
-              },
-              { title: 'Email', dataIndex: 'email' },
-              { title: 'Credit Limit', dataIndex: 'creditLimit', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
-              { title: 'Terms', dataIndex: 'paymentTermsDays', align: 'right', render: (v) => `${v} Days` },
-              {
-                title: 'Actions',
-                align: 'right',
-                render: (_, row) => (
-                  <Space size="small" onClick={(e) => e.stopPropagation()}>
-                    <Popconfirm title={`Hapus partner ${row.name}?`} onConfirm={() => void handleDelete(row.id)}>
-                      <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  </Space>
-                )
-              }
-            ]}
-          />
-        </div>
-      ) : (
+      {(
         <div className="max-w-4xl mx-auto">
           <div className="odoo-form-sheet p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">

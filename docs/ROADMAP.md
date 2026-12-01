@@ -15,8 +15,9 @@ Urutan prioritas: **P1** = inti ERP (wajib untuk rilis 1.0) · **P2** = operasio
 - [x] Apps Store: install / uninstall modul
 - [x] Database Manager `/web/database/manager` (create, backup, duplicate, select), master password via `.env`
 - [x] Developer mode `?debug=1`, field inspector
-- [ ] **P1** View engine seragam ala Odoo: List, Kanban, Form, Calendar, Pivot, Graph
-- [ ] **P1** Control panel: search, filter, group by, favorites, pagination
+- [~] **P1** View engine seragam ala Odoo — List & Kanban selesai (`OdooViewEngine.tsx`); Calendar, Pivot, Graph belum
+- [x] **P1** Control panel: search facet, filter, group by, pager, view switcher, seleksi + actions, export
+- [ ] **P1** Favorites tersimpan per user (server-side)
 - [ ] **P1** Breadcrumb & New / Save / Discard / Action (archive, duplicate, delete, export, import)
 - [ ] **P1** Chatter di setiap dokumen: log note, kirim pesan, followers, activity
 - [ ] **P1** Import / export CSV-XLSX di semua list view

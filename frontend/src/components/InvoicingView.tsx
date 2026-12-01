@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
-  Card,
+  Drawer,
   Input,
   InputNumber,
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag
 } from 'antd';
 import {
@@ -20,6 +19,7 @@ import {
 } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
+import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
   OdooAutosaveControls,
@@ -47,7 +47,6 @@ interface Props {
 export const InvoicingView: React.FC<Props> = ({
   token,
   subTab,
-  onChangeSubTab,
   invoices,
   partners,
   accounts,
@@ -56,7 +55,8 @@ export const InvoicingView: React.FC<Props> = ({
   onRefresh,
   onMessage
 }) => {
-  const [search, setSearch] = useState('');
+  const [detailJournal, setDetailJournal] = useState<JournalEntryDto | null>(null);
+  const [detailAccount, setDetailAccount] = useState<ChartOfAccount | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -359,22 +359,13 @@ export const InvoicingView: React.FC<Props> = ({
     }
   };
 
-  const filteredInvoices = invoices.filter((i) => {
-    if (subTab === 'customer' && i.invoiceType !== 'OUT_INVOICE') return false;
-    if (subTab === 'vendor' && i.invoiceType !== 'IN_INVOICE') return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return i.invoiceNumber.toLowerCase().includes(q) || i.partnerName.toLowerCase().includes(q);
-    }
-    return true;
-  });
-
   const liveTaxAmount = Math.round(subtotal * (taxRate / 100));
   const liveGrandTotal = subtotal + liveTaxAmount;
   const activeStatus = selectedInvoice?.status ?? 'DRAFT';
 
   return (
     <div className="space-y-4">
+      {inFormView && (
       <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
           {!inFormView ? (
@@ -408,78 +399,96 @@ export const InvoicingView: React.FC<Props> = ({
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: account.move (commercial.invoices)</Tag>}
         </Space>
 
-        <Space wrap size="small">
-          {(subTab === 'customer' || subTab === 'vendor') && !inFormView && (
-            <Input.Search
-              allowClear
-              size="small"
-              placeholder="Search invoices..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ width: 200 }}
-            />
-          )}
-          <Button size="small" shape="round" type={subTab === 'customer' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('customer'); }}>
-            Invoices
-          </Button>
-          <Button size="small" shape="round" type={subTab === 'vendor' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('vendor'); }}>
-            Vendor Bills
-          </Button>
-          <Button size="small" shape="round" type={subTab === 'journals' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('journals'); }}>
-            Journals ({journals.length})
-          </Button>
-          <Button size="small" shape="round" type={subTab === 'coa' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); onChangeSubTab('coa'); }}>
-            COA
-          </Button>
-          <Button size="small" shape="round" icon={<DownloadOutlined />} onClick={handleSafeCsvExport}>
-            CSV Aman
-          </Button>
-        </Space>
       </div>
+      )}
 
       {(subTab === 'customer' || subTab === 'vendor') && !inFormView && (
-        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={filteredInvoices}
-            onRow={(record) => ({
-              onClick: () => {
-                setIsCreatingNew(false);
-                setDirtyVersion(0);
-                setSaveStatus('idle');
-                setSelectedId(record.id);
-              },
-              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
-            })}
-            columns={[
-              { title: 'Number', dataIndex: 'invoiceNumber', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
-              { title: subTab === 'vendor' ? 'Vendor' : 'Customer', dataIndex: 'partnerName', render: (v) => <span className="font-medium">{v}</span> },
-              { title: 'Date', dataIndex: 'invoiceDate', render: (v) => <span className="font-mono">{v}</span> },
-              { title: 'Due Date', dataIndex: 'dueDate', render: (v) => <span className="font-mono">{v}</span> },
-              { title: 'Source', dataIndex: 'sourceDocument', render: (v) => <span className="font-mono text-xs">{v || '-'}</span> },
-              { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-              {
-                title: 'Status',
-                dataIndex: 'status',
-                render: (v) => <Tag color={v === 'PAID' ? 'green' : v === 'POSTED' ? 'blue' : v === 'CANCELLED' ? 'red' : 'default'}>{v}</Tag>
-              },
-              {
-                title: 'Actions',
-                align: 'right',
-                render: (_, row) => (
-                  <Space size="small" onClick={(e) => e.stopPropagation()}>
-                    {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
-                      <Popconfirm title="Hapus faktur ini?" onConfirm={() => void handleDelete(row.id)}>
-                        <Button size="small" danger icon={<DeleteOutlined />} />
-                      </Popconfirm>
-                    )}
-                  </Space>
-                )
+        <OdooListView<InvoiceDto>
+          key={subTab}
+          viewId={`invoicing-${subTab}`}
+          title={subTab === 'vendor' ? 'Vendor Bills' : 'Customer Invoices'}
+          records={invoices.filter((i) => i.invoiceType === (subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE'))}
+          rowKey={(i) => i.id}
+          onNew={() => openNewInline(subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE')}
+          onOpen={(i) => {
+            setIsCreatingNew(false);
+            setDirtyVersion(0);
+            setSaveStatus('idle');
+            setSelectedId(i.id);
+          }}
+          kanbanGroupBy="status"
+          debugTag={debugLevel !== 'off' ? <Tag color="geekblue" className="font-mono text-[10px]">model: account.move</Tag> : undefined}
+          searchFields={[
+            { key: 'number', label: 'Number', value: (i) => i.invoiceNumber },
+            { key: 'partner', label: subTab === 'vendor' ? 'Vendor' : 'Customer', value: (i) => i.partnerName },
+            { key: 'source', label: 'Source Document', value: (i) => i.sourceDocument }
+          ]}
+          filters={[
+            { key: 'draft', label: 'Draft', group: 'state', predicate: (i) => i.status === 'DRAFT' },
+            { key: 'posted', label: 'Posted', group: 'state', predicate: (i) => i.status === 'POSTED' },
+            { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (i) => i.status === 'CANCELLED' },
+            { key: 'unpaid', label: 'Not Paid', group: 'pay', predicate: (i) => i.status === 'POSTED' },
+            { key: 'paid', label: 'Paid', group: 'pay', predicate: (i) => i.status === 'PAID' },
+            { key: 'overdue', label: 'Overdue', group: 'due', predicate: (i) => i.status === 'POSTED' && i.dueDate < new Date().toISOString().slice(0, 10) }
+          ]}
+          groupBys={[
+            { key: 'status', label: 'Status', value: (i) => i.status },
+            { key: 'partner', label: subTab === 'vendor' ? 'Vendor' : 'Customer', value: (i) => i.partnerName },
+            { key: 'month', label: 'Invoice Date: Bulan', value: (i) => new Date(i.invoiceDate).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) },
+            { key: 'due', label: 'Due Date', value: (i) => i.dueDate }
+          ]}
+          columns={[
+            { key: 'number', title: 'Number', value: (i) => i.invoiceNumber, render: (i) => <span className="font-mono font-bold text-[#00A1FF]">{i.invoiceNumber}</span> },
+            { key: 'partner', title: subTab === 'vendor' ? 'Vendor' : 'Customer', value: (i) => i.partnerName, render: (i) => <span className="font-medium">{i.partnerName}</span> },
+            { key: 'date', title: 'Invoice Date', value: (i) => i.invoiceDate, render: (i) => <span className="font-mono">{i.invoiceDate}</span> },
+            {
+              key: 'due',
+              title: 'Due Date',
+              value: (i) => i.dueDate,
+              render: (i) => (
+                <span className={`font-mono ${i.status === 'POSTED' && i.dueDate < new Date().toISOString().slice(0, 10) ? 'text-red-500 font-semibold' : ''}`}>{i.dueDate}</span>
+              )
+            },
+            { key: 'source', title: 'Source', optional: 'show', value: (i) => i.sourceDocument ?? '', render: (i) => <span className="font-mono text-xs">{i.sourceDocument || '—'}</span> },
+            { key: 'untaxed', title: 'Tax Excluded', align: 'right', optional: 'hide', sum: true, value: (i) => i.subtotal, render: (i) => <span className="font-mono">Rp {formatIDR(i.subtotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+            { key: 'tax', title: 'Tax', align: 'right', optional: 'hide', sum: true, value: (i) => i.taxAmount, render: (i) => <span className="font-mono">Rp {formatIDR(i.taxAmount)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+            { key: 'total', title: 'Total', align: 'right', sum: true, value: (i) => i.grandTotal, render: (i) => <span className="font-mono font-bold">Rp {formatIDR(i.grandTotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+            {
+              key: 'status',
+              title: 'Status',
+              value: (i) => i.status,
+              render: (i) => (
+                <Tag className="m-0 rounded-full" color={i.status === 'PAID' ? 'green' : i.status === 'POSTED' ? 'blue' : i.status === 'CANCELLED' ? 'red' : 'default'}>
+                  {i.status === 'POSTED' ? 'Not Paid' : i.status === 'PAID' ? 'Paid' : i.status}
+                </Tag>
+              )
+            }
+          ]}
+          kanbanCard={(i) => (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono font-bold text-xs text-[#00A1FF]">{i.invoiceNumber}</span>
+                <span className="font-mono font-bold text-xs">Rp {formatIDR(i.grandTotal)}</span>
+              </div>
+              <div className="text-[13px] font-semibold">{i.partnerName}</div>
+              <div className="flex items-center justify-between text-[11px] text-[#5A6A85]">
+                <span className="font-mono">Due {i.dueDate}</span>
+                <Tag className="m-0 text-[10px]" color={i.status === 'PAID' ? 'green' : i.status === 'POSTED' ? 'blue' : 'default'}>{i.status}</Tag>
+              </div>
+            </div>
+          )}
+          actions={[
+            {
+              key: 'delete',
+              label: 'Delete (Draft / Cancelled)',
+              danger: true,
+              confirm: 'Hapus faktur Draft/Cancelled dari {n} terpilih?',
+              onClick: async (rows) => {
+                for (const r of rows.filter((x) => x.status === 'DRAFT' || x.status === 'CANCELLED')) await handleDelete(r.id);
               }
-            ]}
-          />
-        </div>
+            }
+          ]}
+        />
       )}
 
       {inFormView && (
@@ -723,52 +732,168 @@ export const InvoicingView: React.FC<Props> = ({
       )}
 
       {subTab === 'journals' && (
-        <div className="space-y-3">
-          {journals.map((j) => (
-            <Card
-              key={j.id}
-              size="small"
-              className="mm-card"
-              title={<span className="font-mono font-bold">{j.journalNumber} ({j.postingDate})</span>}
-              extra={<Tag color={j.status === 'POSTED' ? 'green' : 'default'}>{j.status}</Tag>}
-            >
-              {j.description && <p className="text-xs text-[#5A6A85] dark:text-slate-400 mb-2">{j.description}</p>}
-              {j.lines.map((l) => {
-                const acc = accounts.find((a) => a.id === l.accountId);
-                return (
-                  <div key={l.id} className="grid grid-cols-12 text-xs py-1.5 border-t border-[#E0E6EB] dark:border-slate-700/40">
-                    <div className="col-span-6">
-                      <span className="font-mono text-[#00A1FF] font-semibold mr-2">{acc?.code}</span>
-                      {acc?.name}
-                    </div>
-                    <div className="col-span-3 text-right font-mono tabular-nums">
-                      {l.debit > 0 ? `Rp ${formatIDR(l.debit)}` : '-'}
-                    </div>
-                    <div className="col-span-3 text-right font-mono tabular-nums">
-                      {l.credit > 0 ? `Rp ${formatIDR(l.credit)}` : '-'}
-                    </div>
-                  </div>
-                );
-              })}
-            </Card>
-          ))}
-        </div>
+        <OdooListView<JournalEntryDto>
+          viewId="invoicing-journals"
+          title="Journal Entries"
+          records={journals}
+          rowKey={(j) => j.id}
+          onOpen={setDetailJournal}
+          extraButtons={
+            <Button size="small" icon={<DownloadOutlined />} onClick={handleSafeCsvExport}>
+              CSV Aman
+            </Button>
+          }
+          searchFields={[
+            { key: 'number', label: 'Number', value: (j) => j.journalNumber },
+            { key: 'ref', label: 'Reference', value: (j) => j.referenceDoc },
+            { key: 'label', label: 'Label', value: (j) => j.description }
+          ]}
+          filters={[
+            { key: 'posted', label: 'Posted', group: 'state', predicate: (j) => j.status === 'POSTED' },
+            { key: 'draft', label: 'Draft', group: 'state', predicate: (j) => j.status !== 'POSTED' }
+          ]}
+          groupBys={[
+            { key: 'status', label: 'Status', value: (j) => j.status },
+            { key: 'date', label: 'Date', value: (j) => j.postingDate },
+            { key: 'prefix', label: 'Journal', value: (j) => j.journalNumber.split(/[-/]/)[0] }
+          ]}
+          columns={[
+            { key: 'date', title: 'Date', value: (j) => j.postingDate, render: (j) => <span className="font-mono">{j.postingDate}</span> },
+            { key: 'number', title: 'Number', value: (j) => j.journalNumber, render: (j) => <span className="font-mono font-bold text-[#00A1FF]">{j.journalNumber}</span> },
+            { key: 'ref', title: 'Reference', value: (j) => j.referenceDoc ?? '', render: (j) => <span className="font-mono text-xs">{j.referenceDoc || '—'}</span> },
+            { key: 'label', title: 'Label', value: (j) => j.description ?? '' },
+            { key: 'total', title: 'Total', align: 'right', sum: true, value: (j) => j.totalDebit, render: (j) => <span className="font-mono font-bold">Rp {formatIDR(j.totalDebit)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+            { key: 'status', title: 'Status', value: (j) => j.status, render: (j) => <Tag className="m-0 rounded-full" color={j.status === 'POSTED' ? 'green' : 'default'}>{j.status}</Tag> }
+          ]}
+        />
       )}
 
       {subTab === 'coa' && (
-        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={accounts}
-            columns={[
-              { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
-              { title: 'Name', dataIndex: 'name' },
-              { title: 'Type', dataIndex: 'accountType', render: (v) => <Tag>{v}</Tag> }
-            ]}
-          />
-        </div>
+        <OdooListView<ChartOfAccount>
+          viewId="invoicing-coa"
+          title="Chart of Accounts"
+          records={accounts}
+          rowKey={(a) => a.id}
+          onOpen={setDetailAccount}
+          searchFields={[
+            { key: 'code', label: 'Code', value: (a) => a.code },
+            { key: 'name', label: 'Account Name', value: (a) => a.name }
+          ]}
+          filters={['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'].map((t) => ({ key: t, label: t.charAt(0) + t.slice(1).toLowerCase(), group: 'type', predicate: (a: ChartOfAccount) => a.accountType === t }))}
+          groupBys={[{ key: 'type', label: 'Account Type', value: (a) => a.accountType }]}
+          columns={[
+            { key: 'code', title: 'Code', value: (a) => a.code, render: (a) => <span className="font-mono font-bold text-[#00A1FF]">{a.code}</span> },
+            { key: 'name', title: 'Account Name', value: (a) => a.name },
+            { key: 'type', title: 'Type', value: (a) => a.accountType, render: (a) => <Tag className="m-0">{a.accountType}</Tag> },
+            { key: 'rec', title: 'Allow Reconciliation', value: (a) => (a.isReconcilable ? 'Yes' : 'No') }
+          ]}
+        />
       )}
+
+      <Drawer
+        title={detailJournal ? `${detailJournal.journalNumber} · ${detailJournal.postingDate}` : ''}
+        width={680}
+        open={!!detailJournal}
+        onClose={() => setDetailJournal(null)}
+      >
+        {detailJournal && (
+          <div className="space-y-3 text-[13px]">
+            <div className="flex flex-wrap gap-2">
+              <Tag color={detailJournal.status === 'POSTED' ? 'green' : 'default'}>{detailJournal.status}</Tag>
+              {detailJournal.referenceDoc && <Tag>Ref: {detailJournal.referenceDoc}</Tag>}
+            </div>
+            {detailJournal.description && <p className="text-[#5A6A85] m-0">{detailJournal.description}</p>}
+            <table className="w-full">
+              <thead>
+                <tr className="border-b text-left text-[#5A6A85]">
+                  <th className="py-2">Account</th>
+                  <th className="py-2">Label</th>
+                  <th className="py-2 text-right">Debit</th>
+                  <th className="py-2 text-right">Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detailJournal.lines.map((l) => {
+                  const acc = accounts.find((x) => x.id === l.accountId);
+                  return (
+                    <tr key={l.id} className="odoo-row border-b border-[#EEF2F6] dark:border-slate-700/40">
+                      <td className="py-2">
+                        <button type="button" className="text-left hover:underline" onClick={() => acc && setDetailAccount(acc)}>
+                          <span className="font-mono text-[#00A1FF] mr-1.5">{acc?.code}</span>
+                          {acc?.name}
+                        </button>
+                      </td>
+                      <td className="py-2 text-[#5A6A85]">{l.description || '—'}</td>
+                      <td className="py-2 text-right font-mono">{l.debit ? formatIDR(l.debit) : '—'}</td>
+                      <td className="py-2 text-right font-mono">{l.credit ? formatIDR(l.credit) : '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold">
+                  <td colSpan={2} className="py-2">Total</td>
+                  <td className="py-2 text-right font-mono">{formatIDR(detailJournal.totalDebit)}</td>
+                  <td className="py-2 text-right font-mono">{formatIDR(detailJournal.totalCredit)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </Drawer>
+
+      <Drawer
+        title={detailAccount ? `${detailAccount.code} ${detailAccount.name}` : ''}
+        width={720}
+        open={!!detailAccount}
+        onClose={() => setDetailAccount(null)}
+      >
+        {detailAccount && (() => {
+          let running = 0;
+          const rows = journals
+            .flatMap((j) => j.lines.filter((l) => l.accountId === detailAccount.id).map((l) => ({ j, l })))
+            .sort((x, y) => x.j.postingDate.localeCompare(y.j.postingDate))
+            .map((r) => {
+              running += r.l.debit - r.l.credit;
+              return { ...r, balance: running };
+            });
+          return (
+            <div className="space-y-3 text-[13px]">
+              <div className="flex gap-2">
+                <Tag>{detailAccount.accountType}</Tag>
+                <Tag color="blue">Saldo: Rp {formatIDR(running)}</Tag>
+              </div>
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b text-left text-[#5A6A85]">
+                    <th className="py-2">Date</th>
+                    <th className="py-2">Journal</th>
+                    <th className="py-2">Label</th>
+                    <th className="py-2 text-right">Debit</th>
+                    <th className="py-2 text-right">Credit</th>
+                    <th className="py-2 text-right">Balance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.length === 0 && (
+                    <tr><td colSpan={6} className="py-8 text-center text-[#5A6A85]">Belum ada mutasi.</td></tr>
+                  )}
+                  {rows.map(({ j, l, balance }) => (
+                    <tr key={l.id} className="odoo-row border-b border-[#EEF2F6] dark:border-slate-700/40 cursor-pointer hover:bg-[#00A1FF]/5" onClick={() => { setDetailAccount(null); setDetailJournal(j); }}>
+                      <td className="py-2 font-mono">{j.postingDate}</td>
+                      <td className="py-2 font-mono text-[#00A1FF]">{j.journalNumber}</td>
+                      <td className="py-2 text-[#5A6A85]">{l.description || j.description || '—'}</td>
+                      <td className="py-2 text-right font-mono">{l.debit ? formatIDR(l.debit) : '—'}</td>
+                      <td className="py-2 text-right font-mono">{l.credit ? formatIDR(l.credit) : '—'}</td>
+                      <td className="py-2 text-right font-mono font-bold">{formatIDR(balance)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
+      </Drawer>
     </div>
   );
 };

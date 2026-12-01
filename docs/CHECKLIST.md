@@ -33,7 +33,11 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Master password DB Manager dari `.env` (tidak tampil di UI) | ✅ | ⬜ | ✅ | ⬜ |
 | Ctrl+K Command Palette, `?debug=1`, Docs portal | ✅ | 🟡 | ⬜ | 🟡 |
 | Breadcrumb Odoo (List › Record) + New/Save/Discard seragam | ⬜ | ⬜ | ⬜ | ⬜ |
-| Control panel seragam: search, filter, group-by, list/kanban/form | ⬜ | ⬜ | ⬜ | ⬜ |
+| **View engine Odoo** (`OdooViewEngine.tsx`): search facet + autocomplete, Filters (OR dalam grup, AND antar grup), Group By bertingkat + subtotal, Favorites, pager, List ⇄ Kanban, sort kolom, seleksi + Actions, export CSV aman, kolom opsional | ✅ | ✅ | ⬜ | 🟡 |
+| View engine dipakai di Sales, Purchase, Inventory (Products & Moves), Invoicing (Invoices, Bills, Journals, COA), Contacts | ✅ | ✅ | ⬜ | 🟡 |
+| Invoicing: klik Journal → drawer detail, klik akun COA → General Ledger | ✅ | ✅ | ⬜ | 🟡 |
+| View engine: Calendar, Pivot, Graph, Activity | ⬜ | ⬜ | ⬜ | ⬜ |
+| Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |
 | Code-splitting bundle (1,78 MB → < 500 KB/chunk) | ⬜ | ⬜ | ⬜ | ⬜ |
 | E2E Playwright suite di CI | ⬜ | ⬜ | ⬜ | ⬜ |

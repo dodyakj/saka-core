@@ -8,12 +8,12 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag
 } from 'antd';
 import { DeleteOutlined, HistoryOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, StockBalanceRow, StockLedgerRow, Warehouse } from '../types';
+import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
   OdooAutosaveControls,
@@ -41,7 +41,6 @@ export const InventoryView: React.FC<Props> = ({
   onMessage
 }) => {
   const [tab, setTab] = useState<'balances' | 'ledgers'>('balances');
-  const [search, setSearch] = useState('');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
 
@@ -282,14 +281,20 @@ export const InventoryView: React.FC<Props> = ({
     }
   };
 
-  const filteredBalances = balances.filter((b) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return b.sku.toLowerCase().includes(q) || b.itemName.toLowerCase().includes(q);
-  });
+  const tabSwitcher = (
+    <div className="flex rounded-lg border border-[#D5DDE6] dark:border-slate-600 overflow-hidden text-[12px]">
+      <button type="button" onClick={() => setTab('balances')} className={`px-3 h-8 transition ${tab === 'balances' ? 'bg-[#714B67] text-white' : 'text-[#5A6A85] hover:bg-slate-500/10'}`}>
+        Products
+      </button>
+      <button type="button" onClick={() => { void handleBackToList(); setTab('ledgers'); }} className={`px-3 h-8 transition flex items-center gap-1 ${tab === 'ledgers' ? 'bg-[#714B67] text-white' : 'text-[#5A6A85] hover:bg-slate-500/10'}`}>
+        <HistoryOutlined /> Moves History
+      </button>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
+      {inFormView && (
       <div className="mm-card bg-white dark:bg-[#1A2537] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
           {!inFormView ? (
@@ -316,66 +321,91 @@ export const InventoryView: React.FC<Props> = ({
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: product.template (inventory.items)</Tag>}
         </Space>
 
-        <Space wrap size="small">
-          {!inFormView && (
-            <Input.Search
-              allowClear
-              size="small"
-              placeholder="Search SKU or name..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ width: 200 }}
-            />
-          )}
-          <Button size="small" shape="round" type={tab === 'balances' ? 'primary' : 'default'} onClick={() => setTab('balances')}>
-            Stock Balances ({balances.length})
-          </Button>
-          <Button size="small" shape="round" icon={<HistoryOutlined />} type={tab === 'ledgers' ? 'primary' : 'default'} onClick={() => { void handleBackToList(); setTab('ledgers'); }}>
-            Stock Moves ({ledgers.length})
-          </Button>
-        </Space>
       </div>
+      )}
 
       {tab === 'balances' && !inFormView && (
-        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={filteredBalances}
-            onRow={(record) => ({
-              onClick: () => {
-                setIsCreatingNew(false);
-                setDirtyVersion(0);
-                setSaveStatus('idle');
-                setSelectedItemId(record.itemId);
-              },
-              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
-            })}
-            columns={[
-              { title: 'SKU', dataIndex: 'sku', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
-              { title: 'Product Name', dataIndex: 'itemName', render: (v) => <span className="font-medium">{v}</span> },
-              { title: 'Warehouse', dataIndex: 'warehouseName' },
-              { title: 'On Hand', dataIndex: 'qtyOnHand', align: 'right', render: (v, r) => <span className="font-mono tabular-nums font-bold text-[#00A994]">{v} {r.uom}</span> },
-              { title: 'Avg Cost', dataIndex: 'averageCost', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
-              { title: 'Sales Price', dataIndex: 'salesPrice', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
-              { title: 'Value', dataIndex: 'stockValue', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-              {
-                title: 'Actions',
-                align: 'right',
-                render: (_, row) => (
-                  <Space size="small" onClick={(e) => e.stopPropagation()}>
-                    <Button size="small" shape="round" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(row); setDeltaQty(1); }}>
-                      Adjust
-                    </Button>
-                    <Popconfirm title={`Hapus produk ${row.sku}?`} onConfirm={() => void handleDeleteItem(row.itemId)}>
-                      <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  </Space>
-                )
+        <OdooListView<StockBalanceRow>
+          viewId="inventory-products"
+          title="Products"
+          records={balances}
+          rowKey={(b) => b.id}
+          onNew={openNewInline}
+          onOpen={(b) => {
+            setIsCreatingNew(false);
+            setDirtyVersion(0);
+            setSaveStatus('idle');
+            setSelectedItemId(b.itemId);
+          }}
+          extraButtons={tabSwitcher}
+          debugTag={debugLevel !== 'off' ? <Tag color="geekblue" className="font-mono text-[10px]">model: product.template</Tag> : undefined}
+          searchFields={[
+            { key: 'name', label: 'Product', value: (b) => `${b.sku} ${b.itemName}` },
+            { key: 'warehouse', label: 'Warehouse', value: (b) => b.warehouseName }
+          ]}
+          filters={[
+            { key: 'storable', label: 'Storable', group: 'type', predicate: (b) => b.itemType === 'STORABLE' },
+            { key: 'consumable', label: 'Consumable', group: 'type', predicate: (b) => b.itemType === 'CONSUMABLE' },
+            { key: 'service', label: 'Service', group: 'type', predicate: (b) => b.itemType === 'SERVICE' },
+            { key: 'in_stock', label: 'In Stock', group: 'stock', predicate: (b) => b.qtyOnHand > 0 },
+            { key: 'low_stock', label: 'Stok menipis (≤ 10)', group: 'stock', predicate: (b) => b.qtyOnHand > 0 && b.qtyOnHand <= 10 },
+            { key: 'no_stock', label: 'Out of Stock', group: 'stock', predicate: (b) => b.qtyOnHand <= 0 }
+          ]}
+          groupBys={[
+            { key: 'warehouse', label: 'Warehouse', value: (b) => b.warehouseName },
+            { key: 'type', label: 'Product Type', value: (b) => b.itemType },
+            { key: 'uom', label: 'Unit of Measure', value: (b) => b.uom }
+          ]}
+          columns={[
+            { key: 'sku', title: 'SKU', value: (b) => b.sku, render: (b) => <span className="font-mono font-bold text-[#00A1FF]">{b.sku}</span> },
+            { key: 'name', title: 'Product Name', value: (b) => b.itemName, render: (b) => <span className="font-medium">{b.itemName}</span> },
+            { key: 'warehouse', title: 'Warehouse', value: (b) => b.warehouseName },
+            { key: 'onhand', title: 'On Hand', align: 'right', sum: true, value: (b) => b.qtyOnHand, render: (b) => <span className={`font-mono font-bold ${b.qtyOnHand <= 10 ? 'text-amber-500' : 'text-[#00A994]'}`}>{b.qtyOnHand} {b.uom}</span> },
+            { key: 'reserved', title: 'Reserved', align: 'right', optional: 'hide', value: (b) => b.qtyReserved },
+            { key: 'avg', title: 'Avg Cost', align: 'right', value: (b) => b.averageCost, render: (b) => <span className="font-mono">Rp {formatIDR(b.averageCost)}</span> },
+            { key: 'price', title: 'Sales Price', align: 'right', value: (b) => b.salesPrice, render: (b) => <span className="font-mono">Rp {formatIDR(b.salesPrice)}</span> },
+            { key: 'value', title: 'Value', align: 'right', sum: true, value: (b) => b.stockValue, render: (b) => <span className="font-mono font-bold">Rp {formatIDR(b.stockValue)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+            {
+              key: 'adjust',
+              title: '',
+              sortable: false,
+              align: 'right',
+              render: (b) => (
+                <span onClick={(e) => e.stopPropagation()}>
+                  <Button size="small" shape="round" icon={<SwapOutlined />} onClick={() => { setAdjustTarget(b); setDeltaQty(1); }}>
+                    Update Qty
+                  </Button>
+                </span>
+              )
+            }
+          ]}
+          kanbanCard={(b) => (
+            <div className="flex gap-3">
+              <div className="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br from-[#FFB900] to-orange-500 text-white font-bold flex items-center justify-center text-xs">
+                {b.sku.replace('SKU-', '')}
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="font-semibold text-[13px] truncate">{b.itemName}</div>
+                <div className="text-[11px] text-[#5A6A85] font-mono">[{b.sku}]</div>
+                <div className="text-[12px]">Rp {formatIDR(b.salesPrice)}</div>
+                <div className={`text-[11px] font-semibold ${b.qtyOnHand <= 10 ? 'text-amber-500' : 'text-[#00A994]'}`}>
+                  On hand: {b.qtyOnHand} {b.uom}
+                </div>
+              </div>
+            </div>
+          )}
+          actions={[
+            {
+              key: 'delete',
+              label: 'Delete',
+              danger: true,
+              confirm: 'Hapus {n} produk terpilih?',
+              onClick: async (rows) => {
+                for (const r of rows) await handleDeleteItem(r.itemId);
               }
-            ]}
-          />
-        </div>
+            }
+          ]}
+        />
       )}
 
       {tab === 'balances' && inFormView && (
@@ -509,22 +539,35 @@ export const InventoryView: React.FC<Props> = ({
       )}
 
       {tab === 'ledgers' && (
-        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={ledgers}
-            columns={[
-              { title: 'Reference', dataIndex: 'referenceNo', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
-              { title: 'Type', dataIndex: 'referenceType', render: (v) => <Tag>{v}</Tag> },
-              { title: 'SKU', dataIndex: 'sku', render: (v) => <span className="font-mono font-semibold">{v}</span> },
-              { title: 'Product', dataIndex: 'itemName' },
-              { title: 'In', dataIndex: 'qtyIn', align: 'right', render: (v) => <span className="font-mono text-[#00A994] font-semibold">{v > 0 ? `+${v}` : '-'}</span> },
-              { title: 'Out', dataIndex: 'qtyOut', align: 'right', render: (v) => <span className="font-mono text-[#FF6692] font-semibold">{v > 0 ? `-${v}` : '-'}</span> },
-              { title: 'Balance', dataIndex: 'balanceQty', align: 'right', render: (v) => <span className="font-mono font-bold">{v}</span> }
-            ]}
-          />
-        </div>
+        <OdooListView<StockLedgerRow>
+          viewId="inventory-moves"
+          title="Moves History"
+          records={ledgers}
+          rowKey={(l) => l.id}
+          extraButtons={tabSwitcher}
+          searchFields={[
+            { key: 'ref', label: 'Reference', value: (l) => l.referenceNo },
+            { key: 'product', label: 'Product', value: (l) => `${l.sku} ${l.itemName}` }
+          ]}
+          filters={[
+            { key: 'incoming', label: 'Incoming', group: 'dir', predicate: (l) => l.qtyIn > 0 },
+            { key: 'outgoing', label: 'Outgoing', group: 'dir', predicate: (l) => l.qtyOut > 0 }
+          ]}
+          groupBys={[
+            { key: 'type', label: 'Operation Type', value: (l) => l.referenceType },
+            { key: 'product', label: 'Product', value: (l) => l.itemName },
+            { key: 'warehouse', label: 'Warehouse', value: (l) => l.warehouseName }
+          ]}
+          columns={[
+            { key: 'date', title: 'Date', value: (l) => l.transactionDate, render: (l) => <span className="font-mono text-xs">{l.transactionDate.slice(0, 16).replace('T', ' ')}</span> },
+            { key: 'ref', title: 'Reference', value: (l) => l.referenceNo, render: (l) => <span className="font-mono font-bold text-[#00A1FF]">{l.referenceNo}</span> },
+            { key: 'type', title: 'Type', value: (l) => l.referenceType, render: (l) => <Tag className="m-0">{l.referenceType}</Tag> },
+            { key: 'product', title: 'Product', value: (l) => l.itemName, render: (l) => <span><span className="font-mono text-xs mr-1">[{l.sku}]</span>{l.itemName}</span> },
+            { key: 'in', title: 'In', align: 'right', sum: true, value: (l) => l.qtyIn, render: (l) => <span className="font-mono text-[#00A994] font-semibold">{l.qtyIn > 0 ? `+${l.qtyIn}` : '-'}</span> },
+            { key: 'out', title: 'Out', align: 'right', sum: true, value: (l) => l.qtyOut, render: (l) => <span className="font-mono text-[#FF6692] font-semibold">{l.qtyOut > 0 ? `-${l.qtyOut}` : '-'}</span> },
+            { key: 'balance', title: 'Balance', align: 'right', value: (l) => l.balanceQty, render: (l) => <span className="font-mono font-bold">{l.balanceQty}</span> }
+          ]}
+        />
       )}
 
       <Modal

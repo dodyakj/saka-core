@@ -11,17 +11,16 @@ import {
   Tag
 } from 'antd';
 import {
-  AppstoreOutlined,
   CheckOutlined,
   CloseOutlined,
   DeleteOutlined,
   FileTextOutlined,
   PlusOutlined,
-  TruckOutlined,
-  UnorderedListOutlined
+  TruckOutlined
 } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
+import { OdooListView } from './OdooViewEngine';
 import {
   AutosaveStatus,
   OdooAutosaveControls,
@@ -65,7 +64,6 @@ interface DraftLine {
 export const SalesView: React.FC<Props> = ({
   token,
   subTab,
-  onChangeSubTab,
   orders,
   partners,
   items,
@@ -75,8 +73,6 @@ export const SalesView: React.FC<Props> = ({
   onOpenInvoiceInInvoicing,
   onMessage
 }) => {
-  const [search, setSearch] = useState('');
-  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -411,20 +407,118 @@ export const SalesView: React.FC<Props> = ({
     }
   };
 
-  const listData = orders.filter((o) => {
-    if (subTab === 'to-invoice' && o.invoiceStatus !== 'TO_INVOICE') return false;
-    if (subTab === 'to-invoice' && (o.status === 'DRAFT' || o.status === 'CANCELLED')) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return o.orderNumber.toLowerCase().includes(q) || o.partnerName.toLowerCase().includes(q);
-    }
-    return true;
-  });
-
   const liveSubtotal = gridLines.reduce((acc, l) => acc + (Number(l.qty) || 0) * (Number(l.unitAmount) || 0), 0);
   const liveTax = Math.round(liveSubtotal * 0.11);
   const liveGrandTotal = liveSubtotal + liveTax;
   const activeStatus = selected?.status ?? 'DRAFT';
+
+  const openRecord = (o: SalesOrderDto) => {
+    setIsCreatingNew(false);
+    setDirtyVersion(0);
+    setSaveStatus('idle');
+    setSelectedId(o.id);
+  };
+  const stageLabel = (o: SalesOrderDto) =>
+    o.status === 'DRAFT' ? 'Quotation' : o.status === 'CONFIRMED' ? 'Sales Order' : o.status === 'DELIVERED' ? 'Delivered' : o.status === 'CANCELLED' ? 'Cancelled' : o.status;
+  const isToInvoice = (o: SalesOrderDto) =>
+    o.invoiceStatus === 'TO_INVOICE' && (o.status === 'CONFIRMED' || o.status === 'DELIVERED') && !o.linkedInvoice;
+  const monthOf = (d: string) => new Date(d).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+  if (!inFormView) {
+    return (
+      <OdooListView<SalesOrderDto>
+        key={subTab}
+        viewId="sales-orders"
+        title={subTab === 'to-invoice' ? 'Orders to Invoice' : 'Quotations & Orders'}
+        records={orders}
+        rowKey={(o) => o.id}
+        onNew={openNewInline}
+        onOpen={openRecord}
+        kanbanGroupBy="stage"
+        debugTag={debugLevel !== 'off' ? <Tag color="geekblue" className="font-mono text-[10px]">model: sale.order</Tag> : undefined}
+        searchFields={[
+          { key: 'number', label: 'Order', value: (o) => o.orderNumber },
+          { key: 'customer', label: 'Customer', value: (o) => o.partnerName },
+          { key: 'product', label: 'Product', value: (o) => o.lines.map((l) => `${l.sku} ${l.itemName}`).join(' ') }
+        ]}
+        filters={[
+          { key: 'quotations', label: 'Quotations', group: 'state', predicate: (o) => o.status === 'DRAFT' },
+          { key: 'orders', label: 'Sales Orders', group: 'state', predicate: (o) => o.status === 'CONFIRMED' || o.status === 'DELIVERED' },
+          { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (o) => o.status === 'CANCELLED' },
+          { key: 'to_invoice', label: 'To Invoice', group: 'invoice', predicate: isToInvoice, defaultOn: subTab === 'to-invoice' },
+          { key: 'invoiced', label: 'Fully Invoiced', group: 'invoice', predicate: (o) => !!o.linkedInvoice },
+          { key: 'this_month', label: 'Bulan ini', group: 'date', predicate: (o) => o.orderDate.slice(0, 7) === new Date().toISOString().slice(0, 7) }
+        ]}
+        groupBys={[
+          { key: 'stage', label: 'Status', value: stageLabel },
+          { key: 'customer', label: 'Customer', value: (o) => o.partnerName },
+          { key: 'month', label: 'Order Date: Bulan', value: (o) => monthOf(o.orderDate) },
+          { key: 'invoice', label: 'Invoice Status', value: (o) => (o.linkedInvoice ? 'Invoiced' : isToInvoice(o) ? 'To Invoice' : 'Nothing to Invoice') }
+        ]}
+        columns={[
+          { key: 'number', title: 'Number', value: (o) => o.orderNumber, render: (o) => <span className="font-mono font-bold text-[#00A1FF]">{o.orderNumber}</span> },
+          { key: 'date', title: 'Order Date', value: (o) => o.orderDate, render: (o) => <span className="font-mono">{o.orderDate}</span> },
+          { key: 'customer', title: 'Customer', value: (o) => o.partnerName, render: (o) => <span className="font-medium">{o.partnerName}</span> },
+          { key: 'untaxed', title: 'Untaxed', align: 'right', optional: 'hide', sum: true, value: (o) => o.subtotal, render: (o) => <span className="font-mono">Rp {formatIDR(o.subtotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+          { key: 'total', title: 'Total', align: 'right', sum: true, value: (o) => o.grandTotal, render: (o) => <span className="font-mono font-bold">Rp {formatIDR(o.grandTotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
+          { key: 'status', title: 'Status', value: (o) => o.status, render: (o) => <Tag color={STATUS_COLOR[o.status] ?? 'default'} className="m-0 rounded-full">{stageLabel(o)}</Tag> },
+          {
+            key: 'invoice',
+            title: 'Invoice Status',
+            value: (o) => o.linkedInvoice?.invoiceNumber ?? o.invoiceStatus ?? '',
+            render: (o) =>
+              o.linkedInvoice ? (
+                <Tag color="green" className="m-0">{o.linkedInvoice.invoiceNumber}</Tag>
+              ) : isToInvoice(o) ? (
+                <Tag color="orange" className="m-0">To Invoice</Tag>
+              ) : (
+                <span className="text-[#5A6A85] text-xs">—</span>
+              )
+          }
+        ]}
+        kanbanCard={(o) => (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-mono font-bold text-xs text-[#00A1FF]">{o.orderNumber}</span>
+              <span className="font-mono font-bold text-xs tabular-nums">Rp {formatIDR(o.grandTotal)}</span>
+            </div>
+            <div className="text-[13px] font-semibold">{o.partnerName}</div>
+            <div className="flex items-center justify-between text-[11px] text-[#5A6A85]">
+              <span className="font-mono">{o.orderDate}</span>
+              {o.linkedInvoice ? (
+                <Tag color="green" className="m-0 text-[10px]">{o.linkedInvoice.invoiceNumber}</Tag>
+              ) : isToInvoice(o) ? (
+                <Tag color="orange" className="m-0 text-[10px]">To Invoice</Tag>
+              ) : null}
+            </div>
+          </div>
+        )}
+        actions={[
+          {
+            key: 'invoice',
+            label: 'Create Invoices',
+            onClick: async (rows) => {
+              const eligible = rows.filter(isToInvoice);
+              if (!eligible.length) {
+                onMessage('Tidak ada order terpilih yang siap ditagih.', true);
+                return;
+              }
+              for (const r of eligible) await handleCreateInvoice(r.id);
+            }
+          },
+          {
+            key: 'delete',
+            label: 'Delete (Draft / Cancelled)',
+            danger: true,
+            confirm: 'Hapus order Draft/Cancelled dari {n} terpilih?',
+            onClick: async (rows) => {
+              for (const r of rows.filter((x) => x.status === 'DRAFT' || x.status === 'CANCELLED')) await handleDelete(r.id);
+            }
+          }
+        ]}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -464,155 +558,7 @@ export const SalesView: React.FC<Props> = ({
           )}
         </Space>
 
-        <Space wrap size="small">
-          {!inFormView && (
-            <>
-              <Input.Search
-                allowClear
-                size="small"
-                placeholder="Search SO or customer..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ width: 210 }}
-              />
-              <Button
-                size="small"
-                shape="round"
-                type={subTab === 'orders' ? 'primary' : 'default'}
-                onClick={() => onChangeSubTab('orders')}
-              >
-                All ({orders.length})
-              </Button>
-              <Button
-                size="small"
-                shape="round"
-                type={subTab === 'to-invoice' ? 'primary' : 'default'}
-                onClick={() => onChangeSubTab('to-invoice')}
-              >
-                To Invoice ({orders.filter((o) => o.invoiceStatus === 'TO_INVOICE' && (o.status === 'CONFIRMED' || o.status === 'DELIVERED')).length})
-              </Button>
-              <div className="inline-flex rounded-full border border-[#E0E6EB] dark:border-slate-700 p-0.5">
-                <Button
-                  size="small"
-                  type={viewMode === 'list' ? 'primary' : 'text'}
-                  shape="circle"
-                  icon={<UnorderedListOutlined />}
-                  onClick={() => setViewMode('list')}
-                  title="List View"
-                />
-                <Button
-                  size="small"
-                  type={viewMode === 'kanban' ? 'primary' : 'text'}
-                  shape="circle"
-                  icon={<AppstoreOutlined />}
-                  onClick={() => setViewMode('kanban')}
-                  title="Kanban View"
-                />
-              </div>
-            </>
-          )}
-        </Space>
       </div>
-
-      {!inFormView && viewMode === 'list' && (
-        <div className="mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
-          <Table
-            size="small"
-            rowKey="id"
-            dataSource={listData}
-            onRow={(record) => ({
-              onClick: () => {
-                setIsCreatingNew(false);
-                setDirtyVersion(0);
-                setSaveStatus('idle');
-                setSelectedId(record.id);
-              },
-              className: 'cursor-pointer hover:bg-[#F8FAFD] dark:hover:bg-slate-800/40'
-            })}
-            columns={[
-              { title: 'Number', dataIndex: 'orderNumber', render: (v) => <span className="font-mono font-bold text-[#00A1FF]">{v}</span> },
-              { title: 'Order Date', dataIndex: 'orderDate', render: (v) => <span className="font-mono">{v}</span> },
-              { title: 'Customer', dataIndex: 'partnerName', render: (v) => <span className="font-medium">{v}</span> },
-              { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
-              { title: 'Status', dataIndex: 'status', render: (v) => <Tag color={STATUS_COLOR[v] ?? 'default'}>{v}</Tag> },
-              {
-                title: 'Invoice Status',
-                dataIndex: 'invoiceStatus',
-                render: (v, row) =>
-                  row.linkedInvoice ? (
-                    <Tag color="green">{row.linkedInvoice.invoiceNumber}</Tag>
-                  ) : (
-                    <Tag color={v === 'TO_INVOICE' && row.status !== 'DRAFT' ? 'orange' : 'default'}>
-                      {row.status === 'DRAFT' ? 'Quotation' : v}
-                    </Tag>
-                  )
-              },
-              {
-                title: 'Actions',
-                align: 'right',
-                render: (_, row) => (
-                  <Space size="small" onClick={(e) => e.stopPropagation()}>
-                    {(row.status === 'CONFIRMED' || row.status === 'DELIVERED') && !row.linkedInvoice && (
-                      <Button size="small" type="primary" shape="round" onClick={() => handleCreateInvoice(row.id)}>
-                        Create Invoice
-                      </Button>
-                    )}
-                    {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
-                      <Popconfirm title={`Hapus ${row.orderNumber}?`} onConfirm={() => handleDelete(row.id)}>
-                        <Button size="small" danger icon={<DeleteOutlined />} />
-                      </Popconfirm>
-                    )}
-                  </Space>
-                )
-              }
-            ]}
-          />
-        </div>
-      )}
-
-      {!inFormView && viewMode === 'kanban' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {(['DRAFT', 'CONFIRMED', 'DELIVERED'] as const).map((stage) => {
-            const stageOrders = listData.filter((o) => o.status === stage);
-            return (
-              <div key={stage} className="mm-card bg-white/80 dark:bg-[#1A2537]/80 p-3 space-y-2.5">
-                <div className="flex items-center justify-between px-1 pb-2 border-b border-[#E0E6EB] dark:border-slate-700/60">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#5A6A85] dark:text-slate-300">
-                    {stage === 'DRAFT' ? 'Quotation (Draft)' : stage === 'CONFIRMED' ? 'Sales Order' : 'Delivered'}
-                  </span>
-                  <Tag color={STATUS_COLOR[stage]}>{stageOrders.length}</Tag>
-                </div>
-                {stageOrders.map((ord) => (
-                  <div
-                    key={ord.id}
-                    onClick={() => {
-                      setIsCreatingNew(false);
-                      setDirtyVersion(0);
-                      setSaveStatus('idle');
-                      setSelectedId(ord.id);
-                    }}
-                    className="p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-[#E0E6EB] dark:border-slate-700 hover:border-[#00A1FF] cursor-pointer shadow-xs transition space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-xs text-[#00A1FF]">{ord.orderNumber}</span>
-                      <span className="font-mono font-bold text-xs tabular-nums">Rp {formatIDR(ord.grandTotal)}</span>
-                    </div>
-                    <div className="text-xs font-semibold text-[#111C2D] dark:text-slate-100">{ord.partnerName}</div>
-                    <div className="flex items-center justify-between text-[11px] text-[#5A6A85] dark:text-slate-400">
-                      <span className="font-mono">{ord.orderDate}</span>
-                      {ord.linkedInvoice ? (
-                        <Tag color="green" className="m-0 text-[10px]">{ord.linkedInvoice.invoiceNumber}</Tag>
-                      ) : ord.status !== 'DRAFT' ? (
-                        <Tag color="orange" className="m-0 text-[10px]">{ord.invoiceStatus}</Tag>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       {inFormView && (
         <div className="space-y-3 max-w-5xl mx-auto">
