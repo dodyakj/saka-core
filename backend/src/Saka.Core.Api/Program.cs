@@ -27,18 +27,51 @@ public sealed class Program
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        // 1. Database Provider (PostgreSQL 16+ for production, SQLite local dev fallback)
+        // 1. Multi-Database Manager & Dynamic DbContext Resolver
+        builder.Services.AddHttpContextAccessor();
+
         var dbProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
         var connStr = builder.Configuration.GetConnectionString("DefaultConnection");
-        if (string.Equals(dbProvider, "Postgres", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(connStr))
+        var explicitSqlitePath = builder.Configuration["Database:SqlitePath"];
+        var databasesDirCfg = builder.Configuration["Database:DatabasesDirectory"] ?? "databases";
+        var databasesDir = Path.IsPathRooted(databasesDirCfg)
+            ? databasesDirCfg
+            : Path.Combine(builder.Environment.ContentRootPath, databasesDirCfg);
+        var masterPassword = builder.Configuration["Database:MasterPassword"] ?? "saka_master_2026";
+
+        builder.Services.AddSingleton<IDatabaseManagerService>(sp =>
         {
-            builder.Services.AddDbContext<SakaDbContext>(opts => opts.UseNpgsql(connStr));
-        }
-        else
+            var accessor = sp.GetRequiredService<IHttpContextAccessor>();
+            return new SqliteDatabaseManagerService(
+                databasesDir,
+                masterPassword,
+                () =>
+                {
+                    var ctx = accessor.HttpContext;
+                    if (ctx is null) return "saka_demo";
+                    var header = ctx.Request.Headers["X-Saka-Db"].FirstOrDefault();
+                    if (!string.IsNullOrWhiteSpace(header)) return header;
+                    var cookie = ctx.Request.Cookies["saka_db"];
+                    return cookie;
+                });
+        });
+
+        builder.Services.AddDbContext<SakaDbContext>((sp, opts) =>
         {
-            var sqlitePath = builder.Configuration["Database:SqlitePath"] ?? "saka-core-dev.db";
-            builder.Services.AddDbContext<SakaDbContext>(opts => opts.UseSqlite($"Data Source={sqlitePath}"));
-        }
+            if (string.Equals(dbProvider, "Postgres", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(connStr))
+            {
+                opts.UseNpgsql(connStr);
+            }
+            else if (!string.IsNullOrWhiteSpace(explicitSqlitePath) && explicitSqlitePath != "saka-core-dev.db")
+            {
+                opts.UseSqlite($"Data Source={explicitSqlitePath}");
+            }
+            else
+            {
+                var dbMgr = sp.GetRequiredService<IDatabaseManagerService>();
+                opts.UseSqlite(dbMgr.GetSqliteConnectionString());
+            }
+        });
 
         // 2. RSA Licensing Service (Public Key Only in Core!)
         var pubKeyConfig = builder.Configuration["Licensing:PublicKeyPath"] ?? "keys/saka-prime-public.pem";
@@ -60,7 +93,6 @@ public sealed class Program
         builder.Services.AddSingleton<ILicenseService>(_ => new RsaLicenseService(publicKeyPem, licFullPath));
 
         // 3. Authentication & Security Context
-        builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
         builder.Services.AddScoped<IModuleStateService, ModuleStateService>();
 
@@ -81,7 +113,6 @@ public sealed class Program
             });
         builder.Services.AddAuthorization();
 
-        // Rate limiting on auth endpoints
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -98,7 +129,8 @@ public sealed class Program
             options.AddDefaultPolicy(policy =>
                 policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5080")
                       .AllowAnyHeader()
-                      .AllowAnyMethod());
+                      .AllowAnyMethod()
+                      .AllowCredentials());
         });
 
         // 4. Register Core Modules + Discover External Plugin Assemblies (saka-prime / addons)
@@ -130,7 +162,7 @@ public sealed class Program
 
         var app = builder.Build();
 
-        // 5. Seed Initial ERP Data
+        // 5. Seed Default Demo Database (saka_demo.db)
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SakaDbContext>();
@@ -147,7 +179,6 @@ public sealed class Program
                     ? StatusCodes.Status400BadRequest
                     : StatusCodes.Status500InternalServerError;
                 context.Response.ContentType = "application/json";
-                // Never expose internal file paths or stack traces (File Path Disclosure guard)
                 var message = ex is InvalidOperationException or ArgumentException
                     ? ex.Message
                     : "Terjadi kesalahan internal pada server SAKA ERP.";
@@ -164,18 +195,71 @@ public sealed class Program
         app.UseAuthorization();
         app.UseMiddleware<SakaSecurityGateMiddleware>();
 
-        // 7. System, Apps Catalog, Add-ons & Licensing Endpoints
-        app.MapGet("/api/health", (ILicenseService lic, PluginRegistry reg) => Results.Ok(new
+        // 7. System, Database Manager (/web/database/manager), Apps Store & Debug Info
+        app.MapGet("/api/health", (ILicenseService lic, PluginRegistry reg, IDatabaseManagerService dbMgr) => Results.Ok(new
         {
             status = "healthy",
             service = "SAKA ERP Core API",
+            activeDatabase = dbMgr.ActiveDatabase,
             edition = lic.CurrentEdition.ToString().ToUpperInvariant(),
             primePluginLoaded = reg.PrimePluginLoaded,
             timestamp = DateTimeOffset.UtcNow
         }));
 
-        app.MapGet("/api/system/edition", (ILicenseService lic, PluginRegistry reg) => Results.Ok(new
+        // === ODOO-STYLE DATABASE MANAGER API ===
+        var dbGroup = app.MapGroup("/api/databases").WithTags("Database Manager");
+
+        dbGroup.MapGet("/", (IDatabaseManagerService dbMgr) => Results.Ok(new
         {
+            activeDatabase = dbMgr.ActiveDatabase,
+            databases = dbMgr.ListDatabases()
+        }));
+
+        dbGroup.MapPost("/", async (CreateDatabaseRequest req, IDatabaseManagerService dbMgr, CancellationToken ct) =>
+        {
+            var created = await dbMgr.CreateDatabaseAsync(req, ct);
+            return Results.Created($"/api/databases/{created.Name}", created);
+        });
+
+        dbGroup.MapPost("/{name}/select", (string name, HttpContext ctx, IDatabaseManagerService dbMgr) =>
+        {
+            if (!dbMgr.IsValidDbName(name) || !dbMgr.ListDatabases().Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)))
+                return Results.NotFound(new { error = $"Database '{name}' tidak ditemukan." });
+
+            ctx.Response.Cookies.Append("saka_db", name, new CookieOptions
+            {
+                HttpOnly = false,
+                SameSite = SameSiteMode.Lax,
+                Path = "/",
+                Expires = DateTimeOffset.UtcNow.AddDays(30)
+            });
+            return Results.Ok(new { activeDatabase = name, message = $"Database aktif dialihkan ke '{name}'. Silakan login ulang." });
+        });
+
+        dbGroup.MapPost("/{name}/duplicate", (string name, DatabaseActionRequest req, IDatabaseManagerService dbMgr) =>
+        {
+            dbMgr.DuplicateDatabase(name, req.TargetName, req.MasterPassword);
+            return Results.Ok(new { message = $"Database '{name}' berhasil diduplikasi ke '{req.TargetName}'." });
+        });
+
+        dbGroup.MapDelete("/{name}", (string name, string masterPassword, IDatabaseManagerService dbMgr) =>
+        {
+            dbMgr.DeleteDatabase(name, masterPassword);
+            return Results.Ok(new { message = $"Database '{name}' berhasil dihapus." });
+        });
+
+        dbGroup.MapGet("/{name}/backup", (string name, string masterPassword, IDatabaseManagerService dbMgr) =>
+        {
+            if (!dbMgr.ValidateMasterPassword(masterPassword))
+                return Results.Json(new { error = "Master Password salah." }, statusCode: StatusCodes.Status403Forbidden);
+
+            var bytes = dbMgr.ReadDatabaseBackup(name);
+            return Results.File(bytes, "application/octet-stream", $"{name}-backup.db");
+        });
+
+        app.MapGet("/api/system/edition", (ILicenseService lic, PluginRegistry reg, IDatabaseManagerService dbMgr) => Results.Ok(new
+        {
+            activeDatabase = dbMgr.ActiveDatabase,
             edition = lic.CurrentEdition.ToString().ToUpperInvariant(),
             primePluginLoaded = reg.PrimePluginLoaded,
             license = lic.ActiveLicense,
@@ -245,7 +329,6 @@ public sealed class Program
                 }, statusCode: StatusCodes.Status403Forbidden);
             }
 
-            // Install target + Core dependencies automatically just like Odoo Apps
             var toInstall = new List<string>();
             foreach (var dep in target.Dependencies)
             {
@@ -318,26 +401,26 @@ public sealed class Program
             return Results.Ok(new { message = $"Modul '{moduleId}' berhasil di-uninstall." });
         }).RequireAuthorization().WithMetadata(new RequiresPermissionAttribute("apps.manage"));
 
-        app.MapGet("/api/system/debug-info", async (string? level, ITenantContext tenant, ILicenseService lic, PluginRegistry reg, SakaDbContext db, IConfiguration cfg, CancellationToken ct) =>
+        app.MapGet("/api/system/debug-info", async (string? level, ITenantContext tenant, ILicenseService lic, PluginRegistry reg, SakaDbContext db, IDatabaseManagerService dbMgr, IConfiguration cfg, CancellationToken ct) =>
         {
             if (!tenant.HasPermission("debug.read"))
                 return Results.Forbid();
 
             var debugLevel = string.IsNullOrWhiteSpace(level) ? "1" : level.Trim().ToLowerInvariant();
-            var dbProviderName = cfg["Database:Provider"] ?? "Sqlite";
+            var dbProviderName = $"{cfg["Database:Provider"] ?? "Sqlite"} ({dbMgr.ActiveDatabase})";
 
             var models = new[]
             {
                 new { model = "identity.companies", clrType = nameof(Company), rows = await db.Companies.CountAsync(ct) },
                 new { model = "identity.users", clrType = nameof(User), rows = await db.Users.CountAsync(ct) },
+                new { model = "identity.access_groups", clrType = nameof(AccessGroup), rows = await db.AccessGroups.CountAsync(g => g.CompanyId == tenant.CompanyId, ct) },
                 new { model = "identity.installed_modules", clrType = nameof(InstalledModule), rows = await db.InstalledModules.CountAsync(m => m.CompanyId == tenant.CompanyId && m.IsInstalled, ct) },
                 new { model = "inventory.items", clrType = nameof(Item), rows = await db.Items.CountAsync(i => i.CompanyId == tenant.CompanyId, ct) },
                 new { model = "inventory.stock_balances", clrType = nameof(StockBalance), rows = await db.StockBalances.CountAsync(s => s.CompanyId == tenant.CompanyId, ct) },
-                new { model = "inventory.stock_ledgers", clrType = nameof(StockLedger), rows = await db.StockLedgers.CountAsync(l => l.CompanyId == tenant.CompanyId, ct) },
                 new { model = "commercial.sales_orders", clrType = nameof(SalesOrder), rows = await db.SalesOrders.CountAsync(s => s.CompanyId == tenant.CompanyId, ct) },
                 new { model = "commercial.purchase_orders", clrType = nameof(PurchaseOrder), rows = await db.PurchaseOrders.CountAsync(p => p.CompanyId == tenant.CompanyId, ct) },
-                new { model = "accounting.journal_entries", clrType = nameof(Saka.Modules.Accounting.Domain.JournalEntry), rows = await db.JournalEntries.CountAsync(j => j.CompanyId == tenant.CompanyId, ct) },
-                new { model = "commercial.invoices", clrType = nameof(Invoice), rows = await db.Invoices.CountAsync(i => i.CompanyId == tenant.CompanyId, ct) }
+                new { model = "commercial.invoices", clrType = nameof(Invoice), rows = await db.Invoices.CountAsync(i => i.CompanyId == tenant.CompanyId, ct) },
+                new { model = "accounting.journal_entries", clrType = nameof(Saka.Modules.Accounting.Domain.JournalEntry), rows = await db.JournalEntries.CountAsync(j => j.CompanyId == tenant.CompanyId, ct) }
             };
 
             var assemblies = reg.Modules.Select(m => new
@@ -375,24 +458,16 @@ public sealed class Program
             var purchaseTotals = await db.PurchaseOrders.Where(o => o.CompanyId == tenant.CompanyId).Select(o => o.GrandTotal).ToListAsync(ct);
             var stockPairs = await db.StockBalances.Where(s => s.CompanyId == tenant.CompanyId).Select(s => new { s.QtyOnHand, s.AverageCost }).ToListAsync(ct);
 
-            var salesTotal = salesTotals.Sum();
-            var purchaseTotal = purchaseTotals.Sum();
-            var stockValue = stockPairs.Sum(s => s.QtyOnHand * s.AverageCost);
-            var salesCount = salesTotals.Count;
-            var purchaseCount = purchaseTotals.Count;
-            var postedJournals = await db.JournalEntries.CountAsync(j => j.CompanyId == tenant.CompanyId, ct);
-            var itemCount = await db.Items.CountAsync(i => i.CompanyId == tenant.CompanyId, ct);
-
             return Results.Ok(new
             {
                 edition = lic.CurrentEdition.ToString().ToUpperInvariant(),
-                salesTotal,
-                purchaseTotal,
-                stockValue,
-                salesCount,
-                purchaseCount,
-                postedJournals,
-                itemCount
+                salesTotal = salesTotals.Sum(),
+                purchaseTotal = purchaseTotals.Sum(),
+                stockValue = stockPairs.Sum(s => s.QtyOnHand * s.AverageCost),
+                salesCount = salesTotals.Count,
+                purchaseCount = purchaseTotals.Count,
+                postedJournals = await db.JournalEntries.CountAsync(j => j.CompanyId == tenant.CompanyId, ct),
+                itemCount = await db.Items.CountAsync(i => i.CompanyId == tenant.CompanyId, ct)
             });
         }).RequireAuthorization();
 

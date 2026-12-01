@@ -65,6 +65,35 @@ CREATE TABLE IF NOT EXISTS identity.installed_modules (
     UNIQUE(company_id, module_id)
 );
 
+CREATE TABLE IF NOT EXISTS identity.access_groups (
+    id UUID PRIMARY KEY,
+    company_id UUID NOT NULL REFERENCES identity.companies(id),
+    code VARCHAR(60) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    category VARCHAR(60) NOT NULL DEFAULT 'Operations',
+    permissions_csv TEXT NOT NULL DEFAULT '',
+    is_system BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE(company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS identity.model_access_rules (
+    id UUID PRIMARY KEY,
+    group_id UUID NOT NULL REFERENCES identity.access_groups(id) ON DELETE CASCADE,
+    model_name VARCHAR(80) NOT NULL,
+    can_read BOOLEAN NOT NULL DEFAULT TRUE,
+    can_write BOOLEAN NOT NULL DEFAULT FALSE,
+    can_create BOOLEAN NOT NULL DEFAULT FALSE,
+    can_delete BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE(group_id, model_name)
+);
+
+CREATE TABLE IF NOT EXISTS identity.user_groups (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
+    group_id UUID NOT NULL REFERENCES identity.access_groups(id) ON DELETE CASCADE,
+    UNIQUE(user_id, group_id)
+);
+
 -- ==========================================
 -- 2. SCHEMA: INVENTORY & WAREHOUSE
 -- ==========================================

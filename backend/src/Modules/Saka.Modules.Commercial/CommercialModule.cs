@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Saka.Core.Infrastructure.Persistence;
+using Saka.Modules.Accounting.Domain;
 using Saka.Modules.Accounting.Services;
 using Saka.SharedKernel.Licensing;
 using Saka.SharedKernel.Modules;
@@ -47,10 +48,14 @@ public sealed class CommercialModule : ISakaModule
             if (string.IsNullOrWhiteSpace(req.Code) || string.IsNullOrWhiteSpace(req.Name))
                 return Results.BadRequest(new { error = "Kode dan Nama partner wajib diisi." });
 
+            var normCode = req.Code.Trim().ToUpperInvariant();
+            if (await db.Partners.AnyAsync(p => p.CompanyId == tenant.CompanyId && p.Code == normCode, ct))
+                return Results.Conflict(new { error = $"Kode partner '{normCode}' sudah ada." });
+
             var partner = new Partner
             {
                 CompanyId = tenant.CompanyId,
-                Code = req.Code.Trim().ToUpperInvariant(),
+                Code = normCode,
                 Name = req.Name.Trim(),
                 Email = req.Email?.Trim(),
                 Phone = req.Phone?.Trim(),
@@ -62,6 +67,42 @@ public sealed class CommercialModule : ISakaModule
             db.Partners.Add(partner);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/partners/{partner.Id}", partner);
+        }).WithMetadata(new RequiresPermissionAttribute("partners.write"));
+
+        partnersGroup.MapPut("/{id:guid}", async (Guid id, CreatePartnerRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var partner = await db.Partners.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == tenant.CompanyId, ct);
+            if (partner is null) return Results.NotFound();
+            if (string.IsNullOrWhiteSpace(req.Code) || string.IsNullOrWhiteSpace(req.Name))
+                return Results.BadRequest(new { error = "Kode dan Nama partner wajib diisi." });
+
+            partner.Code = req.Code.Trim().ToUpperInvariant();
+            partner.Name = req.Name.Trim();
+            partner.Email = req.Email?.Trim();
+            partner.Phone = req.Phone?.Trim();
+            partner.IsCustomer = req.IsCustomer;
+            partner.IsSupplier = req.IsSupplier;
+            partner.CreditLimit = req.CreditLimit;
+            partner.PaymentTermsDays = req.PaymentTermsDays <= 0 ? 30 : req.PaymentTermsDays;
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(partner);
+        }).WithMetadata(new RequiresPermissionAttribute("partners.write"));
+
+        partnersGroup.MapDelete("/{id:guid}", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var partner = await db.Partners.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == tenant.CompanyId, ct);
+            if (partner is null) return Results.NotFound();
+
+            bool hasDocs = await db.SalesOrders.AnyAsync(o => o.PartnerId == id, ct)
+                        || await db.PurchaseOrders.AnyAsync(o => o.PartnerId == id, ct)
+                        || await db.Invoices.AnyAsync(i => i.PartnerId == id, ct);
+            if (hasDocs)
+                return Results.BadRequest(new { error = "Partner masih terhubung ke Sales/Purchase/Invoice dan tidak dapat dihapus." });
+
+            db.Partners.Remove(partner);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = $"Partner {partner.Name} berhasil dihapus." });
         }).WithMetadata(new RequiresPermissionAttribute("partners.write"));
 
         // === SALES (FREE IN CORE) ===
@@ -81,33 +122,44 @@ public sealed class CommercialModule : ISakaModule
             var partners = await db.Partners.Where(p => p.CompanyId == tenant.CompanyId).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var items = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, i => new { i.Sku, i.Name, i.Uom }, ct);
             var deliveries = await db.DeliveryOrders.Where(d => d.CompanyId == tenant.CompanyId).ToListAsync(ct);
+            var invoices = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId && i.InvoiceType == "OUT_INVOICE").ToListAsync(ct);
 
-            return Results.Ok(orders.Select(o => new
+            return Results.Ok(orders.Select(o =>
             {
-                o.Id,
-                o.OrderNumber,
-                o.OrderDate,
-                o.PartnerId,
-                partnerName = partners.GetValueOrDefault(o.PartnerId, "-"),
-                o.WarehouseId,
-                o.Status,
-                o.Subtotal,
-                o.TaxAmount,
-                o.GrandTotal,
-                deliveryOrder = deliveries.FirstOrDefault(d => d.SalesOrderId == o.Id) is { } dOrder
-                    ? new { dOrder.Id, dOrder.Number, dOrder.Status, dOrder.JournalEntryId }
-                    : null,
-                lines = o.Lines.Select(l => new
+                var linkedInv = invoices.FirstOrDefault(inv =>
+                    string.Equals(inv.SourceDocument, o.OrderNumber, StringComparison.OrdinalIgnoreCase) ||
+                    inv.InvoiceNumber.EndsWith(o.OrderNumber.Split('/').Last(), StringComparison.OrdinalIgnoreCase) &&
+                    inv.InvoiceDate >= o.OrderDate && inv.PartnerId == o.PartnerId);
+
+                return new
                 {
-                    l.Id,
-                    l.ItemId,
-                    sku = items.TryGetValue(l.ItemId, out var it) ? it.Sku : "",
-                    itemName = it?.Name ?? "",
-                    uom = it?.Uom ?? "PCS",
-                    l.Qty,
-                    l.UnitPrice,
-                    l.Subtotal
-                })
+                    o.Id,
+                    o.OrderNumber,
+                    o.OrderDate,
+                    o.PartnerId,
+                    partnerName = partners.GetValueOrDefault(o.PartnerId, "-"),
+                    o.WarehouseId,
+                    o.Status,
+                    o.Subtotal,
+                    o.TaxAmount,
+                    o.GrandTotal,
+                    invoiceStatus = linkedInv is null ? "TO_INVOICE" : "INVOICED",
+                    linkedInvoice = linkedInv is null ? null : new { linkedInv.Id, linkedInv.InvoiceNumber, linkedInv.Status },
+                    deliveryOrder = deliveries.FirstOrDefault(d => d.SalesOrderId == o.Id) is { } dOrder
+                        ? new { dOrder.Id, dOrder.Number, dOrder.Status, dOrder.JournalEntryId }
+                        : null,
+                    lines = o.Lines.Select(l => new
+                    {
+                        l.Id,
+                        l.ItemId,
+                        sku = items.TryGetValue(l.ItemId, out var it) ? it.Sku : "",
+                        itemName = it?.Name ?? "",
+                        uom = it?.Uom ?? "PCS",
+                        l.Qty,
+                        l.UnitPrice,
+                        l.Subtotal
+                    })
+                };
             }));
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.read"));
 
@@ -171,6 +223,75 @@ public sealed class CommercialModule : ISakaModule
             return Results.Created($"/api/sales/orders/{order.Id}", order);
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
 
+        salesGroup.MapPut("/orders/{id:guid}", async (Guid id, CreateOrderRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.SalesOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status != "DRAFT")
+                return Results.BadRequest(new { error = "Hanya Sales Order berstatus DRAFT yang dapat diedit." });
+
+            if (req.Lines is null || req.Lines.Count == 0)
+                return Results.BadRequest(new { error = "Minimal satu baris item diperlukan." });
+
+            order.PartnerId = req.PartnerId;
+            order.WarehouseId = req.WarehouseId;
+            order.OrderDate = req.OrderDate;
+
+            db.SalesOrderLines.RemoveRange(order.Lines);
+            decimal subtotal = 0m;
+            foreach (var input in req.Lines)
+            {
+                var item = await db.Items.FirstOrDefaultAsync(i => i.Id == input.ItemId && i.CompanyId == tenant.CompanyId, ct);
+                if (item is null) return Results.BadRequest(new { error = "Item tidak ditemukan." });
+                decimal price = input.UnitAmount > 0 ? input.UnitAmount : item.SalesPrice;
+                decimal lineSub = Math.Round(input.Qty * price, 4);
+                subtotal += lineSub;
+                db.SalesOrderLines.Add(new SalesOrderLine
+                {
+                    SalesOrderId = order.Id,
+                    ItemId = item.Id,
+                    Qty = input.Qty,
+                    UnitPrice = price,
+                    Subtotal = lineSub
+                });
+            }
+
+            order.Subtotal = subtotal;
+            order.TaxAmount = Math.Round(subtotal * 0.11m, 4);
+            order.GrandTotal = order.Subtotal + order.TaxAmount;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(order);
+        }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
+
+        salesGroup.MapPost("/orders/{id:guid}/cancel", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status == "DELIVERED")
+                return Results.BadRequest(new { error = "Sales Order yang sudah dikirim tidak dapat dibatalkan." });
+
+            order.Status = "CANCELLED";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(order);
+        }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
+
+        salesGroup.MapDelete("/orders/{id:guid}", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.SalesOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status is not ("DRAFT" or "CANCELLED"))
+                return Results.BadRequest(new { error = "Batalkan (Cancel) Sales Order terlebih dahulu sebelum menghapus, atau hanya DRAFT/CANCELLED yang bisa dihapus." });
+
+            var deliveries = await db.DeliveryOrders.Where(d => d.SalesOrderId == id && d.CompanyId == tenant.CompanyId).ToListAsync(ct);
+            if (deliveries.Any(d => d.Status == "POSTED"))
+                return Results.BadRequest(new { error = "Surat jalan sudah di-posting; tidak dapat dihapus." });
+
+            db.DeliveryOrders.RemoveRange(deliveries);
+            db.SalesOrders.Remove(order);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = $"Sales Order {order.OrderNumber} berhasil dihapus." });
+        }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
+
         salesGroup.MapPost("/orders/{id:guid}/confirm", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var order = await db.SalesOrders
@@ -212,6 +333,56 @@ public sealed class CommercialModule : ISakaModule
             db.DeliveryOrders.Add(delivery);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { order, delivery });
+        }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
+
+        // Create Customer Invoice directly from Sales Order (Sales -> To Invoice flow)
+        salesGroup.MapPost("/orders/{id:guid}/create-invoice", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status is not ("CONFIRMED" or "DELIVERED"))
+                return Results.BadRequest(new { error = "Konfirmasi Sales Order terlebih dahulu sebelum membuat faktur." });
+
+            bool exists = await db.Invoices.AnyAsync(i => i.CompanyId == tenant.CompanyId && i.SourceDocument == order.OrderNumber, ct);
+            if (exists)
+                return Results.BadRequest(new { error = $"Faktur untuk {order.OrderNumber} sudah dibuat." });
+
+            var invCount = await db.Invoices.CountAsync(i => i.CompanyId == tenant.CompanyId, ct);
+            var invNumber = $"INV/{order.OrderDate:yyyy/MM}/{(invCount + 1):0000}";
+
+            var arAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1103-01", ct);
+            var salesAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "4101-01", ct);
+            var taxAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2103-01", ct);
+
+            var journal = new JournalEntry(
+                order.CompanyId, order.BranchId, $"JRN-{invNumber}",
+                DateOnly.FromDateTime(DateTime.UtcNow), invNumber, tenant.UserId,
+                $"Faktur Penjualan {order.OrderNumber}");
+            journal.AddLine(arAcc.Id, order.GrandTotal, 0m, $"Piutang {invNumber}");
+            journal.AddLine(salesAcc.Id, 0m, order.Subtotal, $"Penjualan {order.OrderNumber}");
+            if (order.TaxAmount > 0) journal.AddLine(taxAcc.Id, 0m, order.TaxAmount, "PPN Keluaran 11%");
+            journal.Post();
+            db.JournalEntries.Add(journal);
+
+            var invoice = new Invoice
+            {
+                CompanyId = order.CompanyId,
+                BranchId = order.BranchId,
+                PartnerId = order.PartnerId,
+                InvoiceType = "OUT_INVOICE",
+                InvoiceNumber = invNumber,
+                InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                DueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30),
+                Subtotal = order.Subtotal,
+                TaxAmount = order.TaxAmount,
+                GrandTotal = order.GrandTotal,
+                Status = "POSTED",
+                SourceDocument = order.OrderNumber,
+                JournalEntryId = journal.Id
+            };
+            db.Invoices.Add(invoice);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/invoicing/invoices/{invoice.Id}", invoice);
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
 
         salesGroup.MapPost("/deliveries/{id:guid}/post", async (Guid id, ITenantContext tenant, DeliveryPostingService svc, CancellationToken ct) =>
@@ -339,6 +510,75 @@ public sealed class CommercialModule : ISakaModule
             db.PurchaseOrders.Add(order);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/purchase/orders/{order.Id}", order);
+        }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
+
+        purchaseGroup.MapPut("/orders/{id:guid}", async (Guid id, CreateOrderRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.PurchaseOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status != "DRAFT")
+                return Results.BadRequest(new { error = "Hanya Purchase Order DRAFT yang dapat diedit." });
+
+            if (req.Lines is null || req.Lines.Count == 0)
+                return Results.BadRequest(new { error = "Minimal satu baris item diperlukan." });
+
+            order.PartnerId = req.PartnerId;
+            order.WarehouseId = req.WarehouseId;
+            order.OrderDate = req.OrderDate;
+
+            db.PurchaseOrderLines.RemoveRange(order.Lines);
+            decimal subtotal = 0m;
+            foreach (var input in req.Lines)
+            {
+                var item = await db.Items.FirstOrDefaultAsync(i => i.Id == input.ItemId && i.CompanyId == tenant.CompanyId, ct);
+                if (item is null) return Results.BadRequest(new { error = "Item tidak ditemukan." });
+                decimal cost = input.UnitAmount > 0 ? input.UnitAmount : item.StandardCost;
+                decimal lineSub = Math.Round(input.Qty * cost, 4);
+                subtotal += lineSub;
+                db.PurchaseOrderLines.Add(new PurchaseOrderLine
+                {
+                    PurchaseOrderId = order.Id,
+                    ItemId = item.Id,
+                    Qty = input.Qty,
+                    UnitCost = cost,
+                    Subtotal = lineSub
+                });
+            }
+
+            order.Subtotal = subtotal;
+            order.TaxAmount = Math.Round(subtotal * 0.11m, 4);
+            order.GrandTotal = order.Subtotal + order.TaxAmount;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(order);
+        }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
+
+        purchaseGroup.MapPost("/orders/{id:guid}/cancel", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.PurchaseOrders.FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status == "RECEIVED")
+                return Results.BadRequest(new { error = "Purchase Order yang sudah diterima tidak dapat dibatalkan." });
+
+            order.Status = "CANCELLED";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(order);
+        }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
+
+        purchaseGroup.MapDelete("/orders/{id:guid}", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.PurchaseOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status is not ("DRAFT" or "CANCELLED"))
+                return Results.BadRequest(new { error = "Batalkan Purchase Order terlebih dahulu sebelum menghapus." });
+
+            var receipts = await db.GoodsReceipts.Where(r => r.PurchaseOrderId == id && r.CompanyId == tenant.CompanyId).ToListAsync(ct);
+            if (receipts.Any(r => r.Status == "POSTED"))
+                return Results.BadRequest(new { error = "Penerimaan barang sudah di-posting; tidak dapat dihapus." });
+
+            db.GoodsReceipts.RemoveRange(receipts);
+            db.PurchaseOrders.Remove(order);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = $"Purchase Order {order.OrderNumber} berhasil dihapus." });
         }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
 
         purchaseGroup.MapPost("/orders/{id:guid}/confirm", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>

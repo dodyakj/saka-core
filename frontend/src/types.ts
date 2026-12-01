@@ -35,15 +35,12 @@ export interface ErpAppDescriptor {
   route: string;
 }
 
-export interface DashboardSummary {
-  edition: 'CORE' | 'PRIME';
-  salesTotal: number;
-  purchaseTotal: number;
-  stockValue: number;
-  salesCount: number;
-  purchaseCount: number;
-  postedJournals: number;
-  itemCount: number;
+export interface DatabaseSummaryDto {
+  name: string;
+  sizeBytes: number;
+  lastModified: string;
+  isActive: boolean;
+  hasDemoData: boolean;
 }
 
 export interface AccountingDashboardDto {
@@ -135,7 +132,9 @@ export interface StockBalanceRow {
   itemId: string;
   sku: string;
   itemName: string;
+  itemType: string;
   uom: string;
+  standardCost: number;
   salesPrice: number;
   qtyOnHand: number;
   qtyReserved: number;
@@ -180,6 +179,12 @@ export interface SalesOrderDto {
   subtotal: number;
   taxAmount: number;
   grandTotal: number;
+  invoiceStatus?: string;
+  linkedInvoice?: {
+    id: string;
+    invoiceNumber: string;
+    status: string;
+  } | null;
   deliveryOrder?: {
     id: string;
     number: string;
@@ -250,6 +255,7 @@ export interface InvoiceDto {
   id: string;
   invoiceType: string;
   invoiceNumber: string;
+  partnerId: string;
   partnerName: string;
   invoiceDate: string;
   dueDate: string;
@@ -257,6 +263,7 @@ export interface InvoiceDto {
   taxAmount: number;
   grandTotal: number;
   status: string;
+  sourceDocument?: string;
 }
 
 export interface AddonDto {
@@ -286,6 +293,26 @@ export interface SecurityPolicyDto {
   nonQualifyingCategories: string[];
 }
 
+export interface ModelAccessRuleDto {
+  id?: string;
+  modelName: string;
+  canRead: boolean;
+  canWrite: boolean;
+  canCreate: boolean;
+  canDelete: boolean;
+}
+
+export interface AccessGroupDto {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  permissionsCsv: string;
+  isSystem: boolean;
+  rules: ModelAccessRuleDto[];
+  userIds: string[];
+}
+
 export interface AdminOverviewDto {
   isSuperAdmin: boolean;
   companies: {
@@ -304,7 +331,9 @@ export interface AdminOverviewDto {
     role: string;
     permissionsCsv: string;
     isActive: boolean;
+    groupIds: string[];
   }[];
+  groups: AccessGroupDto[];
   installedModulesCount: number;
 }
 

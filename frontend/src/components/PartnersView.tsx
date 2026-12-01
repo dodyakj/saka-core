@@ -1,147 +1,223 @@
 import React, { useState } from 'react';
-import { Plus, Users } from 'lucide-react';
+import {
+  Button,
+  Checkbox,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Space,
+  Table,
+  Tag
+} from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
-import { Partner } from '../types';
+import { DebugLevel, Partner } from '../types';
 
 interface Props {
   token: string;
   partners: Partner[];
+  debugLevel: DebugLevel;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
 }
 
-export const PartnersView: React.FC<Props> = ({ token, partners, onRefresh, onMessage }) => {
-  const [creating, setCreating] = useState(false);
+export const PartnersView: React.FC<Props> = ({ token, partners, debugLevel, onRefresh, onMessage }) => {
+  const [search, setSearch] = useState('');
+  const [filterType, setFilterType] = useState<'ALL' | 'CUSTOMER' | 'SUPPLIER'>('ALL');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Partner | null>(null);
+  const [busy, setBusy] = useState(false);
+
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [isCustomer, setIsCustomer] = useState(true);
   const [isSupplier, setIsSupplier] = useState(false);
+  const [creditLimit, setCreditLimit] = useState(100_000_000);
+  const [paymentTermsDays, setPaymentTermsDays] = useState(30);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const openNew = () => {
+    setEditing(null);
+    setCode('');
+    setName('');
+    setEmail('');
+    setPhone('');
+    setIsCustomer(true);
+    setIsSupplier(false);
+    setCreditLimit(100_000_000);
+    setPaymentTermsDays(30);
+    setModalOpen(true);
+  };
+
+  const openEdit = (p: Partner) => {
+    setEditing(p);
+    setCode(p.code);
+    setName(p.name);
+    setEmail(p.email ?? '');
+    setPhone(p.phone ?? '');
+    setIsCustomer(p.isCustomer);
+    setIsSupplier(p.isSupplier);
+    setCreditLimit(p.creditLimit);
+    setPaymentTermsDays(p.paymentTermsDays);
+    setModalOpen(true);
+  };
+
+  const handleSave = async () => {
+    setBusy(true);
     try {
-      await apiFetch('/api/partners', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          code,
-          name,
-          email,
-          phone: '',
-          isCustomer,
-          isSupplier,
-          creditLimit: 100_000_000,
-          paymentTermsDays: 30
-        })
-      });
-      setCode('');
-      setName('');
-      setEmail('');
-      setCreating(false);
+      const payload = { code, name, email, phone, isCustomer, isSupplier, creditLimit, paymentTermsDays };
+      if (editing) {
+        await apiFetch(`/api/partners/${editing.id}`, token, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        onMessage(`Partner ${name} diperbarui.`);
+      } else {
+        await apiFetch('/api/partners', token, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        onMessage(`Partner ${name} ditambahkan.`);
+      }
+      setModalOpen(false);
       await onRefresh();
-      onMessage('Partner CRM baru berhasil ditambahkan.');
     } catch (err) {
       onMessage(err instanceof Error ? err.message : 'Gagal menyimpan partner.', true);
+    } finally {
+      setBusy(false);
     }
   };
 
+  const handleDelete = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/partners/${id}`, token, { method: 'DELETE' });
+      await onRefresh();
+      onMessage('Partner berhasil dihapus.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal menghapus partner.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filtered = partners.filter((p) => {
+    if (filterType === 'CUSTOMER' && !p.isCustomer) return false;
+    if (filterType === 'SUPPLIER' && !p.isSupplier) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-xs text-slate-500">Home &gt; CRM &amp; Partners</div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Pelanggan &amp; Supplier (SAKA Core)</h2>
-        </div>
-        <button
-          onClick={() => setCreating((v) => !v)}
-          className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" />
-          {creating ? 'Batal' : 'Tambah Partner'}
-        </button>
-      </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
+        <Space wrap>
+          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNew}>
+            New Contact
+          </Button>
+          <span className="text-base font-bold">CRM &amp; Contacts (Customers / Vendors)</span>
+          {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: commercial.partners</Tag>}
+        </Space>
 
-      {creating && (
-        <form onSubmit={handleSubmit} className="bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 p-5 max-w-xl space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              required
-              placeholder="Kode (CUST-002)"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono"
-            />
-            <input
-              required
-              placeholder="Nama Perusahaan"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs dark:bg-[#1b1d24] dark:text-slate-100"
-            />
-          </div>
-          <input
-            type="email"
-            placeholder="Email kontak"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs dark:bg-[#1b1d24] dark:text-slate-100"
+        <Space wrap size="small">
+          <Input.Search
+            allowClear
+            size="small"
+            placeholder="Search partner..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 200 }}
           />
-          <div className="flex gap-4 text-xs">
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={isCustomer} onChange={(e) => setIsCustomer(e.target.checked)} />
-              Pelanggan (Customer)
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={isSupplier} onChange={(e) => setIsSupplier(e.target.checked)} />
-              Pemasok (Supplier)
-            </label>
-          </div>
-          <button type="submit" className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
-            Simpan Partner
-          </button>
-        </form>
-      )}
-
-      <div className="bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden shadow-xs">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 dark:bg-[#1f222b] text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80">
-            <tr>
-              <th className="px-4 py-3 text-left">Kode</th>
-              <th className="px-4 py-3 text-left">Nama Partner</th>
-              <th className="px-4 py-3 text-left">Peran</th>
-              <th className="px-4 py-3 text-left">Email</th>
-              <th className="px-4 py-3 text-right">Limit Kredit</th>
-              <th className="px-4 py-3 text-right">Termin</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
-            {partners.map((p) => (
-              <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                <td className="px-4 py-3 font-mono font-bold text-blue-700">{p.code}</td>
-                <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Users className="w-3.5 h-3.5 text-slate-400" />
-                  {p.name}
-                </td>
-                <td className="px-4 py-3 space-x-1">
-                  {p.isCustomer && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-800">
-                      Customer
-                    </span>
-                  )}
-                  {p.isSupplier && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">
-                      Supplier
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{p.email || '-'}</td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums">Rp {formatIDR(p.creditLimit)}</td>
-                <td className="px-4 py-3 text-right font-mono">{p.paymentTermsDays} Hari</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          <Button size="small" type={filterType === 'ALL' ? 'primary' : 'default'} onClick={() => setFilterType('ALL')}>
+            All
+          </Button>
+          <Button size="small" type={filterType === 'CUSTOMER' ? 'primary' : 'default'} onClick={() => setFilterType('CUSTOMER')}>
+            Customers
+          </Button>
+          <Button size="small" type={filterType === 'SUPPLIER' ? 'primary' : 'default'} onClick={() => setFilterType('SUPPLIER')}>
+            Vendors
+          </Button>
+        </Space>
       </div>
+
+      <Table
+        size="small"
+        rowKey="id"
+        dataSource={filtered}
+        columns={[
+          { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
+          { title: 'Name', dataIndex: 'name' },
+          {
+            title: 'Type',
+            render: (_, p) => (
+              <Space size={4}>
+                {p.isCustomer && <Tag color="blue">Customer</Tag>}
+                {p.isSupplier && <Tag color="gold">Vendor</Tag>}
+              </Space>
+            )
+          },
+          { title: 'Email', dataIndex: 'email' },
+          { title: 'Credit Limit', dataIndex: 'creditLimit', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
+          { title: 'Terms', dataIndex: 'paymentTermsDays', align: 'right', render: (v) => `${v} Days` },
+          {
+            title: 'Actions',
+            align: 'right',
+            render: (_, row) => (
+              <Space size="small">
+                <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} />
+                <Popconfirm title={`Hapus partner ${row.name}?`} onConfirm={() => handleDelete(row.id)}>
+                  <Button size="small" danger icon={<DeleteOutlined />} />
+                </Popconfirm>
+              </Space>
+            )
+          }
+        ]}
+      />
+
+      <Modal
+        title={editing ? `Edit ${editing.name}` : 'Tambah Pelanggan / Vendor Baru'}
+        open={modalOpen}
+        confirmLoading={busy}
+        onCancel={() => setModalOpen(false)}
+        onOk={handleSave}
+      >
+        <Form layout="vertical" className="mt-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Form.Item label="Code" required>
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="CUST-003" />
+            </Form.Item>
+            <Form.Item label="Name" required>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="PT Mitra Abadi" />
+            </Form.Item>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Form.Item label="Email">
+              <Input value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Form.Item>
+            <Form.Item label="Phone">
+              <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </Form.Item>
+          </div>
+          <Space className="mb-3">
+            <Checkbox checked={isCustomer} onChange={(e) => setIsCustomer(e.target.checked)}>Customer</Checkbox>
+            <Checkbox checked={isSupplier} onChange={(e) => setIsSupplier(e.target.checked)}>Vendor</Checkbox>
+          </Space>
+          <div className="grid grid-cols-2 gap-3">
+            <Form.Item label="Credit Limit (IDR)">
+              <InputNumber className="w-full" min={0} value={creditLimit} onChange={(v) => setCreditLimit(Number(v ?? 0))} />
+            </Form.Item>
+            <Form.Item label="Payment Terms (Days)">
+              <InputNumber className="w-full" min={1} value={paymentTermsDays} onChange={(v) => setPaymentTermsDays(Number(v ?? 30))} />
+            </Form.Item>
+          </div>
+        </Form>
+      </Modal>
     </div>
   );
 };

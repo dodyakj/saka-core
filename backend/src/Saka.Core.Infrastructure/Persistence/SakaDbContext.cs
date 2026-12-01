@@ -13,6 +13,9 @@ public sealed class SakaDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<InstalledModule> InstalledModules => Set<InstalledModule>();
+    public DbSet<AccessGroup> AccessGroups => Set<AccessGroup>();
+    public DbSet<ModelAccessRule> ModelAccessRules => Set<ModelAccessRule>();
+    public DbSet<UserGroup> UserGroups => Set<UserGroup>();
 
     // Inventory
     public DbSet<Item> Items => Set<Item>();
@@ -76,6 +79,28 @@ public sealed class SakaDbContext : DbContext
             b.ToTable("installed_modules", Schema("identity"));
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.CompanyId, x.ModuleId }).IsUnique();
+        });
+
+        modelBuilder.Entity<AccessGroup>(b =>
+        {
+            b.ToTable("access_groups", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
+            b.HasMany(x => x.Rules).WithOne().HasForeignKey(r => r.AccessGroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ModelAccessRule>(b =>
+        {
+            b.ToTable("model_access_rules", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.AccessGroupId, x.ModelName }).IsUnique();
+        });
+
+        modelBuilder.Entity<UserGroup>(b =>
+        {
+            b.ToTable("user_groups", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.UserId, x.AccessGroupId }).IsUnique();
         });
 
         // Inventory

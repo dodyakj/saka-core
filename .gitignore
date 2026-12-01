@@ -27,3 +27,6 @@ backend/src/Saka.Core.Api/plugins/*.pdb
 
 # Built static web assets
 backend/src/Saka.Core.Api/wwwroot/
+
+# Local SQLite database manager files
+backend/src/Saka.Core.Api/databases/

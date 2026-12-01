@@ -49,9 +49,10 @@ import {
 import { LoginView } from './components/LoginView';
 import { CommandAction, CommandPalette } from './components/CommandPalette';
 import { AppLauncherView } from './components/AppLauncherView';
-import { SalesView } from './components/SalesView';
+import { SalesSubTab, SalesView } from './components/SalesView';
 import { PurchaseView } from './components/PurchaseView';
 import { InventoryView } from './components/InventoryView';
+import { InvoicingSubTab, InvoicingView } from './components/InvoicingView';
 import { AccountingSubTab, AccountingView } from './components/AccountingView';
 import { PartnersView } from './components/PartnersView';
 import { AppsStoreView } from './components/AppsStoreView';
@@ -60,6 +61,7 @@ import { DebugDrawer } from './components/DebugDrawer';
 
 type ActiveApp =
   | 'home'
+  | 'invoicing'
   | 'accounting'
   | 'sales'
   | 'purchase'
@@ -85,6 +87,8 @@ export function App() {
 
   const [darkMode, setDarkMode] = useState(true);
   const [activeApp, setActiveApp] = useState<ActiveApp>('home');
+  const [salesTab, setSalesTab] = useState<SalesSubTab>('orders');
+  const [invoicingTab, setInvoicingTab] = useState<InvoicingSubTab>('customer');
   const [accountingTab, setAccountingTab] = useState<AccountingSubTab>('dashboard');
   const [debugLevel, setDebugLevel] = useState<DebugLevel>(readInitialDebugLevel);
   const [debugDrawerOpen, setDebugDrawerOpen] = useState(false);
@@ -153,6 +157,7 @@ export function App() {
       setSecPolicy(polRes);
 
       const installed = new Set(appsRes.filter((a) => a.isInstalled).map((a) => a.id));
+      const primeAccActive = appsRes.some((a) => a.id === 'accounting' && a.isInstalled && a.isActive);
 
       const safeGet = async <T,>(path: string, fallback: T): Promise<T> => {
         try {
@@ -185,11 +190,11 @@ export function App() {
         installed.has('inventory') ? safeGet<StockLedgerRow[]>('/api/inventory/ledgers', []) : Promise.resolve([]),
         installed.has('sales') ? safeGet<SalesOrderDto[]>('/api/sales/orders', []) : Promise.resolve([]),
         installed.has('purchase') ? safeGet<PurchaseOrderDto[]>('/api/purchase/orders', []) : Promise.resolve([]),
-        installed.has('accounting') ? safeGet<ChartOfAccount[]>('/api/accounting/accounts', []) : Promise.resolve([]),
-        installed.has('accounting') ? safeGet<JournalEntryDto[]>('/api/accounting/journals', []) : Promise.resolve([]),
-        installed.has('accounting') ? safeGet<InvoiceDto[]>('/api/accounting/invoices', []) : Promise.resolve([]),
-        installed.has('accounting') ? safeGet<AccountingDashboardDto | null>('/api/accounting/reports/dashboard', null) : Promise.resolve(null),
-        installed.has('accounting') ? safeGet<BalanceSheetDto | null>('/api/accounting/reports/balance-sheet', null) : Promise.resolve(null),
+        installed.has('invoicing') ? safeGet<ChartOfAccount[]>('/api/invoicing/accounts', []) : Promise.resolve([]),
+        installed.has('invoicing') ? safeGet<JournalEntryDto[]>('/api/invoicing/journals', []) : Promise.resolve([]),
+        installed.has('invoicing') ? safeGet<InvoiceDto[]>('/api/invoicing/invoices', []) : Promise.resolve([]),
+        primeAccActive ? safeGet<AccountingDashboardDto | null>('/api/accounting/reports/dashboard', null) : Promise.resolve(null),
+        primeAccActive ? safeGet<BalanceSheetDto | null>('/api/accounting/reports/balance-sheet', null) : Promise.resolve(null),
         safeGet<AdminOverviewDto | null>('/api/admin/overview', null),
         safeGet<{ id: string; action: string; entityName: string; detail?: string; createdAt: string }[]>('/api/identity/audit-logs', [])
       ]);
@@ -277,6 +282,7 @@ export function App() {
       sales: 'sales',
       purchase: 'purchase',
       inventory: 'inventory',
+      invoicing: 'invoicing',
       accounting: 'accounting',
       crm: 'crm',
       addons: 'addons',
@@ -288,62 +294,52 @@ export function App() {
     setActiveApp(map[app.id] ?? 'addons');
   };
 
-  // Odoo-style Horizontal Module Menu Bar per active app
   const moduleMenus = useMemo(() => {
     switch (activeApp) {
-      case 'accounting':
+      case 'invoicing':
         return [
-          {
-            label: 'Dashboard',
-            onClick: () => setAccountingTab('dashboard')
-          },
           {
             label: 'Customers',
             items: [
-              { key: 'inv', label: 'Customer Invoices', onClick: () => setAccountingTab('invoices') },
-              { key: 'so', label: 'Sales Orders', onClick: () => setActiveApp('sales') },
-              { key: 'cust', label: 'Customers (CRM)', onClick: () => setActiveApp('crm') }
+              { key: 'cust-inv', label: 'Customer Invoices', onClick: () => setInvoicingTab('customer') },
+              { key: 'cust-list', label: 'Customers', onClick: () => setActiveApp('crm') }
             ]
           },
           {
             label: 'Vendors',
             items: [
-              { key: 'bills', label: 'Vendor Bills', onClick: () => setAccountingTab('invoices') },
-              { key: 'po', label: 'Purchase Orders', onClick: () => setActiveApp('purchase') },
-              { key: 'vend', label: 'Vendors', onClick: () => setActiveApp('crm') }
+              { key: 'vend-bill', label: 'Vendor Bills', onClick: () => setInvoicingTab('vendor') },
+              { key: 'vend-list', label: 'Vendors', onClick: () => setActiveApp('crm') }
             ]
           },
           {
             label: 'Accounting',
             items: [
-              { key: 'jrn', label: 'Journal Entries', onClick: () => setAccountingTab('journals') },
-              { key: 'coa', label: 'Chart of Accounts', onClick: () => setAccountingTab('coa') }
+              { key: 'jrn', label: 'Journal Entries', onClick: () => setInvoicingTab('journals') },
+              { key: 'coa', label: 'Chart of Accounts', onClick: () => setInvoicingTab('coa') }
             ]
           },
-          {
-            label: 'Reporting',
-            items: [
-              { key: 'bs', label: 'Balance Sheet', onClick: () => setAccountingTab('balance-sheet') },
-              { key: 'pnl', label: 'Journals & Ledger', onClick: () => setAccountingTab('journals') }
-            ]
-          },
-          {
-            label: 'Configuration',
-            onClick: () => setActiveApp('settings')
-          }
+          { label: 'Configuration', onClick: () => setActiveApp('settings') }
+        ];
+      case 'accounting':
+        return [
+          { label: 'Dashboard', onClick: () => setAccountingTab('dashboard') },
+          { label: 'Balance Sheet', onClick: () => setAccountingTab('balance-sheet') },
+          { label: 'Journals', onClick: () => setAccountingTab('journals') },
+          { label: 'Invoices', onClick: () => setAccountingTab('invoices') },
+          { label: 'COA', onClick: () => setAccountingTab('coa') }
         ];
       case 'sales':
         return [
           {
             label: 'Orders',
             items: [
-              { key: 'so', label: 'Quotations & Sales Orders', onClick: () => setActiveApp('sales') },
+              { key: 'so', label: 'Quotations & Orders', onClick: () => setSalesTab('orders') },
               { key: 'cust', label: 'Customers', onClick: () => setActiveApp('crm') }
             ]
           },
-          { label: 'To Invoice', onClick: () => { setActiveApp('accounting'); setAccountingTab('invoices'); } },
-          { label: 'Products', onClick: () => setActiveApp('inventory') },
-          { label: 'Reporting', onClick: () => { setActiveApp('accounting'); setAccountingTab('dashboard'); } }
+          { label: 'To Invoice', onClick: () => setSalesTab('to-invoice') },
+          { label: 'Products', onClick: () => setActiveApp('inventory') }
         ];
       case 'purchase':
         return [
@@ -354,15 +350,13 @@ export function App() {
               { key: 'vend', label: 'Vendors', onClick: () => setActiveApp('crm') }
             ]
           },
-          { label: 'Products', onClick: () => setActiveApp('inventory') },
-          { label: 'Reporting', onClick: () => { setActiveApp('accounting'); setAccountingTab('dashboard'); } }
+          { label: 'Products', onClick: () => setActiveApp('inventory') }
         ];
       case 'inventory':
         return [
           { label: 'Overview', onClick: () => setActiveApp('inventory') },
-          { label: 'Operations', onClick: () => setActiveApp('sales') },
           { label: 'Products', onClick: () => setActiveApp('inventory') },
-          { label: 'Reporting', onClick: () => setActiveApp('inventory') }
+          { label: 'Operations', onClick: () => setActiveApp('sales') }
         ];
       case 'addons':
         return [
@@ -371,9 +365,9 @@ export function App() {
         ];
       case 'settings':
         return [
-          { label: 'General & Debug', onClick: () => setActiveApp('settings') },
+          { label: 'Access Groups', onClick: () => setActiveApp('settings') },
           { label: 'Users & Companies', onClick: () => setActiveApp('settings') },
-          { label: 'Security & CVE', onClick: () => setActiveApp('settings') }
+          { label: 'Database Manager', onClick: () => setActiveApp('settings') }
         ];
       default:
         return [];
@@ -398,18 +392,19 @@ export function App() {
 
   const commandActions: CommandAction[] = [
     { id: 'home', label: 'Odoo Home App Menu (9-Dots)', category: 'Navigasi', onSelect: () => setActiveApp('home') },
-    { id: 'acc-dash', label: 'Accounting Dashboard (Charts)', category: 'Accounting', onSelect: () => { setActiveApp('accounting'); setAccountingTab('dashboard'); } },
-    { id: 'acc-bs', label: 'Balance Sheet Report', category: 'Accounting', onSelect: () => { setActiveApp('accounting'); setAccountingTab('balance-sheet'); } },
-    { id: 'sales', label: 'Sales Orders & Delivery', category: 'Sales', onSelect: () => setActiveApp('sales') },
-    { id: 'purchase', label: 'Purchase Orders & Goods Receipt', category: 'Purchase', onSelect: () => setActiveApp('purchase') },
-    { id: 'inventory', label: 'Inventory Balances & Ledger', category: 'Inventory', onSelect: () => setActiveApp('inventory') },
+    { id: 'sales', label: 'Sales Orders & Quotations', category: 'Sales (Core)', onSelect: () => { setActiveApp('sales'); setSalesTab('orders'); } },
+    { id: 'sales-inv', label: 'Sales: Orders to Invoice', category: 'Sales (Core)', onSelect: () => { setActiveApp('sales'); setSalesTab('to-invoice'); } },
+    { id: 'purchase', label: 'Purchase Orders & Goods Receipt', category: 'Purchase (Core)', onSelect: () => setActiveApp('purchase') },
+    { id: 'inventory', label: 'Inventory Products & Stock Ledger', category: 'Inventory (Core)', onSelect: () => setActiveApp('inventory') },
+    { id: 'invoicing', label: 'Invoicing (Customer Invoices & Vendor Bills)', category: 'Invoicing (Core)', onSelect: () => { setActiveApp('invoicing'); setInvoicingTab('customer'); } },
     { id: 'addons', label: 'SAKA Apps Store (Install / Uninstall)', category: 'Apps', onSelect: () => setActiveApp('addons') },
-    { id: 'settings', label: 'Settings, SuperAdmin & Security CVE', category: 'Platform', onSelect: () => setActiveApp('settings') }
+    { id: 'settings', label: 'Settings, Access Groups, DB Manager & CVE', category: 'SuperAdmin', onSelect: () => setActiveApp('settings') }
   ];
 
   const appLabelMap: Record<ActiveApp, string> = {
     home: 'Home Menu',
-    accounting: 'Accounting',
+    invoicing: 'Invoicing',
+    accounting: 'Accounting (Prime)',
     sales: 'Sales',
     purchase: 'Purchase',
     inventory: 'Inventory',
@@ -437,7 +432,6 @@ export function App() {
           darkMode ? 'dark bg-[#1b1d24] text-slate-100' : 'bg-slate-50 text-slate-900'
         }`}
       >
-        {/* === ODOO 19 TOP APP NAVBAR === */}
         <header
           className={`h-12 px-3 flex items-center justify-between border-b sticky top-0 z-30 ${
             darkMode
@@ -445,18 +439,17 @@ export function App() {
               : 'bg-[#1E293B] border-slate-700 text-white'
           }`}
         >
-          {/* Left: 9-dots Home + App Title + Horizontal Module Menus */}
           <div className="flex items-center gap-2 overflow-x-auto">
             <Button
               type="text"
               icon={<AppstoreOutlined className="text-lg text-white" />}
-              onClick={() => setActiveApp(activeApp === 'home' ? 'accounting' : 'home')}
+              onClick={() => setActiveApp(activeApp === 'home' ? 'sales' : 'home')}
               title="Home Menu (App Switcher)"
               className="text-white hover:bg-white/10"
             />
 
             <button
-              onClick={() => setActiveApp(activeApp === 'home' ? 'accounting' : activeApp)}
+              onClick={() => setActiveApp(activeApp === 'home' ? 'sales' : activeApp)}
               className="font-bold text-sm px-2 py-1 rounded hover:bg-white/10 flex items-center gap-2 shrink-0 text-white"
             >
               <span className="w-5 h-5 rounded bg-[#714B67] flex items-center justify-center text-[11px] font-bold">
@@ -465,7 +458,6 @@ export function App() {
               {appLabelMap[activeApp]}
             </button>
 
-            {/* Odoo Horizontal Module Dropdowns */}
             <nav className="hidden md:flex items-center gap-1 ml-2">
               {moduleMenus.map((m) =>
                 m.items ? (
@@ -496,7 +488,6 @@ export function App() {
             </nav>
           </div>
 
-          {/* Right: Chatter, Activities, Bug Debug Mode, Ctrl+K, Company Switcher, Theme, Profile */}
           <div className="flex items-center gap-1.5 shrink-0">
             <Button
               type="text"
@@ -518,17 +509,16 @@ export function App() {
               />
             </Badge>
 
-            <Badge count={salesOrders.filter((s) => s.status !== 'DELIVERED').length} size="small" offset={[-2, 4]}>
+            <Badge count={salesOrders.filter((s) => s.status !== 'DELIVERED' && s.status !== 'CANCELLED').length} size="small" offset={[-2, 4]}>
               <Button
                 type="text"
                 size="small"
                 icon={<ClockCircleOutlined className="text-slate-200" />}
-                onClick={() => setActiveApp('sales')}
+                onClick={() => { setActiveApp('sales'); setSalesTab('orders'); }}
                 title="Pending Deliveries"
               />
             </Badge>
 
-            {/* Odoo Debug Mode Dropdown */}
             <Dropdown
               menu={{
                 items: [
@@ -553,7 +543,6 @@ export function App() {
               </Button>
             </Dropdown>
 
-            {/* Company Switcher (SuperAdmin live switch) */}
             {isSuperAdmin && adminOverview && adminOverview.companies.length > 1 ? (
               <Dropdown
                 menu={{
@@ -588,13 +577,9 @@ export function App() {
             <Dropdown
               menu={{
                 items: [
-                  {
-                    key: 'role',
-                    disabled: true,
-                    label: `${session.user.fullName} (${session.user.role})`
-                  },
+                  { key: 'role', disabled: true, label: `${session.user.fullName} (${session.user.role})` },
                   { key: 'apps', label: 'SAKA Apps Store', onClick: () => setActiveApp('addons') },
-                  { key: 'settings', label: 'Settings & SuperAdmin', onClick: () => setActiveApp('settings') },
+                  { key: 'settings', label: 'Settings, Access Groups & DB Manager', onClick: () => setActiveApp('settings') },
                   { type: 'divider' },
                   { key: 'logout', label: 'Log Out', icon: <LogoutOutlined />, danger: true, onClick: handleLogout }
                 ]
@@ -612,7 +597,6 @@ export function App() {
           </div>
         </header>
 
-        {/* Main Workspace Body */}
         <main className="flex-1 p-5 max-w-[1440px] w-full mx-auto">
           {activeApp === 'home' && (
             <AppLauncherView
@@ -620,6 +604,21 @@ export function App() {
               debugLevel={debugLevel}
               onSelectApp={openAppByDescriptor}
               onOpenAppsStore={() => setActiveApp('addons')}
+            />
+          )}
+
+          {activeApp === 'invoicing' && (
+            <InvoicingView
+              token={token}
+              subTab={invoicingTab}
+              onChangeSubTab={setInvoicingTab}
+              invoices={invoices}
+              partners={partners}
+              accounts={accounts}
+              journals={journals}
+              debugLevel={debugLevel}
+              onRefresh={loadAll}
+              onMessage={showMessage}
             />
           )}
 
@@ -634,7 +633,7 @@ export function App() {
               journals={journals}
               invoices={invoices}
               debugLevel={debugLevel}
-              onNavigateSales={() => setActiveApp('sales')}
+              onNavigateSales={() => { setActiveApp('sales'); setSalesTab('orders'); }}
               onNavigatePurchase={() => setActiveApp('purchase')}
               onMessage={showMessage}
             />
@@ -643,11 +642,15 @@ export function App() {
           {activeApp === 'sales' && (
             <SalesView
               token={token}
+              subTab={salesTab}
+              onChangeSubTab={setSalesTab}
               orders={salesOrders}
               partners={partners}
               items={items}
               warehouses={warehouses}
+              debugLevel={debugLevel}
               onRefresh={loadAll}
+              onOpenInvoiceInInvoicing={() => { setActiveApp('invoicing'); setInvoicingTab('customer'); }}
               onMessage={showMessage}
             />
           )}
@@ -659,6 +662,7 @@ export function App() {
               partners={partners}
               items={items}
               warehouses={warehouses}
+              debugLevel={debugLevel}
               onRefresh={loadAll}
               onMessage={showMessage}
             />
@@ -669,6 +673,8 @@ export function App() {
               token={token}
               balances={balances}
               ledgers={ledgers}
+              warehouses={warehouses}
+              debugLevel={debugLevel}
               onRefresh={loadAll}
               onMessage={showMessage}
             />
@@ -678,6 +684,7 @@ export function App() {
             <PartnersView
               token={token}
               partners={partners}
+              debugLevel={debugLevel}
               onRefresh={loadAll}
               onMessage={showMessage}
             />
@@ -711,6 +718,7 @@ export function App() {
               debugLevel={debugLevel}
               onChangeDebugLevel={changeDebugLevel}
               onSwitchCompany={handleSwitchCompany}
+              onDatabaseSwitched={handleLogout}
               onRefresh={loadAll}
               onMessage={showMessage}
             />

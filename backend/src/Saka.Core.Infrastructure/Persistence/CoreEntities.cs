@@ -62,6 +62,36 @@ public sealed class InstalledModule
     public DateTimeOffset InstalledAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+public sealed class AccessGroup
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Category { get; set; } = "Operations";
+    public string PermissionsCsv { get; set; } = string.Empty;
+    public bool IsSystem { get; set; }
+    public List<ModelAccessRule> Rules { get; set; } = [];
+}
+
+public sealed class ModelAccessRule
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AccessGroupId { get; set; }
+    public string ModelName { get; set; } = string.Empty; // e.g. sales.order, purchase.order, inventory.item, invoicing.invoice, commercial.partner
+    public bool CanRead { get; set; } = true;
+    public bool CanWrite { get; set; }
+    public bool CanCreate { get; set; }
+    public bool CanDelete { get; set; }
+}
+
+public sealed class UserGroup
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid UserId { get; set; }
+    public Guid AccessGroupId { get; set; }
+}
+
 // ==========================================
 // 2. INVENTORY & WAREHOUSE
 // ==========================================
@@ -343,5 +373,6 @@ public sealed class Invoice
     public decimal TaxAmount { get; set; }
     public decimal GrandTotal { get; set; }
     public string Status { get; set; } = "POSTED"; // DRAFT, POSTED, PAID, CANCELLED
+    public string? SourceDocument { get; set; }
     public Guid? JournalEntryId { get; set; }
 }

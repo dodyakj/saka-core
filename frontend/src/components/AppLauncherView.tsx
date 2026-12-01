@@ -34,6 +34,7 @@ const APP_STYLES: Record<string, { icon: React.ReactNode; bg: string }> = {
   sales: { icon: <ShoppingBag className="w-7 h-7 text-white" />, bg: 'from-pink-500 to-rose-600' },
   purchase: { icon: <ShoppingCart className="w-7 h-7 text-white" />, bg: 'from-cyan-500 to-teal-600' },
   inventory: { icon: <Boxes className="w-7 h-7 text-white" />, bg: 'from-amber-500 to-orange-600' },
+  invoicing: { icon: <BookOpen className="w-7 h-7 text-white" />, bg: 'from-teal-500 to-emerald-600' },
   accounting: { icon: <BookOpen className="w-7 h-7 text-white" />, bg: 'from-[#714B67] to-purple-700' },
   crm: { icon: <Users className="w-7 h-7 text-white" />, bg: 'from-emerald-500 to-green-600' },
   'pos-basic': { icon: <Calculator className="w-7 h-7 text-white" />, bg: 'from-violet-500 to-indigo-600' },

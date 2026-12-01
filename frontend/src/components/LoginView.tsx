@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { ShieldCheck, Lock, ArrowRight, Sparkles, Crown } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ShieldCheck, Lock, ArrowRight, Sparkles, Crown, Database } from 'lucide-react';
+import { ConfigProvider, theme } from 'antd';
 import { apiFetch } from '../api';
 import { LoginResponse } from '../types';
+import { DatabaseManagerView } from './DatabaseManagerView';
 
 interface Props {
   onLogin: (session: LoginResponse) => void;
@@ -19,6 +21,16 @@ export const LoginView: React.FC<Props> = ({ onLogin }) => {
   const [password, setPassword] = useState('SuperAdmin@Saka2026!');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeDb, setActiveDb] = useState<string>('saka_demo');
+  const [showDbManager, setShowDbManager] = useState(() =>
+    window.location.pathname.includes('/database/manager')
+  );
+
+  useEffect(() => {
+    void apiFetch<{ activeDatabase: string }>('/api/databases', null)
+      .then((res) => setActiveDb(res.activeDatabase))
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,6 +49,24 @@ export const LoginView: React.FC<Props> = ({ onLogin }) => {
     }
   };
 
+  if (showDbManager) {
+    return (
+      <ConfigProvider theme={{ algorithm: theme.darkAlgorithm, token: { colorPrimary: '#714B67' } }}>
+        <div className="min-h-screen bg-[#151821] text-slate-100 p-6">
+          <div className="max-w-4xl mx-auto bg-[#1f232e] rounded-2xl border border-slate-700 p-6 shadow-2xl">
+            <DatabaseManagerView
+              onBackToLogin={() => setShowDbManager(false)}
+              onDatabaseSwitched={(db) => {
+                setActiveDb(db);
+                setShowDbManager(false);
+              }}
+            />
+          </div>
+        </div>
+      </ConfigProvider>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#151821] flex flex-col justify-center items-center p-6 relative overflow-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,#312e81_0%,transparent_45%),radial-gradient(circle_at_bottom_left,#714b67_0%,transparent_45%)] opacity-35" />
@@ -53,8 +83,8 @@ export const LoginView: React.FC<Props> = ({ onLogin }) => {
                 <p className="text-xs text-slate-400">The Pillar of Modern Enterprise</p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-              Web ERP
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+              DB: {activeDb}
             </span>
           </div>
         </div>
@@ -132,9 +162,19 @@ export const LoginView: React.FC<Props> = ({ onLogin }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 bg-[#181b24] p-2.5 rounded-lg border border-slate-700/70">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Multi-Tenant Isolation + SuperAdmin RBAC + PBKDF2-SHA512 aktif.</span>
+          <div className="flex items-center justify-between pt-2 border-t border-slate-700/70 text-xs">
+            <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              PBKDF2 + Tenant Guard
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowDbManager(true)}
+              className="text-indigo-300 hover:text-white font-semibold flex items-center gap-1 text-xs"
+            >
+              <Database className="w-3.5 h-3.5" />
+              Manage Databases
+            </button>
           </div>
         </form>
       </div>

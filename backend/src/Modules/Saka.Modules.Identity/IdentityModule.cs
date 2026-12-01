@@ -18,6 +18,9 @@ namespace Saka.Modules.Identity;
 public sealed record LoginRequest(string Email, string Password);
 public sealed record SwitchCompanyRequest(Guid CompanyId);
 public sealed record CreateUserRequest(string Email, string FullName, string Password, string Role, Guid? CompanyId);
+public sealed record UpdateUserRequest(string FullName, string Role, bool IsActive, List<Guid>? GroupIds);
+public sealed record ModelAccessRuleInput(string ModelName, bool CanRead, bool CanWrite, bool CanCreate, bool CanDelete);
+public sealed record SaveAccessGroupRequest(string Code, string Name, string Category, string PermissionsCsv, List<ModelAccessRuleInput> Rules, List<Guid>? UserIds);
 public sealed record WebhookCheckRequest(string Url);
 public sealed record UploadCheckRequest(string FileName);
 
@@ -30,7 +33,7 @@ public sealed class IdentityModule : ISakaModule
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration) { }
 
-    private static string BuildJwt(User user, Guid companyId, Guid branchId, IConfiguration cfg)
+    private static string BuildJwt(User user, Guid companyId, Guid branchId, string effectivePermissions, IConfiguration cfg)
     {
         var secret = cfg["Jwt:Secret"] ?? "SAKA_DEV_JWT_SECRET_KEY_MINIMUM_64_CHARACTERS_FOR_LOCAL_DEV_ONLY_2026!";
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
@@ -44,7 +47,7 @@ public sealed class IdentityModule : ISakaModule
             new("company_id", companyId.ToString()),
             new("branch_id", branchId.ToString()),
             new(ClaimTypes.Role, user.Role),
-            new("permissions", user.PermissionsCsv)
+            new("permissions", effectivePermissions)
         };
 
         var token = new JwtSecurityToken(
@@ -55,6 +58,32 @@ public sealed class IdentityModule : ISakaModule
             signingCredentials: creds
         );
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private static async Task<string> ResolveEffectivePermissionsAsync(SakaDbContext db, User user, CancellationToken ct)
+    {
+        var perms = new HashSet<string>(
+            user.PermissionsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            StringComparer.OrdinalIgnoreCase);
+
+        var groupIds = await db.UserGroups.Where(ug => ug.UserId == user.Id).Select(ug => ug.AccessGroupId).ToListAsync(ct);
+        if (groupIds.Count > 0)
+        {
+            var groups = await db.AccessGroups.Include(g => g.Rules).Where(g => groupIds.Contains(g.Id)).ToListAsync(ct);
+            foreach (var g in groups)
+            {
+                foreach (var p in g.PermissionsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    perms.Add(p);
+                foreach (var r in g.Rules)
+                {
+                    if (r.CanRead) perms.Add($"{r.ModelName}.read");
+                    if (r.CanWrite) perms.Add($"{r.ModelName}.write");
+                    if (r.CanCreate) perms.Add($"{r.ModelName}.create");
+                    if (r.CanDelete) perms.Add($"{r.ModelName}.delete");
+                }
+            }
+        }
+        return string.Join(",", perms);
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -73,7 +102,8 @@ public sealed class IdentityModule : ISakaModule
 
             var company = await db.Companies.FirstAsync(c => c.Id == user.CompanyId, ct);
             var branch = await db.Branches.FirstAsync(b => b.Id == user.DefaultBranchId, ct);
-            var jwt = BuildJwt(user, company.Id, branch.Id, cfg);
+            var effectivePerms = await ResolveEffectivePermissionsAsync(db, user, ct);
+            var jwt = BuildJwt(user, company.Id, branch.Id, effectivePerms, cfg);
 
             db.AuditLogs.Add(new AuditLog
             {
@@ -120,7 +150,8 @@ public sealed class IdentityModule : ISakaModule
             var branch = await db.Branches.FirstOrDefaultAsync(b => b.CompanyId == company.Id, ct);
             if (branch is null) return Results.BadRequest(new { error = "Perusahaan belum memiliki cabang aktif." });
 
-            var jwt = BuildJwt(user, company.Id, branch.Id, cfg);
+            var effectivePerms = await ResolveEffectivePermissionsAsync(db, user, ct);
+            var jwt = BuildJwt(user, company.Id, branch.Id, effectivePerms, cfg);
             db.AuditLogs.Add(new AuditLog
             {
                 CompanyId = company.Id,
@@ -185,10 +216,7 @@ public sealed class IdentityModule : ISakaModule
                 ? await db.Companies.OrderBy(c => c.Code).ToListAsync(ct)
                 : await db.Companies.Where(c => c.Id == tenant.CompanyId).ToListAsync(ct);
 
-            var branches = await db.Branches
-                .Where(b => b.CompanyId == tenant.CompanyId)
-                .ToListAsync(ct);
-
+            var branches = await db.Branches.Where(b => b.CompanyId == tenant.CompanyId).ToListAsync(ct);
             return Results.Ok(new { companies, branches });
         });
 
@@ -202,36 +230,53 @@ public sealed class IdentityModule : ISakaModule
             return Results.Ok(logs);
         }).WithMetadata(new RequiresPermissionAttribute("audit.read"));
 
-        // === SUPERADMIN MANAGEMENT ENDPOINTS ===
+        // === SUPERADMIN & ACCESS GROUPS MANAGEMENT ===
         var adminGroup = endpoints.MapGroup("/api/admin").RequireAuthorization().WithTags("SuperAdmin");
 
         adminGroup.MapGet("/overview", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             bool isSuper = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase);
-            if (!isSuper && !string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
-                return Results.Forbid();
+            bool isAdmin = isSuper || string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
 
             var companies = isSuper
                 ? await db.Companies.OrderBy(c => c.Code).ToListAsync(ct)
                 : await db.Companies.Where(c => c.Id == tenant.CompanyId).ToListAsync(ct);
 
-            var usersQuery = isSuper
-                ? db.Users
-                : db.Users.Where(u => u.CompanyId == tenant.CompanyId);
+            var usersQuery = isSuper ? db.Users : db.Users.Where(u => u.CompanyId == tenant.CompanyId);
+            var usersList = await usersQuery.OrderBy(u => u.Email).ToListAsync(ct);
+            var userGroupLinks = await db.UserGroups.ToListAsync(ct);
 
-            var users = await usersQuery
-                .OrderBy(u => u.Email)
-                .Select(u => new
-                {
-                    u.Id,
-                    u.CompanyId,
-                    u.Email,
-                    u.FullName,
-                    u.Role,
-                    u.PermissionsCsv,
-                    u.IsActive
-                })
+            var users = usersList.Select(u => new
+            {
+                u.Id,
+                u.CompanyId,
+                u.Email,
+                u.FullName,
+                u.Role,
+                u.PermissionsCsv,
+                u.IsActive,
+                groupIds = userGroupLinks.Where(ug => ug.UserId == u.Id).Select(ug => ug.AccessGroupId).ToList()
+            });
+
+            var groups = await db.AccessGroups
+                .Include(g => g.Rules)
+                .Where(g => g.CompanyId == tenant.CompanyId)
+                .OrderBy(g => g.Category)
+                .ThenBy(g => g.Name)
                 .ToListAsync(ct);
+
+            var groupPayload = groups.Select(g => new
+            {
+                g.Id,
+                g.Code,
+                g.Name,
+                g.Category,
+                g.PermissionsCsv,
+                g.IsSystem,
+                rules = g.Rules.OrderBy(r => r.ModelName),
+                userIds = userGroupLinks.Where(ug => ug.AccessGroupId == g.Id).Select(ug => ug.UserId).ToList()
+            });
 
             var installedCount = await db.InstalledModules.CountAsync(m => m.CompanyId == tenant.CompanyId && m.IsInstalled, ct);
 
@@ -240,6 +285,7 @@ public sealed class IdentityModule : ISakaModule
                 isSuperAdmin = isSuper,
                 companies,
                 users,
+                groups = groupPayload,
                 installedModulesCount = installedCount
             });
         });
@@ -247,8 +293,8 @@ public sealed class IdentityModule : ISakaModule
         adminGroup.MapPost("/users", async (CreateUserRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             bool isSuper = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase);
-            if (!isSuper && !string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
-                return Results.Forbid();
+            bool isAdmin = isSuper || string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
 
             if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password) || string.IsNullOrWhiteSpace(req.FullName))
                 return Results.BadRequest(new { error = "Email, Nama Lengkap, dan Password wajib diisi." });
@@ -268,9 +314,9 @@ public sealed class IdentityModule : ISakaModule
             string perms = requestedRole switch
             {
                 "SUPERADMIN" or "ADMIN" => "*",
-                "SALES_OFFICER" => "sales.order.read,sales.order.write,sales.delivery.post,inventory.stock.read,partners.read,partners.write,accounting.journal.read",
-                "PURCHASE_OFFICER" => "purchase.order.read,purchase.order.write,purchase.receipt.post,inventory.stock.read,partners.read,partners.write,accounting.journal.read",
-                _ => "sales.order.read,purchase.order.read,inventory.stock.read,accounting.journal.read,partners.read"
+                "SALES_OFFICER" => "sales.order.read,sales.order.write,sales.order.delete,sales.delivery.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read",
+                "PURCHASE_OFFICER" => "purchase.order.read,purchase.order.write,purchase.order.delete,purchase.receipt.post,invoicing.invoice.read,invoicing.invoice.write,inventory.stock.read,partners.read,partners.write,accounting.journal.read",
+                _ => "sales.order.read,purchase.order.read,inventory.stock.read,invoicing.invoice.read,accounting.journal.read,partners.read"
             };
 
             var newUser = new User
@@ -293,26 +339,63 @@ public sealed class IdentityModule : ISakaModule
                 Action = "USER_CREATED",
                 EntityName = "User",
                 EntityId = newUser.Id.ToString(),
-                Detail = $"Created user {newUser.Email} with role {newUser.Role}"
+                Detail = $"Created user {newUser.Email} ({newUser.Role})"
             });
             await db.SaveChangesAsync(ct);
 
-            return Results.Created($"/api/admin/users/{newUser.Id}", new
+            return Results.Created($"/api/admin/users/{newUser.Id}", newUser);
+        });
+
+        adminGroup.MapPut("/users/{id:guid}", async (Guid id, UpdateUserRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            bool isSuper = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase);
+            bool isAdmin = isSuper || string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && (isSuper || u.CompanyId == tenant.CompanyId), ct);
+            if (user is null) return Results.NotFound();
+
+            if (string.Equals(req.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) && !isSuper)
+                return Results.Json(new { error = "Hanya SuperAdmin yang dapat menetapkan role SUPERADMIN." }, statusCode: StatusCodes.Status403Forbidden);
+
+            user.FullName = string.IsNullOrWhiteSpace(req.FullName) ? user.FullName : req.FullName.Trim();
+            user.Role = string.IsNullOrWhiteSpace(req.Role) ? user.Role : req.Role.Trim().ToUpperInvariant();
+            if (user.Id != tenant.UserId) user.IsActive = req.IsActive;
+
+            if (req.GroupIds is not null)
             {
-                newUser.Id,
-                newUser.CompanyId,
-                newUser.Email,
-                newUser.FullName,
-                newUser.Role,
-                newUser.IsActive
-            });
+                var existingLinks = await db.UserGroups.Where(ug => ug.UserId == user.Id).ToListAsync(ct);
+                db.UserGroups.RemoveRange(existingLinks);
+                foreach (var gid in req.GroupIds.Distinct())
+                    db.UserGroups.Add(new UserGroup { UserId = user.Id, AccessGroupId = gid });
+            }
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { user.Id, user.FullName, user.Role, user.IsActive });
+        });
+
+        adminGroup.MapDelete("/users/{id:guid}", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            bool isSuper = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase);
+            bool isAdmin = isSuper || string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && (isSuper || u.CompanyId == tenant.CompanyId), ct);
+            if (user is null) return Results.NotFound();
+            if (user.Id == tenant.UserId) return Results.BadRequest(new { error = "Tidak dapat menghapus user yang sedang aktif login." });
+            if (string.Equals(user.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) && !isSuper)
+                return Results.Forbid();
+
+            db.Users.Remove(user);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = "Pengguna berhasil dihapus." });
         });
 
         adminGroup.MapPost("/users/{id:guid}/toggle", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             bool isSuper = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase);
-            if (!isSuper && !string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
-                return Results.Forbid();
+            bool isAdmin = isSuper || string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
 
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && (isSuper || u.CompanyId == tenant.CompanyId), ct);
             if (user is null) return Results.NotFound();
@@ -321,6 +404,112 @@ public sealed class IdentityModule : ISakaModule
             user.IsActive = !user.IsActive;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { user.Id, user.IsActive });
+        });
+
+        // === ACCESS GROUPS & MODEL ACCESS RIGHTS CRUD (ir.model.access) ===
+        adminGroup.MapPost("/groups", async (SaveAccessGroupRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            bool isAdmin = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
+
+            if (string.IsNullOrWhiteSpace(req.Code) || string.IsNullOrWhiteSpace(req.Name))
+                return Results.BadRequest(new { error = "Kode dan Nama Access Group wajib diisi." });
+
+            var gid = Guid.CreateVersion7();
+            var group = new AccessGroup
+            {
+                Id = gid,
+                CompanyId = tenant.CompanyId,
+                Code = req.Code.Trim().ToUpperInvariant(),
+                Name = req.Name.Trim(),
+                Category = string.IsNullOrWhiteSpace(req.Category) ? "Operations" : req.Category.Trim(),
+                PermissionsCsv = req.PermissionsCsv?.Trim() ?? "",
+                IsSystem = false,
+                Rules = (req.Rules ?? []).Select(r => new ModelAccessRule
+                {
+                    AccessGroupId = gid,
+                    ModelName = r.ModelName.Trim(),
+                    CanRead = r.CanRead,
+                    CanWrite = r.CanWrite,
+                    CanCreate = r.CanCreate,
+                    CanDelete = r.CanDelete
+                }).ToList()
+            };
+            db.AccessGroups.Add(group);
+
+            if (req.UserIds is not null)
+            {
+                foreach (var uid in req.UserIds.Distinct())
+                    db.UserGroups.Add(new UserGroup { UserId = uid, AccessGroupId = gid });
+            }
+
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/admin/groups/{group.Id}", group);
+        });
+
+        adminGroup.MapPut("/groups/{id:guid}", async (Guid id, SaveAccessGroupRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            bool isAdmin = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
+
+            var group = await db.AccessGroups.Include(g => g.Rules).FirstOrDefaultAsync(g => g.Id == id && g.CompanyId == tenant.CompanyId, ct);
+            if (group is null) return Results.NotFound();
+
+            group.Name = string.IsNullOrWhiteSpace(req.Name) ? group.Name : req.Name.Trim();
+            group.Category = string.IsNullOrWhiteSpace(req.Category) ? group.Category : req.Category.Trim();
+            group.PermissionsCsv = req.PermissionsCsv ?? group.PermissionsCsv;
+
+            db.ModelAccessRules.RemoveRange(group.Rules);
+            foreach (var r in req.Rules ?? [])
+            {
+                db.ModelAccessRules.Add(new ModelAccessRule
+                {
+                    AccessGroupId = group.Id,
+                    ModelName = r.ModelName.Trim(),
+                    CanRead = r.CanRead,
+                    CanWrite = r.CanWrite,
+                    CanCreate = r.CanCreate,
+                    CanDelete = r.CanDelete
+                });
+            }
+
+            if (req.UserIds is not null)
+            {
+                var oldLinks = await db.UserGroups.Where(ug => ug.AccessGroupId == group.Id).ToListAsync(ct);
+                db.UserGroups.RemoveRange(oldLinks);
+                foreach (var uid in req.UserIds.Distinct())
+                    db.UserGroups.Add(new UserGroup { UserId = uid, AccessGroupId = group.Id });
+            }
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                CompanyId = tenant.CompanyId,
+                UserId = tenant.UserId,
+                Action = "ACCESS_GROUP_UPDATED",
+                EntityName = "AccessGroup",
+                EntityId = group.Id.ToString(),
+                Detail = $"Updated Access Group {group.Code} ({group.Name})"
+            });
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(group);
+        });
+
+        adminGroup.MapDelete("/groups/{id:guid}", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            bool isAdmin = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin) return Results.Forbid();
+
+            var group = await db.AccessGroups.FirstOrDefaultAsync(g => g.Id == id && g.CompanyId == tenant.CompanyId, ct);
+            if (group is null) return Results.NotFound();
+            if (group.IsSystem) return Results.BadRequest(new { error = "Access Group sistem bawaan tidak dapat dihapus." });
+
+            db.AccessGroups.Remove(group);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = "Access Group berhasil dihapus." });
         });
 
         // Security endpoints

@@ -1,7 +1,29 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Check, PackageCheck, SplitSquareHorizontal, Trash2, FileScan } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Button,
+  Card,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Steps,
+  Table,
+  Tag
+} from 'antd';
+import {
+  CheckOutlined,
+  CloseOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  InboxOutlined,
+  PlusOutlined,
+  SplitCellsOutlined
+} from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
-import { Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
+import { DebugLevel, Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
 
 interface Props {
   token: string;
@@ -9,9 +31,17 @@ interface Props {
   partners: Partner[];
   items: Item[];
   warehouses: Warehouse[];
+  debugLevel: DebugLevel;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
 }
+
+const STATUS_COLOR: Record<string, string> = {
+  DRAFT: 'default',
+  CONFIRMED: 'gold',
+  RECEIVED: 'green',
+  CANCELLED: 'red'
+};
 
 export const PurchaseView: React.FC<Props> = ({
   token,
@@ -19,51 +49,65 @@ export const PurchaseView: React.FC<Props> = ({
   partners,
   items,
   warehouses,
+  debugLevel,
   onRefresh,
   onMessage
 }) => {
-  const [selectedId, setSelectedId] = useState<string | null>(orders[0]?.id ?? null);
-  const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<PurchaseOrderDto | null>(null);
   const [splitView, setSplitView] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const suppliers = partners.filter((p) => p.isSupplier);
-  const [partnerId, setPartnerId] = useState(suppliers[0]?.id ?? '');
-  const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? '');
-  const [gridLines, setGridLines] = useState<{ itemId: string; qty: number; unitAmount: number }[]>([
-    { itemId: items[0]?.id ?? '', qty: 5, unitAmount: items[0]?.standardCost ?? 0 }
-  ]);
+  const [partnerId, setPartnerId] = useState('');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10));
+  const [gridLines, setGridLines] = useState<{ itemId: string; qty: number; unitAmount: number }[]>([]);
 
-  useEffect(() => {
-    if (!selectedId && orders.length > 0) setSelectedId(orders[0].id);
-  }, [orders, selectedId]);
+  const selected = orders.find((o) => o.id === selectedId) ?? null;
 
-  useEffect(() => {
-    if (suppliers.length > 0 && !partnerId) setPartnerId(suppliers[0].id);
-    if (warehouses.length > 0 && !warehouseId) setWarehouseId(warehouses[0].id);
-  }, [suppliers, warehouses, partnerId, warehouseId]);
+  const openNew = () => {
+    setEditing(null);
+    setPartnerId(suppliers[0]?.id ?? partners[0]?.id ?? '');
+    setWarehouseId(warehouses[0]?.id ?? '');
+    setOrderDate(new Date().toISOString().slice(0, 10));
+    setGridLines([{ itemId: items[0]?.id ?? '', qty: 5, unitAmount: items[0]?.standardCost ?? 0 }]);
+    setModalOpen(true);
+  };
 
-  const selected = orders.find((o) => o.id === selectedId) ?? orders[0] ?? null;
+  const openEdit = (ord: PurchaseOrderDto) => {
+    setEditing(ord);
+    setPartnerId(ord.partnerId);
+    setWarehouseId(ord.warehouseId);
+    setOrderDate(ord.orderDate);
+    setGridLines(ord.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitAmount: l.unitCost })));
+    setModalOpen(true);
+  };
 
-  const handleCreatePo = async () => {
+  const handleSave = async () => {
     if (!partnerId || !warehouseId || gridLines.length === 0) return;
     setBusy(true);
     try {
-      const created = await apiFetch<{ id: string }>('/api/purchase/orders', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          partnerId,
-          warehouseId,
-          orderDate: new Date().toISOString().slice(0, 10),
-          lines: gridLines
-        })
-      });
+      if (editing) {
+        await apiFetch(`/api/purchase/orders/${editing.id}`, token, {
+          method: 'PUT',
+          body: JSON.stringify({ partnerId, warehouseId, orderDate, lines: gridLines })
+        });
+        onMessage(`Purchase Order ${editing.orderNumber} diperbarui.`);
+      } else {
+        const created = await apiFetch<{ id: string }>('/api/purchase/orders', token, {
+          method: 'POST',
+          body: JSON.stringify({ partnerId, warehouseId, orderDate, lines: gridLines })
+        });
+        setSelectedId(created.id);
+        onMessage('Purchase Order berhasil dibuat.');
+      }
+      setModalOpen(false);
       await onRefresh();
-      setCreating(false);
-      setSelectedId(created.id);
-      onMessage('Purchase Order berhasil dibuat.');
     } catch (err) {
-      onMessage(err instanceof Error ? err.message : 'Gagal membuat PO.', true);
+      onMessage(err instanceof Error ? err.message : 'Gagal menyimpan PO.', true);
     } finally {
       setBusy(false);
     }
@@ -74,7 +118,7 @@ export const PurchaseView: React.FC<Props> = ({
     try {
       await apiFetch(`/api/purchase/orders/${id}/confirm`, token, { method: 'POST' });
       await onRefresh();
-      onMessage('PO dikonfirmasi & Goods Receipt (DRAFT) dibuat.');
+      onMessage('PO dikonfirmasi & Goods Receipt dibuat.');
     } catch (err) {
       onMessage(err instanceof Error ? err.message : 'Gagal konfirmasi PO.', true);
     } finally {
@@ -99,337 +143,290 @@ export const PurchaseView: React.FC<Props> = ({
     }
   };
 
+  const handleCancel = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/purchase/orders/${id}/cancel`, token, { method: 'POST' });
+      await onRefresh();
+      onMessage('Purchase Order dibatalkan.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal membatalkan PO.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/purchase/orders/${id}`, token, { method: 'DELETE' });
+      if (selectedId === id) setSelectedId(null);
+      await onRefresh();
+      onMessage('Purchase Order berhasil dihapus.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal menghapus PO.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const listData = orders.filter((o) => {
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return o.orderNumber.toLowerCase().includes(q) || o.partnerName.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-xs text-slate-500">Home &gt; Pembelian &gt; Purchase Orders &amp; Goods Receipt</div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Modul Pembelian (SAKA Core — Gratis)</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          {!creating && selected && (
-            <button
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-700/30">
+        <Space wrap>
+          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNew}>
+            New RFQ / PO
+          </Button>
+          <span className="text-base font-bold">Requests for Quotation &amp; Purchase Orders</span>
+          {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: commercial.purchase_orders</Tag>}
+        </Space>
+
+        <Space wrap size="small">
+          {selected && (
+            <Button
+              size="small"
+              type={splitView ? 'primary' : 'default'}
+              icon={<SplitCellsOutlined />}
               onClick={() => setSplitView((v) => !v)}
-              className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 ${
-                splitView
-                  ? 'bg-amber-50 border-amber-400 text-amber-800'
-                  : 'bg-white dark:bg-[#262933] border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-              }`}
             >
-              <SplitSquareHorizontal className="w-4 h-4" />
-              {splitView ? 'Tutup Smart Split-View' : 'Smart Split-View'}
-            </button>
+              {splitView ? 'Close Split-View' : 'Smart Split-View'}
+            </Button>
           )}
-          <button
-            onClick={() => setCreating((v) => !v)}
-            className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            {creating ? 'Kembali ke Daftar' : 'Buat Purchase Order'}
-          </button>
-        </div>
+          <Input.Search
+            allowClear
+            size="small"
+            placeholder="Search PO or vendor..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 220 }}
+          />
+        </Space>
       </div>
 
-      {creating ? (
-        <div className="bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 p-6 shadow-xs space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700/80">
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Purchase Order Baru</h3>
-            <button
-              onClick={handleCreatePo}
-              disabled={busy}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-            >
-              {busy ? 'Menyimpan...' : 'Simpan PO'}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Supplier</label>
-              <select
-                value={partnerId}
-                onChange={(e) => setPartnerId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm dark:bg-[#1b1d24] dark:text-slate-100"
-              >
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Gudang Tujuan</label>
-              <select
-                value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm dark:bg-[#1b1d24] dark:text-slate-100"
-              >
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.code} — {w.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <table className="w-full text-xs border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-            <thead className="bg-slate-50 dark:bg-[#1f222b] text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80">
-              <tr>
-                <th className="px-3 py-2.5 text-left">Produk / SKU</th>
-                <th className="px-3 py-2.5 text-right w-28">Qty</th>
-                <th className="px-3 py-2.5 text-right w-44">Harga Beli (IDR)</th>
-                <th className="px-3 py-2.5 text-right w-44">Subtotal</th>
-                <th className="px-3 py-2.5 w-10"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
-              {gridLines.map((line, idx) => (
-                <tr key={idx}>
-                  <td className="px-3 py-2">
-                    <select
-                      value={line.itemId}
-                      onChange={(e) => {
-                        const item = items.find((i) => i.id === e.target.value);
-                        setGridLines((prev) =>
-                          prev.map((r, i) =>
-                            i === idx
-                              ? { ...r, itemId: e.target.value, unitAmount: item?.standardCost ?? 0 }
-                              : r
-                          )
-                        );
-                      }}
-                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded"
-                    >
-                      {items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.sku} — {it.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      min={1}
-                      value={line.qty}
-                      onChange={(e) =>
-                        setGridLines((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, qty: Number(e.target.value) || 0 } : r))
-                        )
-                      }
-                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-right font-mono tabular-nums dark:bg-[#1b1d24] dark:text-slate-100"
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      min={0}
-                      value={line.unitAmount}
-                      onChange={(e) =>
-                        setGridLines((prev) =>
-                          prev.map((r, i) =>
-                            i === idx ? { ...r, unitAmount: Number(e.target.value) || 0 } : r
-                          )
-                        )
-                      }
-                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-right font-mono tabular-nums dark:bg-[#1b1d24] dark:text-slate-100"
-                    />
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold">
-                    Rp {formatIDR(line.qty * line.unitAmount)}
-                  </td>
-                  <td className="px-3 py-2 text-center">
-                    {gridLines.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setGridLines((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-red-500"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <button
-            type="button"
-            onClick={() =>
-              setGridLines((prev) => [
-                ...prev,
-                { itemId: items[0]?.id ?? '', qty: 5, unitAmount: items[0]?.standardCost ?? 0 }
-              ])
+      {!selected ? (
+        <Table
+          size="small"
+          rowKey="id"
+          dataSource={listData}
+          onRow={(record) => ({ onClick: () => setSelectedId(record.id), className: 'cursor-pointer' })}
+          columns={[
+            { title: 'Number', dataIndex: 'orderNumber', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
+            { title: 'Order Date', dataIndex: 'orderDate', render: (v) => <span className="font-mono">{v}</span> },
+            { title: 'Vendor', dataIndex: 'partnerName' },
+            { title: 'Total', dataIndex: 'grandTotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> },
+            { title: 'Status', dataIndex: 'status', render: (v) => <Tag color={STATUS_COLOR[v] ?? 'default'}>{v}</Tag> },
+            {
+              title: 'Actions',
+              align: 'right',
+              render: (_, row) => (
+                <Space size="small" onClick={(e) => e.stopPropagation()}>
+                  {row.status === 'DRAFT' && (
+                    <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} />
+                  )}
+                  {(row.status === 'DRAFT' || row.status === 'CANCELLED') && (
+                    <Popconfirm title={`Hapus ${row.orderNumber}?`} onConfirm={() => handleDelete(row.id)}>
+                      <Button size="small" danger icon={<DeleteOutlined />} />
+                    </Popconfirm>
+                  )}
+                </Space>
+              )
             }
-            className="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-400 font-medium"
-          >
-            + Tambah Baris Item
-          </button>
-        </div>
+          ]}
+        />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {!splitView && (
-            <div className="lg:col-span-4 bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden shadow-xs">
-              <div className="px-4 py-3 bg-slate-50 dark:bg-[#1f222b] border-b border-slate-200 dark:border-slate-700/80 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Daftar Purchase Order ({orders.length})
-              </div>
-              <div className="divide-y divide-slate-100 dark:divide-slate-700/50">
-                {orders.map((ord) => (
-                  <button
-                    key={ord.id}
-                    onClick={() => setSelectedId(ord.id)}
-                    className={`w-full px-4 py-3 text-left ${
-                      selected?.id === ord.id ? 'bg-blue-50/80 dark:bg-indigo-950/50 border-l-4 border-l-blue-600' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">{ord.orderNumber}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 dark:text-slate-300">
-                        {ord.status}
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-700 dark:text-slate-300 mt-1">{ord.partnerName}</div>
-                    <div className="text-right font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100 mt-1">
-                      Rp {formatIDR(ord.grandTotal)}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {splitView && selected && (
-            <div className="lg:col-span-5 bg-slate-800 text-slate-100 rounded-xl border border-slate-700 p-5 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-400">
-                    <FileScan className="w-4 h-4" />
-                    Smart Split-View: Scan Faktur / Penawaran Supplier
-                  </div>
-                  <span className="text-[10px] font-mono bg-slate-700 px-2 py-0.5 rounded">PDF PREVIEW</span>
-                </div>
-                <div className="bg-white dark:bg-[#262933] text-slate-900 dark:text-slate-100 rounded-lg p-5 font-mono text-[11px] space-y-3 shadow-inner">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {splitView && (
+            <div className="lg:col-span-5">
+              <Card size="small" title="Smart Split-View: Scan Vendor Quote / Bill">
+                <div className="bg-white text-slate-900 rounded-lg p-5 font-mono text-xs space-y-3">
                   <div className="flex justify-between border-b pb-2">
                     <div>
                       <div className="font-bold text-sm">{selected.partnerName}</div>
-                      <div className="text-slate-500">Proforma Vendor Bill</div>
+                      <div className="text-slate-500">Vendor Proforma</div>
                     </div>
                     <div className="text-right">
-                      <div className="font-bold">REF: {selected.orderNumber}</div>
+                      <div className="font-bold">{selected.orderNumber}</div>
                       <div>{selected.orderDate}</div>
                     </div>
                   </div>
                   {selected.lines.map((l) => (
                     <div key={l.id} className="flex justify-between">
-                      <span>
-                        {l.sku} ({l.qty} {l.uom})
-                      </span>
-                      <span className="tabular-nums">Rp {formatIDR(l.subtotal)}</span>
+                      <span>{l.sku} ({l.qty} {l.uom})</span>
+                      <span>Rp {formatIDR(l.subtotal)}</span>
                     </div>
                   ))}
                   <div className="border-t pt-2 flex justify-between font-bold">
-                    <span>TOTAL + PPN 11%</span>
-                    <span className="tabular-nums">Rp {formatIDR(selected.grandTotal)}</span>
+                    <span>GRAND TOTAL (incl. 11% PPN)</span>
+                    <span>Rp {formatIDR(selected.grandTotal)}</span>
                   </div>
                 </div>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-4">
-                Bandingkan dokumen supplier di panel kiri dengan form penerimaan SAKA ERP di panel kanan tanpa
-                berpindah tab.
-              </p>
+              </Card>
             </div>
           )}
 
-          <div className={`${splitView ? 'lg:col-span-7' : 'lg:col-span-8'} bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-xs overflow-hidden`}>
-            {selected ? (
-              <div>
-                <div className="p-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#1f222b]">
-                  <div>
-                    <h3 className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100">#{selected.orderNumber}</h3>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Supplier: <strong className="text-slate-800 dark:text-slate-200">{selected.partnerName}</strong> • Status:{' '}
-                      <strong>{selected.status}</strong>
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    {selected.status === 'DRAFT' && (
-                      <button
-                        disabled={busy}
-                        onClick={() => handleConfirmPo(selected.id)}
-                        className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <Check className="w-3.5 h-3.5" /> Konfirmasi PO
-                      </button>
-                    )}
-                    {selected.goodsReceipt && selected.goodsReceipt.status === 'DRAFT' && (
-                      <button
-                        disabled={busy}
-                        onClick={() => handlePostReceipt(selected.goodsReceipt!.id)}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <PackageCheck className="w-3.5 h-3.5" /> Post Penerimaan Barang ({selected.goodsReceipt.number})
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="p-5">
-                  <table className="w-full text-xs border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-                    <thead className="bg-slate-50 dark:bg-[#1f222b] text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80">
-                      <tr>
-                        <th className="px-3 py-2.5 text-left">SKU</th>
-                        <th className="px-3 py-2.5 text-left">Nama Barang</th>
-                        <th className="px-3 py-2.5 text-right">Qty</th>
-                        <th className="px-3 py-2.5 text-right">Harga Beli</th>
-                        <th className="px-3 py-2.5 text-right">Subtotal</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
-                      {selected.lines.map((l) => (
-                        <tr key={l.id}>
-                          <td className="px-3 py-2.5 font-mono font-semibold text-blue-700">{l.sku}</td>
-                          <td className="px-3 py-2.5">{l.itemName}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                            {l.qty} {l.uom}
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                            {formatIDR(l.unitCost)}
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold">
-                            {formatIDR(l.subtotal)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-
-                  <div className="mt-4 flex justify-end">
-                    <div className="w-full max-w-xs space-y-1.5 text-xs bg-slate-50 dark:bg-[#1f222b] p-4 rounded-lg border border-slate-200 dark:border-slate-700/80">
-                      <div className="flex justify-between text-slate-600 dark:text-slate-400">
-                        <span>Subtotal</span>
-                        <span className="font-mono tabular-nums">Rp {formatIDR(selected.subtotal)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600 dark:text-slate-400">
-                        <span>PPN Masukan (11%)</span>
-                        <span className="font-mono tabular-nums">Rp {formatIDR(selected.taxAmount)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-slate-100 pt-2 border-t border-slate-200 dark:border-slate-700/80">
-                        <span>GRAND TOTAL</span>
-                        <span className="font-mono tabular-nums text-blue-700">Rp {formatIDR(selected.grandTotal)}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+          <div className={splitView ? 'lg:col-span-7' : 'lg:col-span-12'}>
+            <Card
+              size="small"
+              title={
+                <Space>
+                  <Button size="small" onClick={() => { setSelectedId(null); setSplitView(false); }}>← Back to List</Button>
+                  <span className="font-mono font-bold">{selected.orderNumber}</span>
+                  <Tag color={STATUS_COLOR[selected.status] ?? 'default'}>{selected.status}</Tag>
+                </Space>
+              }
+              extra={
+                <Space wrap>
+                  {selected.status === 'DRAFT' && (
+                    <>
+                      <Button size="small" type="primary" icon={<CheckOutlined />} loading={busy} onClick={() => handleConfirmPo(selected.id)}>
+                        Confirm Order
+                      </Button>
+                      <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(selected)}>
+                        Edit
+                      </Button>
+                    </>
+                  )}
+                  {selected.goodsReceipt && selected.goodsReceipt.status === 'DRAFT' && (
+                    <Button size="small" type="primary" icon={<InboxOutlined />} loading={busy} onClick={() => handlePostReceipt(selected.goodsReceipt!.id)}>
+                      Receive Products ({selected.goodsReceipt.number})
+                    </Button>
+                  )}
+                  {selected.status !== 'RECEIVED' && selected.status !== 'CANCELLED' && (
+                    <Button size="small" icon={<CloseOutlined />} loading={busy} onClick={() => handleCancel(selected.id)}>
+                      Cancel
+                    </Button>
+                  )}
+                  {(selected.status === 'DRAFT' || selected.status === 'CANCELLED') && (
+                    <Popconfirm title={`Hapus ${selected.orderNumber}?`} onConfirm={() => handleDelete(selected.id)}>
+                      <Button size="small" danger icon={<DeleteOutlined />}>Delete</Button>
+                    </Popconfirm>
+                  )}
+                </Space>
+              }
+            >
+              <div className="mb-5 max-w-lg">
+                <Steps
+                  size="small"
+                  current={selected.status === 'DRAFT' ? 0 : selected.status === 'CONFIRMED' ? 1 : 2}
+                  items={[{ title: 'RFQ (Draft)' }, { title: 'Purchase Order' }, { title: 'Received' }]}
+                />
               </div>
-            ) : (
-              <div className="p-8 text-center text-sm text-slate-500">Belum ada Purchase Order.</div>
-            )}
+
+              <Table
+                size="small"
+                pagination={false}
+                rowKey="id"
+                dataSource={selected.lines}
+                columns={[
+                  { title: 'SKU', dataIndex: 'sku', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
+                  { title: 'Product', dataIndex: 'itemName' },
+                  { title: 'Qty', dataIndex: 'qty', align: 'right', render: (v, r) => <span className="font-mono tabular-nums">{v} {r.uom}</span> },
+                  { title: 'Unit Cost', dataIndex: 'unitCost', align: 'right', render: (v) => <span className="font-mono tabular-nums">Rp {formatIDR(v)}</span> },
+                  { title: 'Subtotal', dataIndex: 'subtotal', align: 'right', render: (v) => <span className="font-mono tabular-nums font-bold">Rp {formatIDR(v)}</span> }
+                ]}
+              />
+
+              <div className="mt-4 flex justify-end">
+                <Card size="small" className="w-72 font-mono tabular-nums text-xs">
+                  <div className="flex justify-between"><span>Subtotal:</span><span>Rp {formatIDR(selected.subtotal)}</span></div>
+                  <div className="flex justify-between"><span>PPN Masukan (11%):</span><span>Rp {formatIDR(selected.taxAmount)}</span></div>
+                  <div className="flex justify-between font-bold text-sm pt-2 mt-2 border-t border-slate-700/30">
+                    <span>Total:</span><span className="text-indigo-400">Rp {formatIDR(selected.grandTotal)}</span>
+                  </div>
+                </Card>
+              </div>
+            </Card>
           </div>
         </div>
       )}
+
+      <Modal
+        title={editing ? `Edit ${editing.orderNumber}` : 'Create RFQ / Purchase Order'}
+        width={760}
+        open={modalOpen}
+        confirmLoading={busy}
+        onCancel={() => setModalOpen(false)}
+        onOk={handleSave}
+      >
+        <Form layout="vertical" className="mt-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <Form.Item label="Vendor">
+              <Select
+                value={partnerId}
+                onChange={setPartnerId}
+                options={suppliers.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
+              />
+            </Form.Item>
+            <Form.Item label="Warehouse">
+              <Select
+                value={warehouseId}
+                onChange={setWarehouseId}
+                options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+              />
+            </Form.Item>
+            <Form.Item label="Order Date">
+              <Input type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+            </Form.Item>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span>Products</span>
+              <Button
+                size="small"
+                icon={<PlusOutlined />}
+                onClick={() => setGridLines((prev) => [...prev, { itemId: items[0]?.id ?? '', qty: 5, unitAmount: items[0]?.standardCost ?? 0 }])}
+              >
+                Add Line
+              </Button>
+            </div>
+            {gridLines.map((line, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                <div className="col-span-5">
+                  <Select
+                    className="w-full"
+                    value={line.itemId}
+                    onChange={(val) => {
+                      const item = items.find((i) => i.id === val);
+                      setGridLines((prev) => prev.map((r, i) => (i === idx ? { ...r, itemId: val, unitAmount: item?.standardCost ?? 0 } : r)));
+                    }}
+                    options={items.map((it) => ({ value: it.id, label: `${it.sku} — ${it.name}` }))}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <InputNumber
+                    className="w-full"
+                    min={1}
+                    value={line.qty}
+                    onChange={(v) => setGridLines((prev) => prev.map((r, i) => (i === idx ? { ...r, qty: Number(v ?? 1) } : r)))}
+                  />
+                </div>
+                <div className="col-span-4">
+                  <InputNumber
+                    className="w-full"
+                    min={0}
+                    value={line.unitAmount}
+                    onChange={(v) => setGridLines((prev) => prev.map((r, i) => (i === idx ? { ...r, unitAmount: Number(v ?? 0) } : r)))}
+                  />
+                </div>
+                <div className="col-span-1 text-right">
+                  {gridLines.length > 1 && (
+                    <Button size="small" danger icon={<DeleteOutlined />} onClick={() => setGridLines((prev) => prev.filter((_, i) => i !== idx))} />
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Form>
+      </Modal>
     </div>
   );
 };

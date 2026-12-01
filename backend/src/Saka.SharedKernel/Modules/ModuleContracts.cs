@@ -107,19 +107,19 @@ public static class ErpModuleCatalog
     [
         // === SAKA CORE (GRATIS / OPEN EDITION — SETARA ODOO CE) ===
         ("sales", "Sales", "Sales", "CORE", "CORE_SALES",
-            "Quotation, Sales Order (SO), Surat Jalan (DO), dan Faktur Penjualan.", "Odoo Sales (CE)",
-            false, "1.0.0", "SAKA Core Team", ["crm", "inventory"], "/sales"),
+            "Quotation, Sales Order (SO), To Invoice, Surat Jalan (DO), dan Faktur Penjualan.", "Odoo Sales (CE)",
+            false, "1.0.0", "SAKA Core Team", ["crm", "inventory", "invoicing"], "/sales"),
         ("purchase", "Purchase", "Supply Chain", "CORE", "CORE_PURCHASE",
             "RFQ, Purchase Order (PO), Penerimaan Barang (GR), dan Vendor Bill.", "Odoo Purchase (CE)",
-            false, "1.0.0", "SAKA Core Team", ["inventory"], "/purchase"),
+            false, "1.0.0", "SAKA Core Team", ["inventory", "invoicing"], "/purchase"),
         ("inventory", "Inventory", "Supply Chain", "CORE", "CORE_INVENTORY",
-            "Multi-Gudang, saldo real-time (RowVersion), dan Immutable Stock Ledger.", "Odoo Inventory (CE)",
+            "Multi-Gudang, CRUD Produk/SKU, saldo real-time (RowVersion), & Stock Ledger.", "Odoo Inventory (CE)",
             false, "1.0.0", "SAKA Core Team", [], "/inventory"),
-        ("accounting", "Accounting", "Finance", "CORE", "CORE_ACCOUNTING",
-            "Accounting Dashboard, Balance Sheet, COA, Jurnal Umum, dan Auto-Jurnal HPP.", "Odoo Invoicing / Accounting (CE)",
-            false, "1.0.0", "SAKA Core Team", [], "/accounting"),
+        ("invoicing", "Invoicing", "Finance", "CORE", "CORE_INVOICING",
+            "Faktur Penjualan (Customer Invoices), Tagihan Pemasok (Vendor Bills), Pembayaran, & COA Dasar.", "Odoo Invoicing (CE)",
+            false, "1.0.0", "SAKA Core Team", ["crm"], "/invoicing"),
         ("crm", "CRM & Contacts", "Sales", "CORE", "CORE_CRM",
-            "Pipeline pelanggan, manajemen kontak Pelanggan & Supplier, Credit Limit.", "Odoo CRM / Contacts (CE)",
+            "Manajemen Pelanggan & Supplier, Credit Limit, dan Termin Pembayaran.", "Odoo Contacts / CRM (CE)",
             false, "1.0.0", "SAKA Core Team", [], "/partners"),
         ("pos-basic", "Point of Sale", "Sales", "CORE", "CORE_POS",
             "Kasir retail terintegrasi stok gudang real-time dan cetak struk thermal.", "Odoo POS (CE)",
@@ -134,15 +134,18 @@ public static class ErpModuleCatalog
             "SAKA Apps Store untuk install, uninstall, dan upgrade modul Core, Community & Prime.", "Odoo Apps (CE)",
             true, "1.0.0", "SAKA Platform", [], "/addons"),
         ("settings", "Settings & SuperAdmin", "Platform", "CORE", "CORE_SETTINGS",
-            "Kelola perusahaan, pengguna, hak akses SuperAdmin, lisensi RSA, dan Kebijakan CVE.", "Odoo Settings (CE)",
+            "Kelola perusahaan, pengguna, Access Groups, Database Manager, Lisensi RSA & Kebijakan CVE.", "Odoo Settings (CE)",
             true, "1.0.0", "SAKA Platform", [], "/settings"),
 
         // === SAKA PRIME (ENTERPRISE EDITION — SETARA ODOO EE) ===
+        ("accounting", "Accounting (Full EE)", "Finance", "PRIME", "FULL_ACCOUNTING",
+            "Accounting Dashboard (Charts), Balance Sheet, Profit & Loss, Rekonsiliasi Bank, & Aset Tetap.", "Odoo Full Accounting (EE)",
+            false, "2.0.0", "SAKA Enterprise", ["invoicing"], "/accounting"),
         ("mrp", "Manufacturing (MRP II)", "Supply Chain", "PRIME", "MRP_II",
-            "BOM bertingkat, Work Order, Shop Floor, Quality Control, & Maintenance.", "Odoo Manufacturing / PLM (EE)",
+            "BOM bertingkat, Work Order, Shop Floor, Quality Control, & Maintenance.", "Odoo Manufacturing / PLM / Quality (EE)",
             false, "2.0.0", "SAKA Enterprise", ["inventory"], "/prime/mrp"),
         ("consolidation", "Multi-Company Consolidation", "Finance", "PRIME", "CONSOLIDATION",
-            "Konsolidasi laporan keuangan lintas entitas PT, eliminasi intercompany, & aset tetap.", "Odoo Full Accounting (EE)",
+            "Konsolidasi laporan keuangan lintas entitas PT & eliminasi intercompany.", "Odoo Multi-Company Accounting (EE)",
             false, "2.0.0", "SAKA Enterprise", ["accounting"], "/prime/consolidation"),
         ("studio", "SAKA Studio", "Productivity", "PRIME", "SAKA_STUDIO",
             "Pembuat custom field, form, dan otomasi workflow tanpa coding dari browser.", "Odoo Studio (EE)",
@@ -152,7 +155,7 @@ public static class ErpModuleCatalog
             false, "2.0.0", "SAKA Enterprise", ["sales", "inventory"], "/prime/insight"),
         ("indonesia-pack", "Coretax E-Faktur & Bank H2H", "Indonesia Pack", "PRIME", "ID_TAX_BANK",
             "Integrasi Coretax DJP & rekonsiliasi mutasi bank otomatis.", "Odoo Enterprise Localization (EE)",
-            false, "2.0.0", "SAKA Enterprise", ["accounting"], "/prime/connectors"),
+            false, "2.0.0", "SAKA Enterprise", ["invoicing"], "/prime/connectors"),
         ("helpdesk-sign", "Helpdesk, Documents & Sign", "Productivity", "PRIME", "HELPDESK_SIGN",
             "Tiket layanan pelanggan, OCR dokumen faktur, tanda tangan digital, & Subscriptions.", "Odoo Helpdesk / Documents / Sign (EE)",
             false, "2.0.0", "SAKA Enterprise", ["crm"], "/prime/services")
@@ -170,7 +173,7 @@ public static class ErpModuleCatalog
         {
             bool isCore = d.Edition == "CORE";
             bool isActive = isCore || IsPrimeUnlocked(d.FeatureCode);
-            bool isInstalled = d.IsSystemCore || installedModuleIds.Contains(d.Id);
+            bool isInstalled = d.IsSystemCore || (isActive && installedModuleIds.Contains(d.Id));
             return new ErpAppDescriptor(
                 d.Id, d.Name, d.Category, d.Edition, d.FeatureCode, d.Description,
                 d.OdooEquivalent, isCore, isActive, isInstalled, d.IsSystemCore,
@@ -185,7 +188,7 @@ public static class ErpModuleCatalog
                     continue;
                 bool isCore = !string.Equals(addon.RequiredEdition, "PRIME", StringComparison.OrdinalIgnoreCase);
                 bool isActive = isCore || (primePluginLoaded && licenseService.CurrentEdition == SakaEdition.Prime);
-                bool isInstalled = installedModuleIds.Contains(addon.Id);
+                bool isInstalled = isActive && installedModuleIds.Contains(addon.Id);
                 result.Add(new ErpAppDescriptor(
                     addon.Id,
                     addon.Name,

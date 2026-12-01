@@ -1,16 +1,35 @@
 import React, { useState } from 'react';
-import { Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag } from 'antd';
+import {
+  Button,
+  Card,
+  Checkbox,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tabs,
+  Tag
+} from 'antd';
 import {
   BugOutlined,
   CrownOutlined,
+  DatabaseOutlined,
+  DeleteOutlined,
+  EditOutlined,
   KeyOutlined,
+  LockOutlined,
   PlusOutlined,
   SafetyCertificateOutlined,
   SwapOutlined,
   UserOutlined
 } from '@ant-design/icons';
 import { apiFetch } from '../api';
-import { AdminOverviewDto, DebugLevel, SecurityPolicyDto } from '../types';
+import { AccessGroupDto, AdminOverviewDto, DebugLevel, ModelAccessRuleDto, SecurityPolicyDto } from '../types';
+import { DatabaseManagerView } from './DatabaseManagerView';
 
 interface Props {
   token: string;
@@ -23,9 +42,20 @@ interface Props {
   debugLevel: DebugLevel;
   onChangeDebugLevel: (level: DebugLevel) => void;
   onSwitchCompany: (companyId: string) => Promise<void>;
+  onDatabaseSwitched: () => void;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
 }
+
+const DEFAULT_MODELS = [
+  'sales.order',
+  'purchase.order',
+  'inventory.item',
+  'invoicing.invoice',
+  'commercial.partner',
+  'identity.user',
+  'platform.apps'
+];
 
 export const SettingsAdminView: React.FC<Props> = ({
   token,
@@ -38,45 +68,104 @@ export const SettingsAdminView: React.FC<Props> = ({
   debugLevel,
   onChangeDebugLevel,
   onSwitchCompany,
+  onDatabaseSwitched,
   onRefresh,
   onMessage
 }) => {
+  // Users CRUD state
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [newEmail, setNewEmail] = useState('');
   const [newFullName, setNewFullName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState('SALES_OFFICER');
   const [newCompanyId, setNewCompanyId] = useState(activeCompanyId);
+  const [selectedUserGroupIds, setSelectedUserGroupIds] = useState<string[]>([]);
+  const [userActive, setUserActive] = useState(true);
 
+  // Access Groups CRUD state
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<AccessGroupDto | null>(null);
+  const [grpCode, setGrpCode] = useState('');
+  const [grpName, setGrpName] = useState('');
+  const [grpCategory, setGrpCategory] = useState('Operations');
+  const [grpPerms, setGrpPerms] = useState('');
+  const [grpRules, setGrpRules] = useState<ModelAccessRuleDto[]>([]);
+  const [grpUserIds, setGrpUserIds] = useState<string[]>([]);
+
+  // License & Security Testers
   const [licenseInput, setLicenseInput] = useState('');
   const [activating, setActivating] = useState(false);
   const [probeResult, setProbeResult] = useState<string | null>(null);
-
   const [webhookUrl, setWebhookUrl] = useState('http://169.254.169.254/latest/meta-data/');
   const [webhookRes, setWebhookRes] = useState<string | null>(null);
   const [uploadName, setUploadName] = useState('invoice-xss.svg');
   const [uploadRes, setUploadRes] = useState<string | null>(null);
 
-  const handleCreateUser = async () => {
+  const openNewUser = () => {
+    setEditingUserId(null);
+    setNewEmail('');
+    setNewFullName('');
+    setNewPassword('');
+    setNewRole('SALES_OFFICER');
+    setNewCompanyId(activeCompanyId);
+    setSelectedUserGroupIds([]);
+    setUserActive(true);
+    setUserModalOpen(true);
+  };
+
+  const openEditUser = (u: AdminOverviewDto['users'][number]) => {
+    setEditingUserId(u.id);
+    setNewEmail(u.email);
+    setNewFullName(u.fullName);
+    setNewPassword('');
+    setNewRole(u.role);
+    setNewCompanyId(u.companyId);
+    setSelectedUserGroupIds(u.groupIds ?? []);
+    setUserActive(u.isActive);
+    setUserModalOpen(true);
+  };
+
+  const handleSaveUser = async () => {
     try {
-      await apiFetch('/api/admin/users', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          email: newEmail,
-          fullName: newFullName,
-          password: newPassword,
-          role: newRole,
-          companyId: isSuperAdmin ? newCompanyId : activeCompanyId
-        })
-      });
+      if (editingUserId) {
+        await apiFetch(`/api/admin/users/${editingUserId}`, token, {
+          method: 'PUT',
+          body: JSON.stringify({
+            fullName: newFullName,
+            role: newRole,
+            isActive: userActive,
+            groupIds: selectedUserGroupIds
+          })
+        });
+        onMessage('Pengguna diperbarui.');
+      } else {
+        await apiFetch('/api/admin/users', token, {
+          method: 'POST',
+          body: JSON.stringify({
+            email: newEmail,
+            fullName: newFullName,
+            password: newPassword,
+            role: newRole,
+            companyId: isSuperAdmin ? newCompanyId : activeCompanyId
+          })
+        });
+        onMessage('Pengguna baru berhasil ditambahkan.');
+      }
       setUserModalOpen(false);
-      setNewEmail('');
-      setNewFullName('');
-      setNewPassword('');
       await onRefresh();
-      onMessage('Pengguna baru berhasil ditambahkan.');
     } catch (err) {
-      onMessage(err instanceof Error ? err.message : 'Gagal membuat user.', true);
+      onMessage(err instanceof Error ? err.message : 'Gagal menyimpan user.', true);
+    }
+  };
+
+  const handleDeleteUser = async (id: string) => {
+    try {
+      await apiFetch(`/api/admin/users/${id}`, token, { method: 'DELETE' });
+      await onRefresh();
+      onMessage('Pengguna dihapus.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal menghapus user.', true);
     }
   };
 
@@ -87,6 +176,80 @@ export const SettingsAdminView: React.FC<Props> = ({
       onMessage('Status pengguna diperbarui.');
     } catch (err) {
       onMessage(err instanceof Error ? err.message : 'Gagal mengubah status.', true);
+    }
+  };
+
+  const openNewGroup = () => {
+    setEditingGroup(null);
+    setGrpCode('GROUP_CUSTOM');
+    setGrpName('Custom Operations Group');
+    setGrpCategory('Operations');
+    setGrpPerms('sales.order.read,inventory.stock.read');
+    setGrpRules(
+      DEFAULT_MODELS.map((m) => ({
+        modelName: m,
+        canRead: true,
+        canWrite: false,
+        canCreate: false,
+        canDelete: false
+      }))
+    );
+    setGrpUserIds([]);
+    setGroupModalOpen(true);
+  };
+
+  const openEditGroup = (g: AccessGroupDto) => {
+    setEditingGroup(g);
+    setGrpCode(g.code);
+    setGrpName(g.name);
+    setGrpCategory(g.category);
+    setGrpPerms(g.permissionsCsv);
+    const mergedRules = DEFAULT_MODELS.map((m) => {
+      const existing = g.rules.find((r) => r.modelName === m);
+      return existing ?? { modelName: m, canRead: false, canWrite: false, canCreate: false, canDelete: false };
+    });
+    setGrpRules(mergedRules);
+    setGrpUserIds(g.userIds ?? []);
+    setGroupModalOpen(true);
+  };
+
+  const handleSaveGroup = async () => {
+    try {
+      const payload = {
+        code: grpCode,
+        name: grpName,
+        category: grpCategory,
+        permissionsCsv: grpPerms,
+        rules: grpRules,
+        userIds: grpUserIds
+      };
+      if (editingGroup) {
+        await apiFetch(`/api/admin/groups/${editingGroup.id}`, token, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        onMessage(`Access Group '${grpName}' diperbarui.`);
+      } else {
+        await apiFetch('/api/admin/groups', token, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        onMessage(`Access Group '${grpName}' dibuat.`);
+      }
+      setGroupModalOpen(false);
+      await onRefresh();
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal menyimpan Access Group.', true);
+    }
+  };
+
+  const handleDeleteGroup = async (id: string) => {
+    try {
+      await apiFetch(`/api/admin/groups/${id}`, token, { method: 'DELETE' });
+      await onRefresh();
+      onMessage('Access Group dihapus.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal menghapus Access Group.', true);
     }
   };
 
@@ -145,9 +308,9 @@ export const SettingsAdminView: React.FC<Props> = ({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-700/30">
         <div>
-          <span className="text-base font-bold">Settings &amp; SuperAdmin Control Center</span>
+          <span className="text-base font-bold">Settings, Access Rights &amp; SuperAdmin</span>
           <span className="ml-3 text-xs text-slate-400">
-            Kelola Multi-Company, Pengguna, Developer Mode, Lisensi Prime, &amp; Kebijakan CVE
+            Users &amp; Companies, System Groups (`ir.model.access`), Database Manager, Debug Mode, &amp; CVE Security
           </span>
         </div>
         {isSuperAdmin && <Tag color="gold" icon={<CrownOutlined />}>SUPERADMIN ACCESS</Tag>}
@@ -156,95 +319,71 @@ export const SettingsAdminView: React.FC<Props> = ({
       <Tabs
         items={[
           {
-            key: 'general',
+            key: 'groups',
             label: (
               <Space>
-                <BugOutlined /> Developer Tools &amp; Edition
+                <LockOutlined /> System Groups &amp; Access Rights ({adminOverview?.groups?.length ?? 0})
               </Space>
             ),
             children: (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <Card size="small" title="Developer Tools (Odoo Debug Mode)">
-                  <p className="text-xs text-slate-400 mb-3">
-                    Aktifkan mode debug seperti Odoo (`?debug=1`, `?debug=assets`, `?debug=tests`) untuk melihat nama
-                    model PostgreSQL, UUIDv7, asset bundle Vite, &amp; assembly plugin.
-                  </p>
-                  <Space wrap>
-                    <Button
-                      size="small"
-                      type={debugLevel === '1' ? 'primary' : 'default'}
-                      onClick={() => onChangeDebugLevel('1')}
-                    >
-                      Activate developer mode (?debug=1)
+              <Card
+                size="small"
+                title="Access Groups & Model Access Rights Matrix (ir.model.access)"
+                extra={
+                  adminOverview && (
+                    <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNewGroup}>
+                      New Access Group
                     </Button>
-                    <Button
-                      size="small"
-                      type={debugLevel === 'assets' ? 'primary' : 'default'}
-                      onClick={() => onChangeDebugLevel('assets')}
-                    >
-                      Activate developer mode (with assets)
-                    </Button>
-                    <Button
-                      size="small"
-                      type={debugLevel === 'tests' ? 'primary' : 'default'}
-                      onClick={() => onChangeDebugLevel('tests')}
-                    >
-                      Activate developer mode (with tests)
-                    </Button>
-                    {debugLevel !== 'off' && (
-                      <Button size="small" danger onClick={() => onChangeDebugLevel('off')}>
-                        Deactivate developer mode
-                      </Button>
-                    )}
-                  </Space>
-                </Card>
-
-                <Card
-                  size="small"
-                  title={
-                    <Space>
-                      <KeyOutlined className="text-amber-500" />
-                      <span>Lisensi SAKA Prime (saka-prime.lic)</span>
-                    </Space>
-                  }
-                >
-                  <div className="space-y-3">
-                    <div className="text-xs">
-                      Status Edisi: <Tag color={edition === 'PRIME' ? 'gold' : 'green'}>{edition}</Tag>
-                      Plugin: <strong>{primePluginLoaded ? 'Saka.Prime.Module.dll Loaded' : 'Core Only'}</strong>
-                    </div>
-                    <Input.TextArea
-                      rows={3}
-                      value={licenseInput}
-                      onChange={(e) => setLicenseInput(e.target.value)}
-                      placeholder="Tempel JSON isi saka-prime.lic yang ditandatangani RSA-SHA256..."
-                      className="font-mono text-xs"
-                    />
-                    <Space wrap>
-                      <Button
-                        size="small"
-                        type="primary"
-                        loading={activating}
-                        disabled={!licenseInput.trim()}
-                        onClick={handleActivateLicense}
-                      >
-                        Aktivasi Lisensi RSA
-                      </Button>
-                      <Button size="small" onClick={() => handleProbePrime('/api/prime/mrp/work-orders')}>
-                        Uji Endpoint MRP II
-                      </Button>
-                      <Button size="small" onClick={() => handleProbePrime('/api/prime/insight/forecast')}>
-                        Uji SAKA Insight AI
-                      </Button>
-                    </Space>
-                    {probeResult && (
-                      <pre className="p-2.5 rounded bg-slate-900 text-amber-200 text-[11px] font-mono overflow-x-auto">
-                        {probeResult}
-                      </pre>
-                    )}
-                  </div>
-                </Card>
-              </div>
+                  )
+                }
+              >
+                {adminOverview ? (
+                  <Table
+                    size="small"
+                    rowKey="id"
+                    dataSource={adminOverview.groups}
+                    columns={[
+                      { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold text-indigo-400">{v}</span> },
+                      { title: 'Group Name', dataIndex: 'name' },
+                      { title: 'Category', dataIndex: 'category', render: (v) => <Tag>{v}</Tag> },
+                      {
+                        title: 'Model Rules',
+                        render: (_, g) => (
+                          <Space wrap size={4}>
+                            {g.rules.map((r) => (
+                              <Tag key={r.modelName} className="font-mono text-[10px]">
+                                {r.modelName}: {r.canRead ? 'R' : '-'}{r.canWrite ? 'W' : '-'}{r.canCreate ? 'C' : '-'}{r.canDelete ? 'D' : '-'}
+                              </Tag>
+                            ))}
+                          </Space>
+                        )
+                      },
+                      {
+                        title: 'Users',
+                        render: (_, g) => <Tag color="blue">{g.userIds.length} user(s)</Tag>
+                      },
+                      {
+                        title: 'Actions',
+                        align: 'right',
+                        render: (_, g) => (
+                          <Space size="small">
+                            <Button size="small" icon={<EditOutlined />} onClick={() => openEditGroup(g)}>
+                              Configure
+                            </Button>
+                            {!g.isSystem && (
+                              <Popconfirm title={`Hapus group ${g.name}?`} onConfirm={() => handleDeleteGroup(g.id)}>
+                                <Button size="small" danger icon={<DeleteOutlined />} />
+                              </Popconfirm>
+                            )}
+                          </Space>
+                        )
+                      }
+                    ]}
+                  />
+                ) : (
+                  <div className="text-xs text-slate-400">Login sebagai ADMIN atau SUPERADMIN untuk mengatur Access Groups.</div>
+                )}
+              </Card>
             )
           },
           {
@@ -261,9 +400,7 @@ export const SettingsAdminView: React.FC<Props> = ({
                     <Card
                       size="small"
                       title="Companies (Multi-Tenant)"
-                      extra={
-                        isSuperAdmin && <Tag color="gold">SuperAdmin dapat berpindah tenant secara langsung</Tag>
-                      }
+                      extra={isSuperAdmin && <Tag color="gold">SuperAdmin dapat berpindah tenant langsung</Tag>}
                     >
                       <Table
                         size="small"
@@ -281,11 +418,7 @@ export const SettingsAdminView: React.FC<Props> = ({
                               row.id === activeCompanyId ? (
                                 <Tag color="green">Active Workspace</Tag>
                               ) : isSuperAdmin ? (
-                                <Button
-                                  size="small"
-                                  icon={<SwapOutlined />}
-                                  onClick={() => onSwitchCompany(row.id)}
-                                >
+                                <Button size="small" icon={<SwapOutlined />} onClick={() => onSwitchCompany(row.id)}>
                                   Switch Here
                                 </Button>
                               ) : (
@@ -298,14 +431,9 @@ export const SettingsAdminView: React.FC<Props> = ({
 
                     <Card
                       size="small"
-                      title="Users & RBAC Roles"
+                      title="Users & Assigned Groups"
                       extra={
-                        <Button
-                          size="small"
-                          type="primary"
-                          icon={<PlusOutlined />}
-                          onClick={() => setUserModalOpen(true)}
-                        >
+                        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openNewUser}>
                           Add User
                         </Button>
                       }
@@ -325,8 +453,18 @@ export const SettingsAdminView: React.FC<Props> = ({
                           {
                             title: 'Active',
                             dataIndex: 'isActive',
-                            render: (v, row) => (
-                              <Switch size="small" checked={v} onChange={() => handleToggleUser(row.id)} />
+                            render: (v, row) => <Switch size="small" checked={v} onChange={() => handleToggleUser(row.id)} />
+                          },
+                          {
+                            title: 'Actions',
+                            align: 'right',
+                            render: (_, row) => (
+                              <Space size="small">
+                                <Button size="small" icon={<EditOutlined />} onClick={() => openEditUser(row)} />
+                                <Popconfirm title={`Hapus user ${row.email}?`} onConfirm={() => handleDeleteUser(row.id)}>
+                                  <Button size="small" danger icon={<DeleteOutlined />} />
+                                </Popconfirm>
+                              </Space>
                             )
                           }
                         ]}
@@ -336,6 +474,86 @@ export const SettingsAdminView: React.FC<Props> = ({
                 ) : (
                   <Card size="small">Login sebagai ADMIN atau SUPERADMIN untuk mengakses manajemen user.</Card>
                 )}
+              </div>
+            )
+          },
+          {
+            key: 'db-manager',
+            label: (
+              <Space>
+                <DatabaseOutlined /> Database Manager
+              </Space>
+            ),
+            children: (
+              <DatabaseManagerView
+                onDatabaseSwitched={() => onDatabaseSwitched()}
+                onMessage={onMessage}
+              />
+            )
+          },
+          {
+            key: 'general',
+            label: (
+              <Space>
+                <BugOutlined /> Developer Tools &amp; Prime License
+              </Space>
+            ),
+            children: (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <Card size="small" title="Developer Tools (Odoo Debug Mode)">
+                  <p className="text-xs text-slate-400 mb-3">
+                    Aktifkan mode debug (`?debug=1`, `?debug=assets`, `?debug=tests`) untuk menampilkan nama model,
+                    UUIDv7, asset bundle Vite, &amp; assembly plugin.
+                  </p>
+                  <Space wrap>
+                    <Button size="small" type={debugLevel === '1' ? 'primary' : 'default'} onClick={() => onChangeDebugLevel('1')}>
+                      Activate developer mode (?debug=1)
+                    </Button>
+                    <Button size="small" type={debugLevel === 'assets' ? 'primary' : 'default'} onClick={() => onChangeDebugLevel('assets')}>
+                      Activate developer mode (with assets)
+                    </Button>
+                    <Button size="small" type={debugLevel === 'tests' ? 'primary' : 'default'} onClick={() => onChangeDebugLevel('tests')}>
+                      Activate developer mode (with tests)
+                    </Button>
+                    {debugLevel !== 'off' && (
+                      <Button size="small" danger onClick={() => onChangeDebugLevel('off')}>
+                        Deactivate
+                      </Button>
+                    )}
+                  </Space>
+                </Card>
+
+                <Card size="small" title={<Space><KeyOutlined className="text-amber-500" /><span>Lisensi SAKA Prime (saka-prime.lic)</span></Space>}>
+                  <div className="space-y-3">
+                    <div className="text-xs">
+                      Status Edisi: <Tag color={edition === 'PRIME' ? 'gold' : 'green'}>{edition}</Tag>
+                      Plugin: <strong>{primePluginLoaded ? 'Saka.Prime.Module.dll Loaded' : 'Core Only'}</strong>
+                    </div>
+                    <Input.TextArea
+                      rows={3}
+                      value={licenseInput}
+                      onChange={(e) => setLicenseInput(e.target.value)}
+                      placeholder="Tempel JSON isi saka-prime.lic yang ditandatangani RSA-SHA256..."
+                      className="font-mono text-xs"
+                    />
+                    <Space wrap>
+                      <Button size="small" type="primary" loading={activating} disabled={!licenseInput.trim()} onClick={handleActivateLicense}>
+                        Aktivasi Lisensi RSA
+                      </Button>
+                      <Button size="small" onClick={() => handleProbePrime('/api/accounting/reports/dashboard')}>
+                        Uji Accounting Prime Gate
+                      </Button>
+                      <Button size="small" onClick={() => handleProbePrime('/api/prime/mrp/work-orders')}>
+                        Uji MRP II Gate
+                      </Button>
+                    </Space>
+                    {probeResult && (
+                      <pre className="p-2.5 rounded bg-slate-900 text-amber-200 text-[11px] font-mono overflow-x-auto">
+                        {probeResult}
+                      </pre>
+                    )}
+                  </div>
+                </Card>
               </div>
             )
           },
@@ -352,24 +570,12 @@ export const SettingsAdminView: React.FC<Props> = ({
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <Card size="small" title={`Defense-in-Depth & In-Scope CVE (SLA ${policy.triageSlaHours}h)`}>
                       <ul className="space-y-1.5 text-xs list-disc pl-4">
-                        {policy.hardeningControls.map((c) => (
-                          <li key={c}>{c}</li>
-                        ))}
-                      </ul>
-                      <div className="mt-3 pt-2 border-t border-slate-700/30 font-semibold text-xs">
-                        In-Scope CVE Categories:
-                      </div>
-                      <ul className="space-y-1 text-xs text-slate-400 list-disc pl-4 mt-1">
-                        {policy.inScopeCveCategories.map((c) => (
-                          <li key={c}>{c}</li>
-                        ))}
+                        {policy.hardeningControls.map((c) => <li key={c}>{c}</li>)}
                       </ul>
                     </Card>
                     <Card size="small" title="Non-Qualifying Vulnerabilities (Odoo Security Report Parity)">
                       <ul className="space-y-1 text-xs text-slate-400 list-disc pl-4 max-h-64 overflow-y-auto">
-                        {policy.nonQualifyingCategories.map((c) => (
-                          <li key={c}>{c}</li>
-                        ))}
+                        {policy.nonQualifyingCategories.map((c) => <li key={c}>{c}</li>)}
                       </ul>
                     </Card>
                   </div>
@@ -378,22 +584,18 @@ export const SettingsAdminView: React.FC<Props> = ({
                 <Card size="small" title="Simulasi Uji Kontrol Keamanan Live">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <div className="text-xs font-semibold">SSRF Guard Tester (file://, 127.0.0.1, 169.254.169.254)</div>
+                      <div className="text-xs font-semibold">SSRF Guard Tester</div>
                       <Space.Compact className="w-full">
                         <Input size="small" value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} />
-                        <Button size="small" type="primary" onClick={testSsrf}>
-                          Uji URL
-                        </Button>
+                        <Button size="small" type="primary" onClick={testSsrf}>Uji URL</Button>
                       </Space.Compact>
                       {webhookRes && <div className="text-[11px] font-mono text-amber-400">{webhookRes}</div>}
                     </div>
                     <div className="space-y-2">
-                      <div className="text-xs font-semibold">Upload Guard Tester (.svg, .html, .pdf)</div>
+                      <div className="text-xs font-semibold">Upload Guard Tester</div>
                       <Space.Compact className="w-full">
                         <Input size="small" value={uploadName} onChange={(e) => setUploadName(e.target.value)} />
-                        <Button size="small" type="primary" onClick={testUpload}>
-                          Uji File
-                        </Button>
+                        <Button size="small" type="primary" onClick={testUpload}>Uji File</Button>
                       </Space.Compact>
                       {uploadRes && <div className="text-[11px] font-mono text-amber-400">{uploadRes}</div>}
                     </div>
@@ -405,22 +607,27 @@ export const SettingsAdminView: React.FC<Props> = ({
         ]}
       />
 
+      {/* User Modal */}
       <Modal
-        title="Tambah Pengguna Baru"
+        title={editingUserId ? `Edit User: ${newEmail}` : 'Tambah Pengguna Baru'}
         open={userModalOpen}
         onCancel={() => setUserModalOpen(false)}
-        onOk={handleCreateUser}
+        onOk={handleSaveUser}
       >
         <Form layout="vertical" className="mt-3">
-          <Form.Item label="Email">
-            <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="user@saka.local" />
+          {!editingUserId && (
+            <Form.Item label="Email" required>
+              <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="user@saka.local" />
+            </Form.Item>
+          )}
+          <Form.Item label="Nama Lengkap" required>
+            <Input value={newFullName} onChange={(e) => setNewFullName(e.target.value)} />
           </Form.Item>
-          <Form.Item label="Nama Lengkap">
-            <Input value={newFullName} onChange={(e) => setNewFullName(e.target.value)} placeholder="Nama Lengkap" />
-          </Form.Item>
-          <Form.Item label="Kata Sandi">
-            <Input.Password value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-          </Form.Item>
+          {!editingUserId && (
+            <Form.Item label="Kata Sandi" required>
+              <Input.Password value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            </Form.Item>
+          )}
           <Form.Item label="Role">
             <Select
               value={newRole}
@@ -428,12 +635,23 @@ export const SettingsAdminView: React.FC<Props> = ({
               options={[
                 { value: 'SALES_OFFICER', label: 'SALES_OFFICER' },
                 { value: 'PURCHASE_OFFICER', label: 'PURCHASE_OFFICER' },
+                { value: 'USER', label: 'USER' },
                 { value: 'ADMIN', label: 'ADMIN' },
                 ...(isSuperAdmin ? [{ value: 'SUPERADMIN', label: 'SUPERADMIN' }] : [])
               ]}
             />
           </Form.Item>
-          {isSuperAdmin && adminOverview && (
+          {editingUserId && adminOverview && (
+            <Form.Item label="Assigned Access Groups">
+              <Select
+                mode="multiple"
+                value={selectedUserGroupIds}
+                onChange={setSelectedUserGroupIds}
+                options={adminOverview.groups.map((g) => ({ value: g.id, label: `${g.code} (${g.name})` }))}
+              />
+            </Form.Item>
+          )}
+          {!editingUserId && isSuperAdmin && adminOverview && (
             <Form.Item label="Company">
               <Select
                 value={newCompanyId}
@@ -442,6 +660,92 @@ export const SettingsAdminView: React.FC<Props> = ({
               />
             </Form.Item>
           )}
+        </Form>
+      </Modal>
+
+      {/* Access Group & Model Rights Modal */}
+      <Modal
+        title={editingGroup ? `Configure Access Group: ${editingGroup.name}` : 'Create System Access Group'}
+        width={760}
+        open={groupModalOpen}
+        onCancel={() => setGroupModalOpen(false)}
+        onOk={handleSaveGroup}
+      >
+        <Form layout="vertical" className="mt-3">
+          <div className="grid grid-cols-3 gap-3">
+            <Form.Item label="Code" required>
+              <Input value={grpCode} disabled={Boolean(editingGroup)} onChange={(e) => setGrpCode(e.target.value)} />
+            </Form.Item>
+            <Form.Item label="Name" required>
+              <Input value={grpName} onChange={(e) => setGrpName(e.target.value)} />
+            </Form.Item>
+            <Form.Item label="Category">
+              <Input value={grpCategory} onChange={(e) => setGrpCategory(e.target.value)} />
+            </Form.Item>
+          </div>
+          <Form.Item label="Permissions CSV">
+            <Input value={grpPerms} onChange={(e) => setGrpPerms(e.target.value)} className="font-mono text-xs" />
+          </Form.Item>
+          {adminOverview && (
+            <Form.Item label="Members (Users)">
+              <Select
+                mode="multiple"
+                value={grpUserIds}
+                onChange={setGrpUserIds}
+                options={adminOverview.users.map((u) => ({ value: u.id, label: `${u.fullName} (${u.email})` }))}
+              />
+            </Form.Item>
+          )}
+          <div className="text-xs font-bold mb-2">Model Access Rights (Read / Write / Create / Delete)</div>
+          <Table
+            size="small"
+            pagination={false}
+            rowKey="modelName"
+            dataSource={grpRules}
+            columns={[
+              { title: 'Model', dataIndex: 'modelName', render: (v) => <span className="font-mono text-xs">{v}</span> },
+              {
+                title: 'Read',
+                align: 'center',
+                render: (_, r) => (
+                  <Checkbox
+                    checked={r.canRead}
+                    onChange={(e) => setGrpRules((prev) => prev.map((x) => (x.modelName === r.modelName ? { ...x, canRead: e.target.checked } : x)))}
+                  />
+                )
+              },
+              {
+                title: 'Write',
+                align: 'center',
+                render: (_, r) => (
+                  <Checkbox
+                    checked={r.canWrite}
+                    onChange={(e) => setGrpRules((prev) => prev.map((x) => (x.modelName === r.modelName ? { ...x, canWrite: e.target.checked } : x)))}
+                  />
+                )
+              },
+              {
+                title: 'Create',
+                align: 'center',
+                render: (_, r) => (
+                  <Checkbox
+                    checked={r.canCreate}
+                    onChange={(e) => setGrpRules((prev) => prev.map((x) => (x.modelName === r.modelName ? { ...x, canCreate: e.target.checked } : x)))}
+                  />
+                )
+              },
+              {
+                title: 'Delete',
+                align: 'center',
+                render: (_, r) => (
+                  <Checkbox
+                    checked={r.canDelete}
+                    onChange={(e) => setGrpRules((prev) => prev.map((x) => (x.modelName === r.modelName ? { ...x, canDelete: e.target.checked } : x)))}
+                  />
+                )
+              }
+            ]}
+          />
         </Form>
       </Modal>
     </div>

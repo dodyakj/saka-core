@@ -16,11 +16,12 @@ namespace Saka.Modules.Accounting;
 
 public sealed record CreateJournalLineDto(Guid AccountId, decimal Debit, decimal Credit, string? Description);
 public sealed record CreateJournalRequest(DateOnly PostingDate, string? ReferenceDoc, string? Description, List<CreateJournalLineDto> Lines, bool PostImmediately);
+public sealed record SaveInvoiceRequest(Guid PartnerId, string InvoiceType, DateOnly InvoiceDate, DateOnly DueDate, decimal Subtotal, decimal TaxRatePercent, string? SourceDocument);
 
 public sealed class AccountingModule : ISakaModule
 {
     public string Id => "saka.core.accounting";
-    public string Name => "Invoicing & Basic Accounting";
+    public string Name => "Invoicing (Core) & Full Accounting (Prime)";
     public string Category => "Finance";
     public SakaEdition RequiredEdition => SakaEdition.Core;
 
@@ -32,12 +33,182 @@ public sealed class AccountingModule : ISakaModule
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/accounting")
+        // ============================================================
+        // 1. SAKA CORE (GRATIS): INVOICING & BASIC JOURNAL / COA
+        // ============================================================
+        var invGroup = endpoints.MapGroup("/api/invoicing")
             .RequireAuthorization()
-            .WithMetadata(new RequiresInstalledModuleAttribute("accounting"))
-            .WithTags("Accounting");
+            .WithMetadata(new RequiresInstalledModuleAttribute("invoicing"))
+            .WithTags("Invoicing (Core)");
 
-        group.MapGet("/accounts", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        invGroup.MapGet("/invoices", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var invoices = await (
+                from inv in db.Invoices
+                join partner in db.Partners on inv.PartnerId equals partner.Id
+                where inv.CompanyId == tenant.CompanyId
+                orderby inv.InvoiceDate descending
+                select new
+                {
+                    inv.Id,
+                    inv.InvoiceType,
+                    inv.InvoiceNumber,
+                    inv.PartnerId,
+                    partnerName = partner.Name,
+                    inv.InvoiceDate,
+                    inv.DueDate,
+                    inv.Subtotal,
+                    inv.TaxAmount,
+                    inv.GrandTotal,
+                    inv.Status,
+                    inv.SourceDocument,
+                    inv.JournalEntryId
+                }).ToListAsync(ct);
+
+            return Results.Ok(invoices);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.read"));
+
+        invGroup.MapPost("/invoices", async (SaveInvoiceRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var partner = await db.Partners.FirstOrDefaultAsync(p => p.Id == req.PartnerId && p.CompanyId == tenant.CompanyId, ct);
+            if (partner is null) return Results.BadRequest(new { error = "Partner tidak ditemukan." });
+            if (req.Subtotal <= 0) return Results.BadRequest(new { error = "Subtotal harus > 0." });
+
+            var type = req.InvoiceType == "IN_INVOICE" ? "IN_INVOICE" : "OUT_INVOICE";
+            var count = await db.Invoices.CountAsync(i => i.CompanyId == tenant.CompanyId, ct);
+            var prefix = type == "OUT_INVOICE" ? "INV" : "BILL";
+            decimal tax = Math.Round(req.Subtotal * (req.TaxRatePercent / 100m), 4);
+
+            var inv = new Invoice
+            {
+                CompanyId = tenant.CompanyId,
+                BranchId = tenant.BranchId,
+                PartnerId = partner.Id,
+                InvoiceType = type,
+                InvoiceNumber = $"{prefix}/{req.InvoiceDate:yyyy/MM}/{(count + 1):0000}",
+                InvoiceDate = req.InvoiceDate,
+                DueDate = req.DueDate < req.InvoiceDate ? req.InvoiceDate.AddDays(30) : req.DueDate,
+                Subtotal = req.Subtotal,
+                TaxAmount = tax,
+                GrandTotal = req.Subtotal + tax,
+                Status = "DRAFT",
+                SourceDocument = req.SourceDocument
+            };
+
+            db.Invoices.Add(inv);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/invoicing/invoices/{inv.Id}", inv);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        invGroup.MapPut("/invoices/{id:guid}", async (Guid id, SaveInvoiceRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
+            if (inv is null) return Results.NotFound();
+            if (inv.Status != "DRAFT")
+                return Results.BadRequest(new { error = "Hanya faktur berstatus DRAFT yang dapat diedit." });
+
+            inv.PartnerId = req.PartnerId;
+            inv.InvoiceDate = req.InvoiceDate;
+            inv.DueDate = req.DueDate;
+            inv.Subtotal = req.Subtotal;
+            inv.TaxAmount = Math.Round(req.Subtotal * (req.TaxRatePercent / 100m), 4);
+            inv.GrandTotal = inv.Subtotal + inv.TaxAmount;
+            inv.SourceDocument = req.SourceDocument;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(inv);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        invGroup.MapDelete("/invoices/{id:guid}", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
+            if (inv is null) return Results.NotFound();
+            if (inv.Status is not ("DRAFT" or "CANCELLED"))
+                return Results.BadRequest(new { error = "Hanya faktur DRAFT / CANCELLED yang dapat dihapus." });
+
+            db.Invoices.Remove(inv);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = $"Faktur {inv.InvoiceNumber} berhasil dihapus." });
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        invGroup.MapPost("/invoices/{id:guid}/post", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
+            if (inv is null) return Results.NotFound();
+            if (inv.Status != "DRAFT") return Results.BadRequest(new { error = "Faktur bukan berstatus DRAFT." });
+
+            var arAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1103-01", ct);
+            var apAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2101-01", ct);
+            var salesAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "4101-01", ct);
+            var invAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1104-01", ct);
+            var taxAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2103-01", ct);
+
+            var journal = new JournalEntry(
+                inv.CompanyId, inv.BranchId, $"JRN-{inv.InvoiceNumber}",
+                inv.InvoiceDate, inv.InvoiceNumber, tenant.UserId, $"Posting {inv.InvoiceNumber}");
+
+            if (inv.InvoiceType == "OUT_INVOICE")
+            {
+                journal.AddLine(arAcc.Id, inv.GrandTotal, 0m, $"Piutang {inv.InvoiceNumber}");
+                journal.AddLine(salesAcc.Id, 0m, inv.Subtotal, "Pendapatan Penjualan");
+                if (inv.TaxAmount > 0) journal.AddLine(taxAcc.Id, 0m, inv.TaxAmount, "PPN Keluaran");
+            }
+            else
+            {
+                journal.AddLine(invAcc.Id, inv.GrandTotal, 0m, $"Pembelian {inv.InvoiceNumber}");
+                journal.AddLine(apAcc.Id, 0m, inv.GrandTotal, $"Hutang {inv.InvoiceNumber}");
+            }
+
+            journal.Post();
+            db.JournalEntries.Add(journal);
+            inv.Status = "POSTED";
+            inv.JournalEntryId = journal.Id;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(inv);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        invGroup.MapPost("/invoices/{id:guid}/pay", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
+            if (inv is null) return Results.NotFound();
+            if (inv.Status != "POSTED") return Results.BadRequest(new { error = "Hanya faktur POSTED yang dapat dibayar." });
+
+            var cashAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1101-01", ct);
+            var arAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1103-01", ct);
+            var apAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2101-01", ct);
+
+            var journal = new JournalEntry(
+                inv.CompanyId, inv.BranchId, $"PAY-{inv.InvoiceNumber}",
+                DateOnly.FromDateTime(DateTime.UtcNow), inv.InvoiceNumber, tenant.UserId, $"Pembayaran {inv.InvoiceNumber}");
+
+            if (inv.InvoiceType == "OUT_INVOICE")
+            {
+                journal.AddLine(cashAcc.Id, inv.GrandTotal, 0m, $"Kas Masuk {inv.InvoiceNumber}");
+                journal.AddLine(arAcc.Id, 0m, inv.GrandTotal, $"Pelunasan Piutang {inv.InvoiceNumber}");
+            }
+            else
+            {
+                journal.AddLine(apAcc.Id, inv.GrandTotal, 0m, $"Pelunasan Hutang {inv.InvoiceNumber}");
+                journal.AddLine(cashAcc.Id, 0m, inv.GrandTotal, $"Kas Keluar {inv.InvoiceNumber}");
+            }
+
+            journal.Post();
+            db.JournalEntries.Add(journal);
+            inv.Status = "PAID";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(inv);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        invGroup.MapPost("/invoices/{id:guid}/cancel", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
+            if (inv is null) return Results.NotFound();
+            if (inv.Status == "PAID") return Results.BadRequest(new { error = "Faktur yang sudah lunas tidak dapat dibatalkan." });
+            inv.Status = "CANCELLED";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(inv);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        invGroup.MapGet("/accounts", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var accounts = await db.ChartOfAccounts
                 .Where(a => a.CompanyId == tenant.CompanyId)
@@ -46,7 +217,7 @@ public sealed class AccountingModule : ISakaModule
             return Results.Ok(accounts);
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
 
-        group.MapGet("/journals", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        invGroup.MapGet("/journals", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var journals = await db.JournalEntries
                 .Include(j => j.Lines)
@@ -68,7 +239,40 @@ public sealed class AccountingModule : ISakaModule
             }));
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
 
-        group.MapPost("/journals", async (CreateJournalRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        invGroup.MapGet("/export/journals.csv", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var journals = await db.JournalEntries
+                .Where(j => j.CompanyId == tenant.CompanyId)
+                .OrderBy(j => j.PostingDate)
+                .ToListAsync(ct);
+
+            var sb = new StringBuilder();
+            sb.AppendLine("JournalNumber,PostingDate,ReferenceDoc,Status,TotalDebit,TotalCredit,Description");
+            foreach (var j in journals)
+            {
+                sb.AppendLine(string.Join(",",
+                    SpreadsheetExportSanitizer.SanitizeCell(j.JournalNumber),
+                    SpreadsheetExportSanitizer.SanitizeCell(j.PostingDate.ToString("yyyy-MM-dd")),
+                    SpreadsheetExportSanitizer.SanitizeCell(j.ReferenceDoc),
+                    SpreadsheetExportSanitizer.SanitizeCell(j.Status.ToString()),
+                    j.TotalDebit.ToString("0.0000"),
+                    j.TotalCredit.ToString("0.0000"),
+                    SpreadsheetExportSanitizer.SanitizeCell(j.Description)));
+            }
+
+            return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", "saka-journals.csv");
+        }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
+
+        // ============================================================
+        // 2. SAKA PRIME (ENTERPRISE): FULL ACCOUNTING REPORTS & DASHBOARD
+        // ============================================================
+        var accPrimeGroup = endpoints.MapGroup("/api/accounting")
+            .RequireAuthorization()
+            .WithMetadata(new RequiresInstalledModuleAttribute("accounting"))
+            .WithMetadata(new RequiresPrimeEditionAttribute("FULL_ACCOUNTING"))
+            .WithTags("Accounting (SAKA Prime)");
+
+        accPrimeGroup.MapPost("/journals", async (CreateJournalRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             if (req.Lines is null || req.Lines.Count == 0)
                 return Results.BadRequest(new { error = "Minimal satu baris jurnal diperlukan." });
@@ -77,67 +281,28 @@ public sealed class AccountingModule : ISakaModule
             var number = $"JRN/{req.PostingDate:yyyy/MM}/{(count + 1):0000}";
 
             var journal = new JournalEntry(
-                tenant.CompanyId,
-                tenant.BranchId,
-                number,
-                req.PostingDate,
-                req.ReferenceDoc,
-                tenant.UserId,
-                req.Description
-            );
+                tenant.CompanyId, tenant.BranchId, number,
+                req.PostingDate, req.ReferenceDoc, tenant.UserId, req.Description);
 
             foreach (var line in req.Lines)
-            {
                 journal.AddLine(line.AccountId, line.Debit, line.Credit, line.Description);
-            }
 
-            if (req.PostImmediately)
-                journal.Post();
-
+            if (req.PostImmediately) journal.Post();
             db.JournalEntries.Add(journal);
             await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/accounting/journals/{journal.Id}", journal);
+            return Results.Created($"/api/invoicing/journals/{journal.Id}", journal);
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.write"));
 
-        group.MapPost("/journals/{id:guid}/post", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        accPrimeGroup.MapPost("/journals/{id:guid}/post", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
-            var journal = await db.JournalEntries
-                .Include(j => j.Lines)
-                .FirstOrDefaultAsync(j => j.Id == id && j.CompanyId == tenant.CompanyId, ct);
+            var journal = await db.JournalEntries.Include(j => j.Lines).FirstOrDefaultAsync(j => j.Id == id && j.CompanyId == tenant.CompanyId, ct);
             if (journal is null) return Results.NotFound();
-
             journal.Post();
             await db.SaveChangesAsync(ct);
             return Results.Ok(journal);
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.write"));
 
-        group.MapGet("/invoices", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
-        {
-            var invoices = await (
-                from inv in db.Invoices
-                join partner in db.Partners on inv.PartnerId equals partner.Id
-                where inv.CompanyId == tenant.CompanyId
-                orderby inv.InvoiceDate descending
-                select new
-                {
-                    inv.Id,
-                    inv.InvoiceType,
-                    inv.InvoiceNumber,
-                    partnerName = partner.Name,
-                    inv.InvoiceDate,
-                    inv.DueDate,
-                    inv.Subtotal,
-                    inv.TaxAmount,
-                    inv.GrandTotal,
-                    inv.Status,
-                    inv.JournalEntryId
-                }).ToListAsync(ct);
-
-            return Results.Ok(invoices);
-        }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
-
-        // Odoo-style Accounting Dashboard metrics
-        group.MapGet("/reports/dashboard", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        accPrimeGroup.MapGet("/reports/dashboard", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var invoices = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId).ToListAsync(ct);
             var salesOrders = await db.SalesOrders.Where(s => s.CompanyId == tenant.CompanyId).ToListAsync(ct);
@@ -208,17 +373,13 @@ public sealed class AccountingModule : ISakaModule
             });
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
 
-        // Odoo-style Balance Sheet report
-        group.MapGet("/reports/balance-sheet", async (bool? includeDrafts, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        accPrimeGroup.MapGet("/reports/balance-sheet", async (bool? includeDrafts, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var accounts = await db.ChartOfAccounts.Where(a => a.CompanyId == tenant.CompanyId).OrderBy(a => a.Code).ToListAsync(ct);
             var journals = await db.JournalEntries.Include(j => j.Lines).Where(j => j.CompanyId == tenant.CompanyId).ToListAsync(ct);
 
             int draftCount = journals.Count(j => j.Status == JournalStatus.Draft);
-            var activeJournals = (includeDrafts == true)
-                ? journals
-                : journals.Where(j => j.Status == JournalStatus.Posted).ToList();
-
+            var activeJournals = (includeDrafts == true) ? journals : journals.Where(j => j.Status == JournalStatus.Posted).ToList();
             var lines = activeJournals.SelectMany(j => j.Lines).ToList();
 
             decimal SumType(string accType, string? codePrefix = null)
@@ -235,11 +396,9 @@ public sealed class AccountingModule : ISakaModule
             decimal receivables = SumType("ASSET", "1103");
             decimal inventory = SumType("ASSET", "1104");
             decimal totalCurrentAssets = bankAndCash + receivables + inventory;
-
             decimal payables = SumType("LIABILITY", "2101");
             decimal taxesPayable = SumType("LIABILITY", "2103");
             decimal totalLiabilities = payables + taxesPayable;
-
             decimal equityCapital = SumType("EQUITY", "3101");
             decimal revenue = SumType("REVENUE");
             decimal expenses = SumType("EXPENSE");
@@ -250,55 +409,11 @@ public sealed class AccountingModule : ISakaModule
             {
                 asOfDate = DateOnly.FromDateTime(DateTime.UtcNow),
                 draftJournalsCount = draftCount,
-                assets = new
-                {
-                    bankAndCash,
-                    receivables,
-                    inventory,
-                    totalCurrentAssets,
-                    fixedAssets = 0m,
-                    totalAssets = totalCurrentAssets
-                },
-                liabilities = new
-                {
-                    payables,
-                    taxesPayable,
-                    totalCurrentLiabilities = totalLiabilities,
-                    totalLiabilities
-                },
-                equity = new
-                {
-                    equityCapital,
-                    currentYearEarnings,
-                    totalEquity
-                },
+                assets = new { bankAndCash, receivables, inventory, totalCurrentAssets, fixedAssets = 0m, totalAssets = totalCurrentAssets },
+                liabilities = new { payables, taxesPayable, totalCurrentLiabilities = totalLiabilities, totalLiabilities },
+                equity = new { equityCapital, currentYearEarnings, totalEquity },
                 totalLiabilitiesAndEquity = totalLiabilities + totalEquity
             });
-        }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
-
-        // Ekspor CSV terlindungi SpreadsheetExportSanitizer (anti CSV/XLSX formula injection)
-        group.MapGet("/export/journals.csv", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
-        {
-            var journals = await db.JournalEntries
-                .Where(j => j.CompanyId == tenant.CompanyId)
-                .OrderBy(j => j.PostingDate)
-                .ToListAsync(ct);
-
-            var sb = new StringBuilder();
-            sb.AppendLine("JournalNumber,PostingDate,ReferenceDoc,Status,TotalDebit,TotalCredit,Description");
-            foreach (var j in journals)
-            {
-                sb.AppendLine(string.Join(",",
-                    SpreadsheetExportSanitizer.SanitizeCell(j.JournalNumber),
-                    SpreadsheetExportSanitizer.SanitizeCell(j.PostingDate.ToString("yyyy-MM-dd")),
-                    SpreadsheetExportSanitizer.SanitizeCell(j.ReferenceDoc),
-                    SpreadsheetExportSanitizer.SanitizeCell(j.Status.ToString()),
-                    j.TotalDebit.ToString("0.0000"),
-                    j.TotalCredit.ToString("0.0000"),
-                    SpreadsheetExportSanitizer.SanitizeCell(j.Description)));
-            }
-
-            return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", "saka-journals.csv");
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
     }
 }
