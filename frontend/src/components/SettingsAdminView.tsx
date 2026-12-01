@@ -1,3 +1,6 @@
+import { AiSettingsDrawer } from './AiSettingsDrawer';
+import { StorageSettingsPanel } from './StorageSettingsPanel';
+import { TechnicalModelsView } from './technical/TechnicalModelsView';
 import React, { useState } from 'react';
 import {
   Button,
@@ -25,7 +28,9 @@ import {
   PlusOutlined,
   SafetyCertificateOutlined,
   SwapOutlined,
-  UserOutlined
+  UserOutlined,
+  RobotOutlined,
+  CloudServerOutlined
 } from '@ant-design/icons';
 import { apiFetch } from '../api';
 import { AccessGroupDto, AdminOverviewDto, DebugLevel, ModelAccessRuleDto, SecurityPolicyDto } from '../types';
@@ -46,6 +51,10 @@ interface Props {
   onDatabaseSwitched: () => void;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
+  /** Controlled tab (Odoo-style submenu). */
+  activeTab?: string;
+  onChangeTab?: (key: string) => void;
+  onOpenAppsStore?: () => void;
 }
 
 const DEFAULT_MODELS = [
@@ -71,8 +80,7 @@ export const SettingsAdminView: React.FC<Props> = ({
   onSwitchCompany,
   onDatabaseSwitched,
   onRefresh,
-  onMessage
-}) => {
+  onMessage, activeTab, onChangeTab, onOpenAppsStore }) => {
   // Users CRUD state
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -318,7 +326,40 @@ export const SettingsAdminView: React.FC<Props> = ({
       </div>
 
       <Tabs
+        activeKey={activeTab}
+        onChange={onChangeTab}
         items={[
+          {
+            key: 'ai',
+            label: (
+              <Space>
+                <RobotOutlined /> SAKA-AI
+              </Space>
+            ),
+            children: <AiSettingsDrawer inline open token={token} onClose={() => undefined} onSaved={() => undefined} onMessage={onMessage} />
+          },
+          {
+            key: 'storage',
+            label: (
+              <Space>
+                <CloudServerOutlined /> Storage
+              </Space>
+            ),
+            children: <StorageSettingsPanel token={token} onOpenAppsStore={onOpenAppsStore} onMessage={onMessage} />
+          },
+          ...(debugLevel !== 'off'
+            ? [
+                {
+                  key: 'technical',
+                  label: (
+                    <Space>
+                      <DatabaseOutlined /> Technical
+                    </Space>
+                  ),
+                  children: <TechnicalModelsView token={token} onMessage={onMessage} />
+                }
+              ]
+            : []),
           {
             key: 'groups',
             label: (

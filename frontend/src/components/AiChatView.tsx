@@ -128,7 +128,7 @@ export const AiChatView: React.FC<Props> = ({
     id: 'welcome',
     role: 'assistant',
     timestamp: now(),
-    text: `Halo! Saya **SAKA AI Copilot** untuk **${companyName}**.\nTanyakan laporan keuangan tahun ini, penjualan & To Invoice, pembelian, stok gudang, atau audit trail — jawaban dihitung dari data ERP live.`
+    text: `Halo! Saya **SAKA-AI** untuk **${companyName}**.\nTanyakan laporan keuangan tahun ini, penjualan & To Invoice, pembelian, stok gudang, atau audit trail — jawaban dihitung dari data ERP live.`
   };
   const [messages, setMessages] = useState<AiChatMessage[]>([welcome]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -143,7 +143,7 @@ export const AiChatView: React.FC<Props> = ({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, loading]);
 
-  const llmActive = !!settings && settings.provider !== 'disabled' && !!settings.model && (settings.hasApiKey || settings.provider === 'custom');
+  const llmActive = !!settings && settings.provider !== 'saka' && settings.provider !== 'disabled' && !!settings.model && (settings.hasApiKey || settings.provider === 'custom');
 
   const sendPrompt = async (customText?: string) => {
     const query = (customText ?? prompt).trim();
@@ -181,18 +181,18 @@ export const AiChatView: React.FC<Props> = ({
   }, [initialPrompt]);
 
   const modelBadge = (
-    <Tooltip title={llmActive ? `${settings?.provider} · ${settings?.model}` : 'Belum ada model AI — jawaban rule-based dari data ERP. Klik untuk mengatur.'}>
+    <Tooltip title={llmActive ? `${settings?.provider} · ${settings?.model}` : 'SAKA-AI bawaan: tanya jawab langsung tanpa model eksternal. Klik untuk menghubungkan model (opsional).'}>
       <button
         type="button"
         onClick={() => setSettingsOpen(true)}
         className={`inline-flex items-center gap-1.5 max-w-[240px] rounded-full px-2.5 py-1 text-[11px] font-medium border transition hover:shadow-sm ${
           llmActive
             ? 'border-[#13DEB9]/40 bg-[#13DEB9]/10 text-[#00A994]'
-            : 'border-amber-300/60 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
+            : 'border-[#8965E5]/40 bg-[#8965E5]/10 text-[#714B67] dark:text-purple-300'
         }`}
       >
-        <span className={`h-1.5 w-1.5 rounded-full ${llmActive ? 'bg-[#13DEB9] animate-pulse' : 'bg-amber-500'}`} />
-        <span className="truncate">{llmActive ? settings?.model : 'Rule-based · Atur AI model'}</span>
+        <span className={`h-1.5 w-1.5 rounded-full ${llmActive ? 'bg-[#13DEB9] animate-pulse' : 'bg-[#8965E5]'}`} />
+        <span className="truncate">{llmActive ? settings?.model : 'SAKA-AI bawaan'}</span>
       </button>
     </Tooltip>
   );
@@ -294,7 +294,7 @@ export const AiChatView: React.FC<Props> = ({
                 <div className="flex items-center gap-2 mt-1 pl-1 text-[10px] text-[#5A6A85] dark:text-slate-500">
                   <span>{m.timestamp}</span>
                   {m.response?.source === 'llm' && <span>· {m.response.model}</span>}
-                  {m.response?.source === 'rules' && <span>· rule-based</span>}
+                  {(m.response?.source === 'rules' || m.response?.source === 'saka') && <span>· SAKA-AI</span>}
                   {!m.error && m.id !== 'welcome' && (
                     <button
                       type="button"

@@ -115,6 +115,7 @@ export function App() {
   const [activeApp, setActiveApp] = useState<ActiveApp>('home');
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
   const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(null);
+  const [settingsTab, setSettingsTab] = useState('ai');
   const [salesTab, setSalesTab] = useState<SalesSubTab>('orders');
   const [invoicingTab, setInvoicingTab] = useState<InvoicingSubTab>('customer');
   const [accountingTab, setAccountingTab] = useState<AccountingSubTab>('dashboard');
@@ -456,9 +457,31 @@ export function App() {
         ];
       case 'settings':
         return [
-          { label: 'Access Groups', onClick: () => setActiveApp('settings') },
-          { label: 'Users & Companies', onClick: () => setActiveApp('settings') },
-          { label: 'Database Manager', onClick: openDbManager }
+          {
+            label: 'General Settings',
+            items: [
+              { key: 'ai', label: 'SAKA-AI', onClick: () => setSettingsTab('ai') },
+              { key: 'storage', label: 'Storage (Lampiran)', onClick: () => setSettingsTab('storage') },
+              { key: 'general', label: 'Developer Tools & License', onClick: () => setSettingsTab('general') },
+              { key: 'security', label: 'Security', onClick: () => setSettingsTab('security') }
+            ]
+          },
+          {
+            label: 'Users & Companies',
+            items: [
+              { key: 'superadmin', label: 'Users & Companies', onClick: () => setSettingsTab('superadmin') },
+              { key: 'groups', label: 'Access Groups', onClick: () => setSettingsTab('groups') }
+            ]
+          },
+          { label: 'Database Manager', onClick: openDbManager },
+          ...(debugLevel !== 'off'
+            ? [
+                {
+                  label: 'Technical',
+                  items: [{ key: 'technical', label: 'Models (ir.model)', onClick: () => setSettingsTab('technical') }]
+                }
+              ]
+            : [])
         ];
       case 'ai-chat':
         return [
@@ -469,7 +492,7 @@ export function App() {
       default:
         return [];
     }
-  }, [activeApp, openDbManager]);
+  }, [activeApp, openDbManager, debugLevel]);
 
   if (docsOpen) {
     return (
@@ -1042,6 +1065,9 @@ export function App() {
               onDatabaseSwitched={handleLogout}
               onRefresh={loadAll}
               onMessage={showMessage}
+              activeTab={settingsTab}
+              onChangeTab={setSettingsTab}
+              onOpenAppsStore={() => setActiveApp('addons')}
             />
           )}
 

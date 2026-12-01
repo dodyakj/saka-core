@@ -99,8 +99,8 @@ Odoo Polish notation, with an implicit AND:
   Currently that is `res.partner`, `product.product`, `stock.warehouse` and `account.account`.
   Models with business logic (`sale.order`, `account.move`, journals) must use their module's endpoint, so
   numbering, state machines and accounting cannot be bypassed.
-- These cannot be written: `id`, `company_id` (forced to the user's company), readonly fields,
-  non-stored fields, and one2many/many2many (commands `(0,0,vals)` are not supported yet).
+- These cannot be written: `id`, `company_id` (forced to the user's company), readonly fields and
+  non-stored fields.
 - Validation:
   - Required fields.
   - Selection values must be in their options.
@@ -108,6 +108,53 @@ Odoo Polish notation, with an implicit AND:
   - Model hooks.
 - `unlink` follows `ondelete="restrict"`: a record still referenced by another model gets **409**.
 - Writes are all-or-nothing. Every create, write and unlink is recorded in `AuditLogs` (`ORM_CREATE/WRITE/UNLINK`).
+
+### One2many / many2many commands
+
+Same as Odoo:
+
+| Command        | Meaning                                    | o2m | m2m |
+|----------------|--------------------------------------------|-----|-----|
+| `[0, 0, vals]` | create a new record and link it            | ✓   | ✓   |
+| `[1, id, vals]`| update a linked record                     | ✓   | ✓   |
+| `[2, id]`      | delete the record                          | ✓   | ✓   |
+| `[3, id]`      | unlink (the record is kept)                |     | ✓   |
+| `[4, id]`      | link an existing record                    |     | ✓   |
+| `[5]`          | unlink all                                 |     | ✓   |
+| `[6, 0, ids]`  | replace the whole set                      |     | ✓   |
+
+```json
+{ "values": {
+    "name": "PT Relasi",
+    "bank_ids":     [[0, 0, {"bank_name": "BCA", "account_number": "123"}]],
+    "category_ids": [[6, 0, ["<tag-id>", "<tag-id>"]]] } }
+```
+
+- Children follow the same validation and permissions as the comodel (`AllowGenericWrite` + `WritePermission`).
+- For one2many, the inverse field (e.g. `partner_id`) is set automatically.
+- Domains also work on x2many fields:
+  - `["category_ids", "in", [ids]]`
+  - `["bank_ids.bank_name", "ilike", "bca"]`
+  - `["bank_ids", "=", false]` (no lines).
+
+### Archive & duplicate
+
+- **active:** models with an `active` field are filtered to `active = true` automatically, unless the
+  domain mentions `active` (Odoo `active_test`). For example, `["active", "in", [true, false]]` shows archived records too.
+- **Archive endpoints:** `POST /{model}/action_archive` and `/{model}/action_unarchive` take `{ "ids": [...] }`.
+- **copy():** `POST /{model}/copy` takes `{ "id": "...", "default": {...} }`.
+  - Stored fields are duplicated and the rec name gets " (copy)".
+  - Fields marked `Copy = false` that are required (code, SKU) get a unique suffix `-COPY`, `-COPY2`, …
+  - One2many lines are not copied; many2many links are kept.
+
+### Schema upgrade (`Saka.Core.Infrastructure/Persistence/SchemaUpgrader.cs`)
+
+The database is created with `EnsureCreated`. On every startup, `SchemaUpgrader` compares the EF model with the
+database and **only adds** what is missing (new tables with their indexes/FKs, new columns), much like
+`odoo -u module` for new fields.
+- A new NOT NULL column gets its default from the entity initializer, e.g. `Active = true`.
+- Nothing is ever dropped or altered.
+- It works on SQLite and PostgreSQL, because the SQL comes from EF's own generator.
 
 ### Hooks (`@api.onchange` / `@api.constrains` / `@api.ondelete`)
 
@@ -147,6 +194,16 @@ Errors are returned as `{ "error": "…" }` with status 400 (invalid input), 403
 
 ## Web client
 
+- **Settings → Technical → Models** (only with `?debug=1`, like Odoo) lists every model.
+  - Each model has a **Records** tab and a **Fields** tab.
+  - Records use a generic list (list/kanban/pivot/graph view engine, filters and group-by from `fields_get`).
+  - A generic form shows a widget per field type:
+    - char/text, number/monetary, boolean, date, selection
+    - many2one: remote `name_search` plus a → link
+    - many2many: tags
+    - one2many: table with "Add a line"
+  - Actions: Save, Discard, Duplicate, Archive, Delete.
+
 - `openRecord(model, id)` (`frontend/src/openRecord.ts`) opens any record that has a form
   (`res.partner`, `sale.order`, `purchase.order`, `account.move`).
 - `<Many2OneField model id label>` wraps a many2one input with Odoo's internal-link (→) button.
@@ -157,12 +214,12 @@ Errors are returned as `{ "error": "…" }` with status 400 (invalid input), 403
 
 `res.company`, `res.branch`, `res.users`, `res.partner`, `product.product`, `stock.warehouse`,
 `account.account`, `account.move`, `account.journal.entry`, `sale.order`, `sale.order.line`,
-`purchase.order`, `purchase.order.line`, `stock.picking.out`, `stock.picking.in`.
+`purchase.order`, `purchase.order.line`, `stock.picking.out`, `stock.picking.in`,
+`res.partner.category` (contact tags, many2many `category_ids`), `res.partner.bank` (one2many `bank_ids`).
 
 ## Next steps (roadmap)
 
-- One2many/many2many write commands (`(0,0,vals)`, `(1,id,vals)`, `(2,id)`, `(6,0,ids)`)
-- `active` field + archive/unarchive, `copy()` (duplicate)
-- Many2many relation tables + EF mapping generator
+- Field-level groups, record rules beyond company
+- Studio: add custom fields to a model from the web client (needs the schema upgrader + dynamic properties)
 - Generic form/list views rendered from `fields_get` (no-code / SAKA Studio)
 - Field-level access (groups) and record rules beyond company

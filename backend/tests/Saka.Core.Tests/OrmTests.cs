@@ -197,4 +197,100 @@ public sealed class OrmTests : IAsyncLifetime
         await Assert.ThrowsAsync<OrmException>(() =>
             other.CreateAsync(p, V("""{"sku":"X-1","name":"X","inventory_account_id":"01930000-0000-7000-8000-000000000201"}"""), default));
     }
+
+    [Fact]
+    public async Task X2Many_Commands_CreateLinkReplaceAndDomain()
+    {
+        var orm = Orm();
+        var partners = orm.Model("res.partner", write: true);
+        var tags = orm.Model("res.partner.category", write: true);
+        var vip = await orm.CreateAsync(tags, V("""{"name":"VIP","color":3}"""), default);
+        var gov = await orm.CreateAsync(tags, V("""{"name":"Pemerintah"}"""), default);
+
+        // create partner with o2m bank (0,0,vals) and m2m tags (4,id) + (0,0,vals)
+        var id = await orm.CreateAsync(partners, V($$"""
+            {"code":"X2M-1","name":"PT Relasi",
+             "bank_ids":[[0,0,{"bank_name":"BCA","account_number":"123"}],[0,0,{"bank_name":"Mandiri","account_number":"456"}]],
+             "category_ids":[[4,"{{vip}}"],[0,0,{"name":"Distributor"}]]}
+            """), default);
+        _db.ChangeTracker.Clear();
+        var p = await _db.Partners.Include(x => x.BankAccounts).Include(x => x.Categories).AsNoTracking().SingleAsync(x => x.Id == id);
+        Assert.Equal(2, p.BankAccounts.Count);
+        Assert.All(p.BankAccounts, b => Assert.Equal(id, b.PartnerId));
+        Assert.Equal(["Distributor", "VIP"], p.Categories.Select(c => c.Name).OrderBy(n => n).ToList());
+
+        // domain on x2many
+        var hit = await orm.SearchAsync(partners, D($$"""[["category_ids","in",["{{vip}}"]]]"""), 10, 0, null, false, default);
+        Assert.Equal(id, OrmService.IdOf(Assert.Single(hit)));
+        Assert.Single(await orm.SearchAsync(partners, D("""[["bank_ids.bank_name","ilike","mandiri"]]"""), 10, 0, null, false, default));
+
+        // (1,id,vals) update, (2,id) delete, (6,0,ids) replace
+        var bca = p.BankAccounts.Single(b => b.BankName == "BCA").Id;
+        var mandiri = p.BankAccounts.Single(b => b.BankName == "Mandiri").Id;
+        await orm.WriteAsync(partners, [id], V($$"""
+            {"bank_ids":[[1,"{{bca}}",{"account_number":"999"}],[2,"{{mandiri}}"]],
+             "category_ids":[[6,0,["{{gov}}"]]]}
+            """), default);
+        _db.ChangeTracker.Clear();
+        p = await _db.Partners.Include(x => x.BankAccounts).Include(x => x.Categories).AsNoTracking().SingleAsync(x => x.Id == id);
+        Assert.Equal("999", Assert.Single(p.BankAccounts).AccountNumber);
+        Assert.Equal("Pemerintah", Assert.Single(p.Categories).Name);
+
+        // link commands are many2many-only; failed write leaves nothing behind
+        await Assert.ThrowsAsync<OrmException>(() => orm.WriteAsync(partners, [id], V($$"""{"bank_ids":[[5]]}"""), default));
+        await Assert.ThrowsAsync<OrmException>(() =>
+            orm.WriteAsync(partners, [id], V("""{"bank_ids":[[0,0,{"bank_name":"BNI"}]]}"""), default)); // account_number required
+        _db.ChangeTracker.Clear();
+        Assert.Equal(1, await _db.PartnerBanks.CountAsync(b => b.PartnerId == id));
+
+        // read returns ids
+        var rec = (await orm.FormatAsync(partners, await orm.ByIdsAsync(partners, [id], default, includeO2m: true), ["bank_ids", "category_ids"], default))[0];
+        Assert.Single((List<Guid>)rec["bank_ids"]!);
+    }
+
+    [Fact]
+    public async Task Archive_HidesFromSearch_And_Copy_MakesUniqueDuplicate()
+    {
+        var orm = Orm();
+        var m = orm.Model("res.partner", write: true);
+        var nusantara = Guid.Parse("01930000-0000-7000-8000-000000000501");
+
+        await orm.SetActiveAsync(m, [nusantara], false, default);
+        Assert.Empty(await orm.SearchAsync(m, D("""[["code","=","CUST-001"]]"""), 10, 0, null, false, default));
+        Assert.Single(await orm.SearchAsync(m, D("""[["code","=","CUST-001"],["active","=",false]]"""), 10, 0, null, false, default));
+        Assert.Empty(await orm.NameSearchAsync(m, "Nusantara", 10, default));
+        await orm.SetActiveAsync(m, [nusantara], true, default);
+        Assert.Single(await orm.NameSearchAsync(m, "Nusantara", 10, default));
+
+        var copyId = await orm.CopyAsync(m, nusantara, null, default);
+        var copy = await _db.Partners.AsNoTracking().SingleAsync(p => p.Id == copyId);
+        Assert.Equal("CUST-001-COPY", copy.Code);
+        Assert.Equal("PT Nusantara Abadi (copy)", copy.Name);
+        Assert.Equal(500_000_000m, copy.CreditLimit);
+        var copy2 = await orm.CopyAsync(m, nusantara, V("""{"name":"PT Nusantara Cabang"}"""), default);
+        var c2 = await _db.Partners.AsNoTracking().SingleAsync(p => p.Id == copy2);
+        Assert.Equal("CUST-001-COPY2", c2.Code);
+        Assert.Equal("PT Nusantara Cabang", c2.Name);
+    }
+
+    [Fact]
+    public async Task SchemaUpgrader_AddsMissingTablesAndColumns()
+    {
+        // simulate a database created by an older SAKA version
+        await _db.Database.ExecuteSqlRawAsync("""
+            DROP TABLE partner_category_rel; DROP TABLE partner_banks; DROP TABLE partner_categories;
+            ALTER TABLE partners DROP COLUMN "Active"; ALTER TABLE partners DROP COLUMN "TaxId";
+            """);
+        var result = await SchemaUpgrader.UpgradeAsync(_db);
+        Assert.Contains("partner_banks", result.CreatedTables);
+        Assert.Contains("partner_category_rel", result.CreatedTables);
+        Assert.Contains("partners.Active", result.AddedColumns);
+        Assert.Contains("partners.TaxId", result.AddedColumns);
+
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.Partners.AllAsync(p => p.Active)); // existing rows get the initializer default (true)
+        _db.PartnerBanks.Add(new PartnerBank { CompanyId = DatabaseSeeder.DefaultCompanyId, PartnerId = Guid.Parse("01930000-0000-7000-8000-000000000501"), BankName = "BRI", AccountNumber = "1" });
+        await _db.SaveChangesAsync();
+        Assert.Empty((await SchemaUpgrader.UpgradeAsync(_db)).CreatedTables); // idempotent
+    }
 }

@@ -98,7 +98,8 @@ public sealed class BaseOrmModule : ISakaModule
         g.MapPost("/{model}/search_read", (string model, SearchRequest req, OrmService orm, CancellationToken ct) => Run(async () =>
         {
             var m = orm.Model(model);
-            var rows = await orm.SearchAsync(m, req.Domain, req.Limit ?? 80, req.Offset ?? 0, req.Order, false, ct);
+            var wantX2m = req.Fields is not { Count: > 0 } || req.Fields.Any(n => m.Fields.GetValueOrDefault(n)?.Type is FieldType.One2Many or FieldType.Many2Many);
+            var rows = await orm.SearchAsync(m, req.Domain, req.Limit ?? 80, req.Offset ?? 0, req.Order, false, ct, includeX2m: wantX2m);
             return Results.Ok(await orm.FormatAsync(m, rows, req.Fields, ct));
         }));
 
@@ -117,6 +118,15 @@ public sealed class BaseOrmModule : ISakaModule
 
         g.MapPost("/{model}/write", (string model, WriteRequest req, OrmService orm, CancellationToken ct) => Run(async () =>
             Results.Ok(new { updated = await orm.WriteAsync(orm.Model(model, write: true), req.Ids ?? [], req.Values ?? [], ct) })));
+
+        g.MapPost("/{model}/action_archive", (string model, UnlinkRequest req, OrmService orm, CancellationToken ct) => Run(async () =>
+            Results.Ok(new { updated = await orm.SetActiveAsync(orm.Model(model, write: true), req.Ids ?? [], false, ct) })));
+
+        g.MapPost("/{model}/action_unarchive", (string model, UnlinkRequest req, OrmService orm, CancellationToken ct) => Run(async () =>
+            Results.Ok(new { updated = await orm.SetActiveAsync(orm.Model(model, write: true), req.Ids ?? [], true, ct) })));
+
+        g.MapPost("/{model}/copy", (string model, CopyRequest req, OrmService orm, CancellationToken ct) => Run(async () =>
+            Results.Ok(new { id = await orm.CopyAsync(orm.Model(model, write: true), req.Id, req.Default, ct) })));
 
         g.MapPost("/{model}/unlink", (string model, UnlinkRequest req, OrmService orm, CancellationToken ct) => Run(async () =>
             Results.Ok(new { deleted = await orm.UnlinkAsync(orm.Model(model, write: true), req.Ids ?? [], ct) })));

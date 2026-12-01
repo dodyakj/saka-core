@@ -41,6 +41,8 @@ interface ModelInfo {
 }
 
 interface Props {
+  /** Render as a Settings section instead of a drawer. */
+  inline?: boolean;
   open: boolean;
   token: string;
   onClose: () => void;
@@ -59,7 +61,11 @@ const PROVIDER_HELP: Record<string, React.ReactNode> = {
   openai: <>API key dari platform.openai.com. Klik “Muat model” untuk daftar model yang tersedia untuk key Anda.</>,
   anthropic: <>API key dari console.anthropic.com. Memakai Messages API langsung.</>,
   custom: <>Endpoint OpenAI-compatible: Ollama (<code>http://localhost:11434/v1</code>), LM Studio, vLLM, Groq, Together, dsb. API key opsional.</>,
-  disabled: <>AI Chat menjawab dengan perhitungan rule-based dari data ERP (tanpa LLM).</>
+  saka: (
+    <>
+      <strong>SAKA-AI bawaan</strong> — tanya jawab langsung tanpa model eksternal &amp; tanpa API key: sapaan, panduan cara pakai, dan laporan ERP live (penjualan, stok, piutang, laba rugi). Pilih provider lain untuk jawaban LLM yang lebih luwes.
+    </>
+  )
 };
 
 const pricePerM = (p?: string | null) => {
@@ -68,9 +74,9 @@ const pricePerM = (p?: string | null) => {
   return n === 0 ? 'gratis' : `$${(n * 1_000_000).toFixed(2)}/M`;
 };
 
-export const AiSettingsDrawer: React.FC<Props> = ({ open, token, onClose, onSaved, onMessage }) => {
+export const AiSettingsDrawer: React.FC<Props> = ({ inline, open, token, onClose, onSaved, onMessage }) => {
   const [current, setCurrent] = useState<AiSettingsView | null>(null);
-  const [provider, setProvider] = useState('openrouter');
+  const [provider, setProvider] = useState('saka');
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -95,7 +101,7 @@ export const AiSettingsDrawer: React.FC<Props> = ({ open, token, onClose, onSave
     apiFetch<AiSettingsView>('/api/ai/settings', token)
       .then((s) => {
         setCurrent(s);
-        const p = s.provider === 'disabled' && s.source === 'default' ? 'openrouter' : s.provider;
+        const p = s.provider === 'disabled' ? 'saka' : s.provider;
         const def = s.providers.find((x) => x.id === p);
         setProvider(p);
         setBaseUrl(s.baseUrl || def?.baseUrl || '');
@@ -203,29 +209,19 @@ export const AiSettingsDrawer: React.FC<Props> = ({ open, token, onClose, onSave
     [models, freeOnly, provider]
   );
 
-  const disabled = provider === 'disabled';
-  const needsKey = provider !== 'custom' && provider !== 'disabled';
+  const disabled = provider === 'saka';
+  const needsKey = provider !== 'custom' && provider !== 'saka';
   const keyReady = !!apiKey.trim() || (current?.hasApiKey && !clearKey);
 
-  return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      width={560}
-      title={
-        <span className="flex items-center gap-2">
-          <ApiOutlined className="text-[#00A1FF]" /> AI Model &amp; API Key
-        </span>
-      }
-      extra={
-        <Space>
-          <Button onClick={onClose}>Batal</Button>
-          <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void save()}>
-            Simpan
-          </Button>
-        </Space>
-      }
-    >
+  const actions = (
+    <Space>
+      {!inline && <Button onClick={onClose}>Batal</Button>}
+      <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void save()}>
+        Simpan
+      </Button>
+    </Space>
+  );
+  const content = (
       <div className="space-y-5 text-[13px]">
         {current?.source === 'env' && (
           <Alert type="info" showIcon message="Saat ini memakai konfigurasi dari .env (SAKA_AI_*). Simpan untuk menggantinya per perusahaan." />
@@ -239,11 +235,11 @@ export const AiSettingsDrawer: React.FC<Props> = ({ open, token, onClose, onSave
             value={provider}
             onChange={(v) => changeProvider(String(v))}
             options={[
+              { value: 'saka', label: 'SAKA-AI' },
               { value: 'openrouter', label: 'OpenRouter' },
               { value: 'openai', label: 'OpenAI' },
               { value: 'anthropic', label: 'Anthropic' },
-              { value: 'custom', label: 'Custom' },
-              { value: 'disabled', label: 'Off' }
+              { value: 'custom', label: 'Custom' }
             ]}
           />
           <p className="text-[12px] text-[#5A6A85] dark:text-slate-400 m-0">{PROVIDER_HELP[provider]}</p>
@@ -367,6 +363,37 @@ export const AiSettingsDrawer: React.FC<Props> = ({ open, token, onClose, onSave
           </>
         )}
       </div>
+  );
+
+  if (inline)
+    return (
+      <div className="mm-card bg-white dark:bg-[#1A2537] p-5 max-w-3xl space-y-4">
+        <div className="flex items-center justify-between gap-3 border-b border-[#EEF2F6] dark:border-slate-700 pb-3">
+          <div>
+            <div className="font-semibold text-[15px] flex items-center gap-2">
+              <ApiOutlined className="text-[#00A1FF]" /> SAKA-AI
+            </div>
+            <div className="text-[12px] text-[#5A6A85]">Mode asisten &amp; model AI untuk AI Chat perusahaan ini.</div>
+          </div>
+          {actions}
+        </div>
+        {content}
+      </div>
+    );
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      width={560}
+      title={
+        <span className="flex items-center gap-2">
+          <ApiOutlined className="text-[#00A1FF]" /> AI Model &amp; API Key
+        </span>
+      }
+      extra={actions}
+    >
+      {content}
     </Drawer>
   );
 };

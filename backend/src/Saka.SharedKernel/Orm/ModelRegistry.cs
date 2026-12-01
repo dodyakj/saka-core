@@ -17,6 +17,7 @@ public sealed record FieldInfo(
 {
     /// <summary>Stored in DB (has a setter). Non-stored = computed getter: not searchable/sortable/writable.</summary>
     public bool Stored => Property.SetMethod is not null;
+    public bool Copy => Property.GetCustomAttribute<FieldAttribute>()?.Copy ?? true;
 }
 
 public sealed class ModelInfo
@@ -111,9 +112,9 @@ public sealed class ModelRegistry
             if (fa?.Technical == true) continue;
             // never expose credentials, even if someone forgets Technical = true
             if (SensitiveNames.Any(n => p.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
-            var type = fa?.Type ?? Infer(p.PropertyType);
+            var type = fa?.Type ?? (p.Name == "Id" && p.PropertyType == typeof(Guid) ? FieldType.Char : Infer(p.PropertyType));
             if (type is null) continue;
-            var name = p.Name == "Id" ? "id" : SnakeCase(p.Name);
+            var name = fa?.Name ?? (p.Name == "Id" ? "id" : SnakeCase(p.Name));
             IReadOnlyList<(string, string)>? selection = fa is SelectionAttribute sa
                 ? sa.Options
                 : (Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType).IsEnum

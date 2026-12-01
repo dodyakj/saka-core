@@ -28,7 +28,7 @@ public sealed record AiSettings(
     string Source)
 {
     public bool IsUsable(string? apiKey) =>
-        Provider != "disabled" && !string.IsNullOrWhiteSpace(Model) && !string.IsNullOrWhiteSpace(BaseUrl) &&
+        Provider != "saka" && !string.IsNullOrWhiteSpace(Model) && !string.IsNullOrWhiteSpace(BaseUrl) &&
         (Provider == "custom" || !string.IsNullOrWhiteSpace(apiKey));
 }
 
@@ -45,7 +45,7 @@ public sealed class AiSettingsStore
         ["openai"] = ("https://api.openai.com/v1", "", "OpenAI"),
         ["anthropic"] = ("https://api.anthropic.com/v1", "claude-sonnet-5-5", "Anthropic (Claude)"),
         ["custom"] = ("http://localhost:11434/v1", "", "Custom OpenAI-compatible (Ollama, LM Studio, vLLM, Groq...)"),
-        ["disabled"] = ("", "", "Nonaktif (jawaban rule-based)")
+        ["saka"] = ("", "", "SAKA-AI bawaan (tanpa model eksternal)")
     };
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -69,7 +69,7 @@ public sealed class AiSettingsStore
             try
             {
                 var s = JsonSerializer.Deserialize<AiSettings>(File.ReadAllText(path));
-                if (s is not null) return s with { Source = "settings" };
+                if (s is not null) return s with { Source = "settings", Provider = s.Provider == "disabled" ? "saka" : s.Provider };
             }
             catch (JsonException) { /* fall through to env */ }
         }
@@ -77,8 +77,8 @@ public sealed class AiSettingsStore
         var provider = (Environment.GetEnvironmentVariable("SAKA_AI_PROVIDER") ?? "").Trim().ToLowerInvariant();
         var envKey = Environment.GetEnvironmentVariable("SAKA_AI_API_KEY");
         if (string.IsNullOrEmpty(provider))
-            provider = string.IsNullOrWhiteSpace(envKey) ? "disabled" : "openrouter";
-        if (!Providers.ContainsKey(provider)) provider = "disabled";
+            provider = string.IsNullOrWhiteSpace(envKey) ? "saka" : "openrouter";
+        if (provider == "disabled" || !Providers.ContainsKey(provider)) provider = "saka";
         var def = Providers[provider];
         return new AiSettings(
             provider,
@@ -87,7 +87,7 @@ public sealed class AiSettingsStore
             0.2, 1200, null, null,
             string.IsNullOrWhiteSpace(envKey) ? null : Hint(envKey),
             null,
-            string.IsNullOrWhiteSpace(envKey) && provider == "disabled" ? "default" : "env");
+            string.IsNullOrWhiteSpace(envKey) && provider == "saka" ? "default" : "env");
     }
 
     public string? GetApiKey(Guid companyId)
@@ -105,7 +105,7 @@ public sealed class AiSettingsStore
     public static string? Validate(AiSettingsInput input)
     {
         if (!Providers.ContainsKey(input.Provider ?? "")) return "Provider tidak dikenal.";
-        if (input.Provider != "disabled")
+        if (input.Provider != "saka")
         {
             var url = string.IsNullOrWhiteSpace(input.BaseUrl) ? Providers[input.Provider].BaseUrl : input.BaseUrl;
             if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != "https" && u.Scheme != "http"))

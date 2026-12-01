@@ -106,7 +106,7 @@ public sealed class Item
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
-    [Char("Internal Reference", Required = true)]
+    [Char("Internal Reference", Required = true, Copy = false)]
     public string Sku { get; set; } = string.Empty;
     [Char("Product Name", Required = true)]
     public string Name { get; set; } = string.Empty;
@@ -123,6 +123,9 @@ public sealed class Item
     public Guid InventoryAccountId { get; set; }
     [Many2One("account.account", "COGS Account")]
     public Guid CogsAccountId { get; set; }
+
+    [Boolean("Active")]
+    public bool Active { get; set; } = true;
 }
 
 [SakaModel("stock.warehouse", "Warehouse", CodeField = nameof(Code), ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write", AllowGenericWrite = true)]
@@ -249,7 +252,7 @@ public sealed class ChartOfAccount
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
-    [Char("Code", Required = true)]
+    [Char("Code", Required = true, Copy = false)]
     public string Code { get; set; } = string.Empty;
     [Char("Account Name", Required = true)]
     public string Name { get; set; } = string.Empty;
@@ -268,7 +271,7 @@ public sealed class Partner
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
-    [Char("Reference", Required = true)]
+    [Char("Reference", Required = true, Copy = false)]
     public string Code { get; set; } = string.Empty;
     [Char("Name", Required = true)]
     public string Name { get; set; } = string.Empty;
@@ -282,6 +285,46 @@ public sealed class Partner
     public decimal CreditLimit { get; set; }
     [Integer("Payment Terms (days)")]
     public int PaymentTermsDays { get; set; } = 30;
+
+    [Char("Tax ID (NPWP)")]
+    public string? TaxId { get; set; }
+
+    [Boolean("Active")]
+    public bool Active { get; set; } = true;
+
+    [One2Many("res.partner.bank", nameof(PartnerBank.PartnerId), "Bank Accounts", Name = "bank_ids")]
+    public List<PartnerBank> BankAccounts { get; set; } = [];
+
+    [Many2Many("res.partner.category", "Tags", Name = "category_ids", Relation = "partner_category_rel")]
+    public List<PartnerCategory> Categories { get; set; } = [];
+}
+
+[SakaModel("res.partner.category", "Contact Tag", ReadPermission = "partners.read", WritePermission = "partners.write", AllowGenericWrite = true)]
+public sealed class PartnerCategory
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+    [Char("Tag Name", Required = true)]
+    public string Name { get; set; } = string.Empty;
+    [Integer("Color Index")]
+    public int Color { get; set; }
+    [Boolean("Active")]
+    public bool Active { get; set; } = true;
+}
+
+[SakaModel("res.partner.bank", "Bank Account", RecName = nameof(AccountNumber), ReadPermission = "partners.read", WritePermission = "partners.write", AllowGenericWrite = true)]
+public sealed class PartnerBank
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+    [Many2One("res.partner", "Account Holder", Required = true, OnDelete = "cascade")]
+    public Guid PartnerId { get; set; }
+    [Char("Bank", Required = true)]
+    public string BankName { get; set; } = string.Empty;
+    [Char("Account Number", Required = true)]
+    public string AccountNumber { get; set; } = string.Empty;
+    [Char("Account Holder Name")]
+    public string? HolderName { get; set; }
 }
 
 [SakaModel("sale.order", "Sales Order", RecName = nameof(OrderNumber), Order = "OrderDate desc", ReadPermission = "sales.order.read", WritePermission = "sales.order.write")]

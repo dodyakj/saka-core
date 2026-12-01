@@ -30,6 +30,8 @@ public sealed class SakaDbContext : DbContext
 
     // Commercial
     public DbSet<Partner> Partners => Set<Partner>();
+    public DbSet<PartnerCategory> PartnerCategories => Set<PartnerCategory>();
+    public DbSet<PartnerBank> PartnerBanks => Set<PartnerBank>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
     public DbSet<DeliveryOrder> DeliveryOrders => Set<DeliveryOrder>();
@@ -177,6 +179,30 @@ public sealed class SakaDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
             b.Property(x => x.CreditLimit).HasPrecision(18, 4);
+            b.HasMany(x => x.BankAccounts).WithOne().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Cascade);
+            b.HasMany(x => x.Categories).WithMany().UsingEntity<Dictionary<string, object>>(
+                "partner_category_rel",
+                r => r.HasOne<PartnerCategory>().WithMany().HasForeignKey("CategoryId").OnDelete(DeleteBehavior.Cascade),
+                l => l.HasOne<Partner>().WithMany().HasForeignKey("PartnerId").OnDelete(DeleteBehavior.Cascade),
+                j =>
+                {
+                    j.ToTable("partner_category_rel", Schema("commercial"));
+                    j.HasKey("PartnerId", "CategoryId");
+                });
+        });
+
+        modelBuilder.Entity<PartnerCategory>(b =>
+        {
+            b.ToTable("partner_categories", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Name }).IsUnique();
+        });
+
+        modelBuilder.Entity<PartnerBank>(b =>
+        {
+            b.ToTable("partner_banks", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.PartnerId });
         });
 
         modelBuilder.Entity<SalesOrder>(b =>

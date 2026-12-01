@@ -14,6 +14,7 @@ public sealed record ReadGroupRequest(JsonElement? Domain, List<string> GroupBy,
 public sealed record CreateRequest(Dictionary<string, JsonElement> Values);
 public sealed record WriteRequest(List<Guid> Ids, Dictionary<string, JsonElement> Values);
 public sealed record UnlinkRequest(List<Guid> Ids);
+public sealed record CopyRequest(Guid Id, Dictionary<string, JsonElement>? Default);
 
 /// <summary>
 /// Odoo-style ORM operations over EF Core (env['model'].search_read / read_group / create / write / unlink).
@@ -65,14 +66,14 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
 
     // ------------------------------------------------------------------ search
 
-    public Task<List<object>> SearchAsync(ModelInfo m, JsonElement? domain, int limit, int offset, string? order, bool tracking, CancellationToken ct) =>
-        Dispatch<List<object>>(nameof(SearchTyped), m, domain, limit, offset, order, tracking, ct);
+    public Task<List<object>> SearchAsync(ModelInfo m, JsonElement? domain, int limit, int offset, string? order, bool tracking, CancellationToken ct, bool includeX2m = false) =>
+        Dispatch<List<object>>(nameof(SearchTyped), m, domain, limit, offset, order, tracking, includeX2m, ct);
 
-    private async Task<List<object>> SearchTyped<T>(ModelInfo m, JsonElement? domain, int limit, int offset, string? order, bool tracking, CancellationToken ct) where T : class
+    private async Task<List<object>> SearchTyped<T>(ModelInfo m, JsonElement? domain, int limit, int offset, string? order, bool tracking, bool includeX2m, CancellationToken ct) where T : class
     {
-        var q = (IQueryable<T>)Scoped(m, tracking);
-        var pred = Domains.Build<T>(m, domain);
-        if (pred is not null) q = q.Where(pred);
+        var q = Filtered<T>(m, domain, tracking);
+        if (includeX2m)
+            foreach (var f in m.Fields.Values.Where(f => f.Type is FieldType.One2Many or FieldType.Many2Many)) q = q.Include(f.Property.Name);
         q = ApplyOrder(q, m, order ?? m.Order, db.Database.IsSqlite());
         if (offset > 0) q = q.Skip(offset);
         var list = await q.Take(Math.Clamp(limit, 1, MaxLimit)).ToListAsync(ct);
@@ -81,11 +82,20 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
 
     public Task<int> CountAsync(ModelInfo m, JsonElement? domain, CancellationToken ct) => Dispatch<int>(nameof(CountTyped), m, domain, ct);
 
-    private Task<int> CountTyped<T>(ModelInfo m, JsonElement? domain, CancellationToken ct) where T : class
+    private Task<int> CountTyped<T>(ModelInfo m, JsonElement? domain, CancellationToken ct) where T : class =>
+        Filtered<T>(m, domain, false).CountAsync(ct);
+
+    /// <summary>Company scope + domain + implicit [('active','=',True)] unless the domain mentions active (Odoo active_test).</summary>
+    private IQueryable<T> Filtered<T>(ModelInfo m, JsonElement? domain, bool tracking) where T : class
     {
-        var q = (IQueryable<T>)Scoped(m);
+        var q = (IQueryable<T>)Scoped(m, tracking);
+        if (m.Fields.TryGetValue("active", out var active) && active.Property.PropertyType == typeof(bool) && !DomainBuilder.Mentions(domain, "active"))
+        {
+            var x = Expression.Parameter(typeof(T), "x");
+            q = q.Where(Expression.Lambda<Func<T, bool>>(Expression.Property(x, active.Property), x));
+        }
         var pred = Domains.Build<T>(m, domain);
-        return (pred is null ? q : q.Where(pred)).CountAsync(ct);
+        return pred is null ? q : q.Where(pred);
     }
 
     /// <summary>"order_date desc, id" → OrderBy/ThenBy. Order may use field names or C# property names.</summary>
@@ -164,7 +174,7 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
     {
         var q = (IQueryable<T>)Scoped(m, tracking);
         if (includeO2m)
-            foreach (var f in m.Fields.Values.Where(f => f.Type == FieldType.One2Many)) q = q.Include(f.Property.Name);
+            foreach (var f in m.Fields.Values.Where(f => f.Type is FieldType.One2Many or FieldType.Many2Many)) q = q.Include(f.Property.Name);
         var list = ids.ToList();
         var x = Expression.Parameter(typeof(T), "x");
         var body = Expression.Call(Expression.Constant(list), typeof(List<Guid>).GetMethod(nameof(List<Guid>.Contains))!, Expression.Property(x, "Id"));
@@ -257,6 +267,165 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
         return result.Take(Math.Clamp(req.Limit ?? 1000, 1, 5000)).ToList();
     }
 
+
+    // ------------------------------------------------------------------ x2many commands
+
+    /// <summary>
+    /// Odoo x2many commands: [0,0,vals] create · [1,id,vals] update · [2,id] delete · [3,id] unlink ·
+    /// [4,id] link · [5] clear · [6,0,ids] replace. Links (3/4/5/6) are many2many only.
+    /// </summary>
+    private async Task ApplyX2ManyAsync(FieldInfo f, object record, JsonElement raw, CancellationToken ct)
+    {
+        var co = registry.Get(f.Relation!) ?? throw new OrmException($"Model {f.Relation} tidak terdaftar.");
+        if (raw.ValueKind != JsonValueKind.Array) throw new OrmException($"'{f.Name}' harus berupa list command, mis. [[0,0,{{...}}]].");
+        var list = (System.Collections.IList)(f.Property.GetValue(record) ?? throw new OrmException($"'{f.Name}' belum diinisialisasi."));
+        var isO2m = f.Type == FieldType.One2Many;
+        var inverse = isO2m ? co.ClrType.GetProperty(f.InverseName ?? "") ?? throw new OrmException($"Inverse '{f.InverseName}' tidak ada di {co.Name}.") : null;
+        var inverseField = isO2m ? co.Fields.Values.FirstOrDefault(x => x.Property == inverse)?.Name : null;
+
+        void RequireCoWrite()
+        {
+            if (!co.AllowGenericWrite) throw new OrmException($"{co.Name} tidak bisa diubah lewat API generik.", 403);
+            if (co.WritePermission is not null && !tenant.HasPermission(co.WritePermission))
+                throw new OrmException($"Tidak punya izin {co.WritePermission}.", 403);
+        }
+        object Find(Guid id) => list.Cast<object>().FirstOrDefault(c => IdOf(c) == id)
+            ?? throw new OrmException($"{f.Name}: record {id} tidak ada di relasi ini.", 404);
+        static Guid IdArg(JsonElement[] cmd) =>
+            cmd.Length > 1 && cmd[1].ValueKind == JsonValueKind.String && Guid.TryParse(cmd[1].GetString(), out var g) ? g : throw new OrmException("Command butuh id (GUID).");
+        static Dictionary<string, JsonElement> Vals(JsonElement[] cmd) =>
+            cmd.Length > 2 && cmd[2].ValueKind == JsonValueKind.Object
+                ? cmd[2].EnumerateObject().ToDictionary(p => p.Name, p => p.Value)
+                : throw new OrmException("Command butuh values {…}.");
+        void LinkOnly() { if (isO2m) throw new OrmException($"Command link/unlink hanya untuk many2many ('{f.Name}' adalah one2many)."); }
+
+        var commands = raw.EnumerateArray().ToList();
+        if (commands.Count > 200) throw new OrmException("Maksimal 200 command.");
+        foreach (var c in commands)
+        {
+            if (c.ValueKind != JsonValueKind.Array || c.GetArrayLength() == 0 || c[0].ValueKind != JsonValueKind.Number)
+                throw new OrmException($"Command tidak valid di '{f.Name}'.");
+            var cmd = c.EnumerateArray().ToArray();
+            switch (cmd[0].GetInt32())
+            {
+                case 0:
+                {
+                    RequireCoWrite();
+                    var vals = Vals(cmd);
+                    if (inverseField is not null) vals.Remove(inverseField);
+                    var child = Activator.CreateInstance(co.ClrType)!;
+                    co.CompanyField?.SetValue(child, tenant.CompanyId);
+                    inverse?.SetValue(child, IdOf(record));
+                    var changed = await ApplyValuesAsync(co, child, vals, ct);
+                    await ValidateAsync(co, child, changed, isCreate: true, ct);
+                    list.Add(child);
+                    Audit(co, "CREATE", IdOf(child), $"via {f.Name}");
+                    break;
+                }
+                case 1:
+                {
+                    RequireCoWrite();
+                    var child = Find(IdArg(cmd));
+                    var vals = Vals(cmd);
+                    if (inverseField is not null && vals.ContainsKey(inverseField)) throw new OrmException($"'{inverseField}' tidak bisa diubah dari {f.Name}.");
+                    var changed = await ApplyValuesAsync(co, child, vals, ct);
+                    await ValidateAsync(co, child, changed, isCreate: false, ct);
+                    break;
+                }
+                case 2:
+                {
+                    RequireCoWrite();
+                    var child = Find(IdArg(cmd));
+                    list.Remove(child);
+                    db.Remove(child);
+                    Audit(co, "UNLINK", IdOf(child), $"via {f.Name}");
+                    break;
+                }
+                case 3:
+                    LinkOnly();
+                    list.Remove(Find(IdArg(cmd)));
+                    break;
+                case 4:
+                {
+                    LinkOnly();
+                    var id = IdArg(cmd);
+                    if (list.Cast<object>().Any(x => IdOf(x) == id)) break;
+                    var target = (await ByIdsAsync(co, [id], ct, tracking: true)).FirstOrDefault()
+                        ?? throw new OrmException($"{co.Name} {id} tidak ditemukan.", 404);
+                    list.Add(target);
+                    break;
+                }
+                case 5:
+                    LinkOnly();
+                    list.Clear();
+                    break;
+                case 6:
+                {
+                    LinkOnly();
+                    if (cmd.Length < 3 || cmd[2].ValueKind != JsonValueKind.Array) throw new OrmException("Command 6 butuh [6, 0, [ids]].");
+                    var ids = cmd[2].EnumerateArray().Select(e => Guid.TryParse(e.GetString(), out var g) ? g : throw new OrmException("id tidak valid.")).Distinct().ToList();
+                    var targets = ids.Count == 0 ? [] : await ByIdsAsync(co, ids, ct, tracking: true);
+                    if (targets.Count != ids.Count) throw new OrmException($"Sebagian {co.Name} tidak ditemukan.", 404);
+                    list.Clear();
+                    foreach (var t in targets) list.Add(t);
+                    break;
+                }
+                default:
+                    throw new OrmException($"Command {cmd[0]} tidak dikenal.");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ archive / copy
+
+    public Task<int> SetActiveAsync(ModelInfo m, List<Guid> ids, bool active, CancellationToken ct)
+    {
+        if (!m.Fields.ContainsKey("active")) throw new OrmException($"{m.Name} tidak punya field active.");
+        return WriteAsync(m, ids, new Dictionary<string, JsonElement> { ["active"] = JsonSerializer.SerializeToElement(active) }, ct);
+    }
+
+    /// <summary>copy(default): duplicates stored fields; Copy=false required strings get a unique "-COPY" suffix; many2many links are kept.</summary>
+    public async Task<Guid> CopyAsync(ModelInfo m, Guid id, Dictionary<string, JsonElement>? defaults, CancellationToken ct)
+    {
+        var src = (await ByIdsAsync(m, [id], ct, includeO2m: true)).FirstOrDefault() ?? throw new OrmException("Record tidak ditemukan.", 404);
+        var vals = new Dictionary<string, JsonElement>();
+        foreach (var f in m.Fields.Values)
+        {
+            if (f.Name is "id" or "company_id" || f.Readonly || !f.Stored || f.Property.SetMethod is not { IsPublic: true }) continue;
+            var v = f.Property.GetValue(src);
+            if (f.Type == FieldType.One2Many) continue; // Odoo: one2many copy=False by default
+            if (f.Type == FieldType.Many2Many)
+            {
+                var ids = ((System.Collections.IEnumerable?)v)?.Cast<object>().Select(IdOf).ToList() ?? [];
+                vals[f.Name] = JsonSerializer.SerializeToElement(new object[] { new object[] { 6, 0, ids } });
+                continue;
+            }
+            if (!f.Copy)
+            {
+                if (f.Required && v is string s && s.Length > 0) vals[f.Name] = JsonSerializer.SerializeToElement(await UniqueCopyAsync(m, f, s, ct));
+                continue;
+            }
+            if (v is null) continue;
+            if (m.RecName == f.Property && v is string name) v = $"{name} (copy)";
+            vals[f.Name] = v.GetType().IsEnum ? JsonSerializer.SerializeToElement(v.ToString()) : JsonSerializer.SerializeToElement(v);
+        }
+        foreach (var (k, v) in defaults ?? []) vals[k] = v;
+        return await CreateAsync(m, vals, ct);
+    }
+
+    private async Task<string> UniqueCopyAsync(ModelInfo m, FieldInfo f, string original, CancellationToken ct)
+    {
+        for (var i = 1; i <= 50; i++)
+        {
+            var candidate = i == 1 ? $"{original}-COPY" : $"{original}-COPY{i}";
+            object[] domain = m.Fields.ContainsKey("active")
+                ? [new object[] { f.Name, "=", candidate }, new object[] { "active", "in", new[] { true, false } }]
+                : [new object[] { f.Name, "=", candidate }];
+            if (await CountAsync(m, JsonSerializer.SerializeToElement(domain), ct) == 0) return candidate;
+        }
+        throw new OrmException($"Tidak bisa membuat nilai unik untuk {f.Name}.");
+    }
+
     // ------------------------------------------------------------------ create / write / unlink
 
     private async Task<HashSet<string>> ApplyValuesAsync(ModelInfo m, object record, Dictionary<string, JsonElement> values, CancellationToken ct)
@@ -270,7 +439,11 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
             if (f.Name is "id" or "company_id" || f.Readonly || !f.Stored || f.Property.SetMethod is not { IsPublic: true })
                 throw new OrmException($"Field '{name}' readonly.");
             if (f.Type is FieldType.One2Many or FieldType.Many2Many)
-                throw new OrmException($"Penulisan {f.Type} '{name}' (command (0,0,vals)) belum didukung.");
+            {
+                await ApplyX2ManyAsync(f, record, raw, ct);
+                changed.Add(name);
+                continue;
+            }
 
             var value = DomainBuilder.ConvertValue(raw, f.Property.PropertyType, name);
             if (value is string str)
@@ -326,20 +499,28 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
     {
         var record = Activator.CreateInstance(m.ClrType) ?? throw new OrmException($"{m.Name} tidak bisa dibuat generik.");
         m.CompanyField?.SetValue(record, tenant.CompanyId);
-        var changed = await ApplyValuesAsync(m, record, values, ct);
-        await ValidateAsync(m, record, changed, isCreate: true, ct);
-        db.Add(record);
-        var id = IdOf(record);
-        Audit(m, "CREATE", id, $"fields: {string.Join(", ", changed)}");
-        await db.SaveChangesAsync(ct);
-        return id;
+        try
+        {
+            var changed = await ApplyValuesAsync(m, record, values, ct);
+            await ValidateAsync(m, record, changed, isCreate: true, ct);
+            db.Add(record);
+            var id = IdOf(record);
+            Audit(m, "CREATE", id, $"fields: {string.Join(", ", changed)}");
+            await db.SaveChangesAsync(ct);
+            return id;
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public async Task<int> WriteAsync(ModelInfo m, List<Guid> ids, Dictionary<string, JsonElement> values, CancellationToken ct)
     {
         if (ids is not { Count: > 0 }) throw new OrmException("ids kosong.");
         if (ids.Count > MaxLimit) throw new OrmException($"Maksimal {MaxLimit} record per write.");
-        var records = await ByIdsAsync(m, ids.Distinct().ToList(), ct, tracking: true);
+        var records = await ByIdsAsync(m, ids.Distinct().ToList(), ct, includeO2m: values.Keys.Any(k => m.Fields.GetValueOrDefault(k)?.Type is FieldType.One2Many or FieldType.Many2Many), tracking: true);
         if (records.Count != ids.Distinct().Count()) throw new OrmException("Sebagian record tidak ditemukan.", 404);
         try
         {
@@ -353,9 +534,8 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
         }
         catch
         {
-            // all-or-nothing (like an Odoo transaction rollback): drop in-memory changes
-            foreach (var r in records) db.Entry(r).State = EntityState.Detached;
-            foreach (var a in db.ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added).ToList()) a.State = EntityState.Detached;
+            // all-or-nothing (like an Odoo transaction rollback): drop every pending change, incl. x2many children
+            db.ChangeTracker.Clear();
             throw;
         }
         return records.Count;
@@ -396,7 +576,7 @@ public sealed class OrmService(SakaDbContext db, ModelRegistry registry, ITenant
         }
         catch
         {
-            foreach (var r in records) db.Entry(r).State = EntityState.Detached;
+            db.ChangeTracker.Clear();
             throw;
         }
         return records.Count;

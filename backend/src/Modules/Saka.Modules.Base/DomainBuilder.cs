@@ -26,6 +26,17 @@ public sealed class DomainBuilder(ModelRegistry registry, Func<ModelInfo, IQuery
     private static readonly MethodInfo StrContains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
     private static readonly MethodInfo StrCompare = typeof(string).GetMethod(nameof(string.Compare), [typeof(string), typeof(string)])!;
 
+    /// <summary>True when any leaf in the domain targets <paramref name="field"/> (used for the implicit active filter).</summary>
+    public static bool Mentions(JsonElement? domain, string field)
+    {
+        if (domain is not { ValueKind: JsonValueKind.Array } d) return false;
+        foreach (var t in d.EnumerateArray())
+            if (t.ValueKind == JsonValueKind.Array && t.GetArrayLength() > 0 && t[0].ValueKind == JsonValueKind.String
+                && (t[0].GetString() == field || t[0].GetString()!.StartsWith(field + ".")))
+                return true;
+        return false;
+    }
+
     public Expression<Func<T, bool>>? Build<T>(ModelInfo model, JsonElement? domain)
     {
         var x = Expression.Parameter(typeof(T), "x");
@@ -89,6 +100,29 @@ public sealed class DomainBuilder(ModelRegistry registry, Func<ModelInfo, IQuery
         var field = model.Fields.GetValueOrDefault(fieldName) ?? throw new OrmException($"Field '{fieldName}' tidak ada di {model.Name}.");
         if (!field.Stored) throw new OrmException($"Field '{fieldName}' bukan stored field (tidak bisa dicari).");
 
+        // one2many / many2many: x.coll.Any(y => <sub-domain>)
+        if (field.Type is FieldType.One2Many or FieldType.Many2Many)
+        {
+            if (field.Relation is null || registry.Get(field.Relation) is not { } coX) throw new OrmException($"Model {field.Relation} tidak terdaftar.");
+            if (depth >= MaxDepth) throw new OrmException("Path domain terlalu dalam.");
+            var coll = Expression.Property(x, field.Property);
+            var yx = Expression.Parameter(coX.ClrType, "y");
+            var anyAll = (Expression)Expression.Call(typeof(Enumerable), nameof(Enumerable.Any), [coX.ClrType], coll);
+            if (dot < 0 && value.ValueKind is JsonValueKind.False or JsonValueKind.Null && op is "=" or "!=")
+                return op == "=" ? Expression.Not(anyAll) : anyAll;
+            object[] sub = dot >= 0
+                ? [new object[] { path[(dot + 1)..], op, value }]
+                : op switch
+                {
+                    "in" or "=" => [new object[] { "id", "in", value.ValueKind == JsonValueKind.Array ? value : JsonSerializer.SerializeToElement(new[] { value }) }],
+                    "not in" or "!=" => [new object[] { "id", "in", value.ValueKind == JsonValueKind.Array ? value : JsonSerializer.SerializeToElement(new[] { value }) }],
+                    _ => throw new OrmException($"Operator '{op}' untuk {field.Type} pakai path (mis. '{fieldName}.name') atau in / not in.")
+                };
+            var subBodyX = BuildBody(coX, yx, JsonSerializer.SerializeToElement(sub), depth + 1)!;
+            var any = Expression.Call(typeof(Enumerable), nameof(Enumerable.Any), [coX.ClrType], coll, Expression.Lambda(subBodyX, yx));
+            return dot < 0 && op is "not in" or "!=" ? Expression.Not(any) : any;
+        }
+
         // dotted path on many2one → subquery on comodel: x.partner_id IN (SELECT id FROM res_partner WHERE ...)
         if (dot >= 0)
         {
@@ -101,9 +135,6 @@ public sealed class DomainBuilder(ModelRegistry registry, Func<ModelInfo, IQuery
             var subBody = BuildBody(co, y, subLeaf, depth + 1)!;
             return SubqueryContains(co, y, subBody, Expression.Property(x, field.Property));
         }
-
-        if (field.Type is FieldType.One2Many or FieldType.Many2Many)
-            throw new OrmException($"Pencarian pada {field.Type} '{fieldName}' belum didukung.");
 
         var prop = Expression.Property(x, field.Property);
         var pt = field.Property.PropertyType;

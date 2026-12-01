@@ -65,7 +65,7 @@ public static class LlmClient
     public static async Task<string> CompleteAsync(
         HttpClient http, AiSettings s, string? apiKey, string system, IReadOnlyList<AiHistoryMessage> messages, CancellationToken ct)
     {
-        if (s.Provider == "disabled") throw new LlmException("AI model nonaktif.");
+        if (s.Provider == "saka") throw new LlmException("Mode SAKA-AI bawaan tidak memakai model eksternal.");
         if (string.IsNullOrWhiteSpace(s.Model)) throw new LlmException("Model belum dipilih.");
         if (s.Provider != "custom" && string.IsNullOrWhiteSpace(apiKey)) throw new LlmException("API key belum diisi.");
 
@@ -100,7 +100,7 @@ public static class LlmClient
 
     public static async Task<List<AiModelInfo>> ListModelsAsync(HttpClient http, AiSettings s, string? apiKey, CancellationToken ct)
     {
-        if (s.Provider == "disabled") return [];
+        if (s.Provider == "saka") return [];
         var baseUrl = s.BaseUrl.TrimEnd('/');
         var url = s.Provider == "anthropic" ? $"{baseUrl}/models?limit=100" : $"{baseUrl}/models";
         var json = await SendAsync(http, Request(HttpMethod.Get, url, s, apiKey), ct);

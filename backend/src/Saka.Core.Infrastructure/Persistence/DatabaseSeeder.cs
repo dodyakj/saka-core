@@ -35,6 +35,10 @@ public static class DatabaseSeeder
         CancellationToken ct = default)
     {
         await db.Database.EnsureCreatedAsync(ct);
+        // additive upgrade (new tables/columns) for databases created by an older version
+        var upgrade = await SchemaUpgrader.UpgradeAsync(db, ct);
+        if (upgrade.CreatedTables.Count + upgrade.AddedColumns.Count > 0)
+            Console.WriteLine($"[SAKA] Schema upgrade: +tables [{string.Join(", ", upgrade.CreatedTables)}] +columns [{string.Join(", ", upgrade.AddedColumns)}]");
 
         if (db.Database.IsSqlite())
         {

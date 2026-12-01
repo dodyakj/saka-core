@@ -369,7 +369,7 @@ export interface AiChatResponse {
   metrics: AiMetricCard[];
   tables: AiTablePayload[];
   suggestedFollowUps: string[];
-  source?: 'llm' | 'rules';
+  source?: 'llm' | 'rules' | 'saka';
   provider?: string;
   model?: string;
 }

@@ -45,7 +45,10 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | SAKA ORM: atribut field Odoo (m2o, o2m, m2m, selection, monetary…), registry 15 model, API fields_get / name_search / name_get / read, filter company + izin | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
 | Many2one klik → buka record (Customer/Vendor/Partner), smart button Invoice, Source Document → SO/PO | ✅ | ✅ (m2o & smart button), 🟡 Source Document butuh backend baru | ⬜ | 🟡 |
 | ORM tahap 2: search_read + domain Odoo, search_count, read_group (granularitas tanggal), create/write/unlink (validasi required/selection/m2o, hooks, ondelete restrict, audit, all-or-nothing) | ✅ | ✅ 8 unit test + smoke HTTP | ✅ | 🟡 butuh restart backend |
-| ORM tahap 3: command o2m/m2m, archive/copy, view generik dari fields_get | ⬜ | ⬜ | ⬜ | ⬜ |
+| ORM tahap 3: command x2many (0–6), domain x2many, active/archive, copy(), schema upgrader aditif, model baru Tags (m2m) & Rekening Bank (o2m) | ✅ | ✅ 3 unit test baru (28 total) | ✅ | 🟡 butuh restart backend |
+| Settings → Technical → Models (debug=1): list & form generik dari fields_get | ✅ | 🟡 UI tampil; data butuh backend baru | ⬜ | 🟡 |
+| Settings → SAKA-AI & Storage; add-on `saka.addon.storage-minio` (MinIO per perusahaan, secret terenkripsi, test koneksi) | ✅ | ✅ API (lokal) · MinIO belum diuji | ⬜ | 🟡 |
+| SAKA-AI bawaan tanpa model: sapaan, identitas, bantuan, panduan cara pakai, laporan dengan kalimat natural | ✅ | ✅ | ⬜ | 🟡 |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |
 | Code-splitting bundle (1,78 MB → < 500 KB/chunk) | ⬜ | ⬜ | ⬜ | ⬜ |

@@ -159,14 +159,29 @@ public sealed class AiChatModule : ISakaModule
                 }
             }
 
+            // SAKA-AI built-in: small talk, help, how-to guides — no external model needed
+            if (SakaAssistant.TryReply(req.Message, report.CompanyName, hasDataIntent: !report.IsGeneralSummary) is { } convo)
+                return Results.Ok(new
+                {
+                    companyName = report.CompanyName,
+                    edition,
+                    answer = convo.Text,
+                    source = "saka",
+                    provider = settings.Provider,
+                    model = "SAKA-AI",
+                    metrics = Array.Empty<AiMetricCard>(),
+                    tables = Array.Empty<AiTablePayload>(),
+                    suggestedFollowUps = FollowUps
+                });
+
             return Results.Ok(new
             {
                 companyName = report.CompanyName,
                 edition,
-                answer = string.Join("\n\n", report.Sections),
-                source = "rules",
+                answer = SakaAssistant.Intro(req.Message, report.IsGeneralSummary) + "\n\n" + string.Join("\n\n", report.Sections),
+                source = "saka",
                 provider = settings.Provider,
-                model = settings.Model,
+                model = "SAKA-AI",
                 metrics = report.Metrics,
                 tables = report.Tables,
                 suggestedFollowUps = FollowUps
@@ -217,13 +232,14 @@ public sealed class AiChatModule : ISakaModule
     {
         var q = message.Trim().ToLowerInvariant();
         var company = await db.Companies.FirstAsync(c => c.Id == tenant.CompanyId, ct);
+        bool W(string word) => System.Text.RegularExpressions.Regex.IsMatch(q, $@"\b{System.Text.RegularExpressions.Regex.Escape(word)}\b");
 
-        bool wantsSales = q.Contains("jual") || q.Contains("sales") || q.Contains("omzet") || q.Contains("so") || q.Contains("pelanggan") || q.Contains("customer") || q.Contains("to invoice");
-        bool wantsPurchase = q.Contains("beli") || q.Contains("purchase") || q.Contains("po") || q.Contains("vendor") || q.Contains("supplier") || q.Contains("terima");
-        bool wantsInventory = q.Contains("stok") || q.Contains("stock") || q.Contains("inventory") || q.Contains("inventaris") || q.Contains("gudang") || q.Contains("barang") || q.Contains("sku") || q.Contains("persediaan");
-        bool wantsInvoicing = q.Contains("faktur") || q.Contains("invoice") || q.Contains("tagihan") || q.Contains("bill") || q.Contains("piutang") || q.Contains("hutang") || q.Contains("bayar") || q.Contains("lunas");
-        bool wantsFinance = q.Contains("keuangan") || q.Contains("financial") || q.Contains("pendapatan") || q.Contains("revenue") || q.Contains("income") || q.Contains("laba") || q.Contains("rugi") || q.Contains("profit") || q.Contains("loss") || q.Contains("tahun ini") || q.Contains("neraca") || q.Contains("balance") || q.Contains("jurnal") || q.Contains("journal") || q.Contains("aset") || q.Contains("modal") || q.Contains("hpp") || q.Contains("cogs") || q.Contains("biaya") || q.Contains("beban") || q.Contains("kas") || q.Contains("bank");
-        bool wantsAudit = q.Contains("audit") || q.Contains("log") || q.Contains("aktivitas") || q.Contains("security") || q.Contains("keamanan") || q.Contains("user");
+        bool wantsSales = q.Contains("jual") || q.Contains("sales") || q.Contains("omzet") || W("so") || q.Contains("pelanggan") || q.Contains("customer") || q.Contains("to invoice");
+        bool wantsPurchase = q.Contains("beli") || q.Contains("purchase") || W("po") || q.Contains("vendor") || q.Contains("supplier") || q.Contains("penerimaan") || q.Contains("terima barang") || q.Contains("receipt");
+        bool wantsInventory = q.Contains("stok") || q.Contains("stock") || q.Contains("inventory") || q.Contains("inventaris") || q.Contains("gudang") || q.Contains("barang") || W("sku") || q.Contains("persediaan");
+        bool wantsInvoicing = q.Contains("faktur") || q.Contains("invoice") || q.Contains("tagihan") || W("bill") || q.Contains("piutang") || q.Contains("hutang") || q.Contains("bayar") || q.Contains("lunas");
+        bool wantsFinance = q.Contains("keuangan") || q.Contains("financial") || q.Contains("pendapatan") || q.Contains("revenue") || W("income") || q.Contains("laba") || q.Contains("rugi") || q.Contains("profit") || W("loss") || q.Contains("tahun ini") || q.Contains("neraca") || q.Contains("balance") || q.Contains("jurnal") || q.Contains("journal") || W("aset") || W("modal") || W("hpp") || q.Contains("cogs") || q.Contains("biaya") || q.Contains("beban") || W("kas") || W("bank");
+        bool wantsAudit = q.Contains("audit") || W("log") || q.Contains("aktivitas") || q.Contains("security") || q.Contains("keamanan") || W("user");
 
         // Default: comprehensive executive summary when asking general "laporan" / "ringkasan" / "summary"
         if (forceAll) { wantsSales = wantsPurchase = wantsInventory = wantsInvoicing = wantsFinance = true; }

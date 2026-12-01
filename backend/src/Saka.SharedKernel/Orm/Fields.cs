@@ -66,6 +66,10 @@ public abstract class FieldAttribute(FieldType type, string? label) : Attribute
     public string? Help { get; init; }
     /// <summary>Hidden from fields_get (technical field).</summary>
     public bool Technical { get; init; }
+    /// <summary>Technical field name override (default: snake_case of the property), e.g. "category_ids".</summary>
+    public string? Name { get; init; }
+    /// <summary>Copied by copy() (Odoo <c>copy=</c>). Required strings with Copy=false get a "-COPY" suffix.</summary>
+    public bool Copy { get; init; } = true;
 }
 
 public sealed class CharAttribute(string? label = null) : FieldAttribute(FieldType.Char, label) { public int Size { get; init; } }

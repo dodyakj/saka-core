@@ -155,69 +155,82 @@ public sealed class MinioFileStore(IMinioClient client, string bucket, string en
 }
 
 /// <summary>
-/// Picks MinIO when SAKA_MINIO_* is configured and reachable, otherwise the local filestore
-/// (SAKA_FILESTORE_PATH, default {tmp}/saka-filestore). MinIO is re-probed every 5 minutes after a failure.
+/// Per company: MinIO when the add-on "saka.addon.storage-minio" is installed and configured (Settings → Storage
+/// or SAKA_MINIO_*) and reachable; otherwise the local filestore (SAKA_FILESTORE_PATH, default {tmp}/saka-filestore).
+/// A failed MinIO probe is retried after 5 minutes or as soon as the settings change.
 /// </summary>
-public sealed class FileStoreProvider(ILogger<FileStoreProvider> logger)
+public sealed class FileStoreProvider(ILogger<FileStoreProvider> logger, StorageSettingsStore settings)
 {
+    private sealed record Entry(IFileStore Store, string Fingerprint, DateTime RetryAt, string? Reason);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private IFileStore? _store;
-    private DateTime _nextProbe = DateTime.MinValue;
-    private string? _fallbackReason;
+    private readonly Dictionary<Guid, Entry> _cache = [];
 
-    public string? FallbackReason => _fallbackReason;
-
-    private static LocalFileStore Local() =>
+    public static LocalFileStore Local() =>
         new(Environment.GetEnvironmentVariable("SAKA_FILESTORE_PATH") is { Length: > 0 } p
             ? p
             : Path.Combine(Path.GetTempPath(), "saka-filestore"));
 
-    public async Task<IFileStore> GetAsync(CancellationToken ct)
+    public string? FallbackReason(Guid companyId) => _cache.TryGetValue(companyId, out var e) ? e.Reason : null;
+
+    public void Invalidate(Guid companyId)
     {
-        if (_store is MinioFileStore || (_store is not null && DateTime.UtcNow < _nextProbe)) return _store;
+        lock (_cache) _cache.Remove(companyId);
+    }
+
+    public static async Task<MinioFileStore> ConnectAsync(MinioSettings s, string? secret, CancellationToken ct)
+    {
+        var host = s.Endpoint.Replace("https://", "").Replace("http://", "").TrimEnd('/');
+        var client = new MinioClient()
+            .WithEndpoint(host)
+            .WithCredentials(s.AccessKey, secret ?? "")
+            .WithSSL(s.UseSsl)
+            .WithTimeout(5000)
+            .Build();
+        var store = new MinioFileStore(client, s.Bucket, host);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(6));
+        await store.EnsureBucketAsync(cts.Token);
+        return store;
+    }
+
+    public async Task<IFileStore> GetAsync(Guid companyId, bool addonInstalled, CancellationToken ct)
+    {
+        var cfg = settings.Get(companyId);
+        var fingerprint = addonInstalled ? cfg.Fingerprint : "local";
+        Entry? e;
+        lock (_cache) _cache.TryGetValue(companyId, out e);
+        if (e is not null && e.Fingerprint == fingerprint && (e.Store is MinioFileStore || DateTime.UtcNow < e.RetryAt)) return e.Store;
+
         await _gate.WaitAsync(ct);
         try
         {
-            if (_store is MinioFileStore || (_store is not null && DateTime.UtcNow < _nextProbe)) return _store;
-
-            var endpoint = Environment.GetEnvironmentVariable("SAKA_MINIO_ENDPOINT");
-            if (string.IsNullOrWhiteSpace(endpoint))
-            {
-                _fallbackReason = "SAKA_MINIO_ENDPOINT belum diisi";
-                _nextProbe = DateTime.MaxValue;
-                return _store = Local();
-            }
-
-            var bucket = Environment.GetEnvironmentVariable("SAKA_MINIO_BUCKET") is { Length: > 0 } b ? b : "saka-attachments";
-            var ssl = string.Equals(Environment.GetEnvironmentVariable("SAKA_MINIO_SSL"), "true", StringComparison.OrdinalIgnoreCase);
-            var host = endpoint.Replace("https://", "").Replace("http://", "").TrimEnd('/');
+            if (!addonInstalled)
+                return Put(companyId, new Entry(Local(), fingerprint, DateTime.MaxValue, "Add-on MinIO Storage belum diinstal")).Store;
+            if (!cfg.Configured)
+                return Put(companyId, new Entry(Local(), fingerprint, DateTime.MaxValue, "Endpoint MinIO belum diisi di Settings → Storage")).Store;
             try
             {
-                var client = new MinioClient()
-                    .WithEndpoint(host)
-                    .WithCredentials(Environment.GetEnvironmentVariable("SAKA_MINIO_ACCESS_KEY") ?? "", Environment.GetEnvironmentVariable("SAKA_MINIO_SECRET_KEY") ?? "")
-                    .WithSSL(ssl || endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                    .WithTimeout(5000)
-                    .Build();
-                var store = new MinioFileStore(client, bucket, host);
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(TimeSpan.FromSeconds(6));
-                await store.EnsureBucketAsync(cts.Token);
-                _fallbackReason = null;
-                logger.LogInformation("Attachments: MinIO {Endpoint}/{Bucket}", host, bucket);
-                return _store = store;
+                var store = await ConnectAsync(cfg, settings.GetSecret(companyId, cfg), ct);
+                logger.LogInformation("Attachments [{Company}]: MinIO {Location}", companyId, store.Location);
+                return Put(companyId, new Entry(store, fingerprint, DateTime.MaxValue, null)).Store;
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                _fallbackReason = $"MinIO {host} tidak dapat dihubungi: {ex.Message}";
-                _nextProbe = DateTime.UtcNow.AddMinutes(5);
-                logger.LogWarning("Attachments: {Reason}. Memakai filestore lokal.", _fallbackReason);
-                return _store = Local();
+                var reason = $"MinIO {cfg.Endpoint} tidak dapat dihubungi: {ex.Message}";
+                logger.LogWarning("Attachments [{Company}]: {Reason}. Memakai filestore lokal.", companyId, reason);
+                return Put(companyId, new Entry(Local(), fingerprint, DateTime.UtcNow.AddMinutes(5), reason)).Store;
             }
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private Entry Put(Guid companyId, Entry e)
+    {
+        lock (_cache) _cache[companyId] = e;
+        return e;
     }
 }
