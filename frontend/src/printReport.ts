@@ -82,6 +82,23 @@ table.lines tr.grp td { background: #EEF2F7; font-weight: 700; }
 .sign div { width: 30%; }
 .sign .line { border-top: 1px solid #9ca3af; margin-top: 48px; padding-top: 4px; color: #6b7280; }
 .foot { position: fixed; bottom: 0; left: 0; right: 0; font-size: 9px; color: #9ca3af; display: flex; justify-content: space-between; }
+
+/* ---- screen: Odoo-style report preview (A4 sheets on grey) ---- */
+@media screen {
+  body { background: #525659; padding: 64px 0 40px; }
+  .doc { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto 24px; padding: 14mm; box-shadow: 0 8px 30px rgba(0,0,0,.35); border-radius: 2px; }
+  .foot { display: none; }
+  .toolbar { position: fixed; top: 0; left: 0; right: 0; height: 48px; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 0 18px;
+             background: #323639; color: #f1f3f4; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .toolbar .t { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toolbar .muted { color: #9aa0a6; font-weight: 400; margin-left: 8px; }
+  .toolbar button { border: 0; border-radius: 6px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  .toolbar .primary { background: #00A1FF; color: #fff; font-weight: 600; }
+  .toolbar .primary:hover { background: #0090e6; }
+  .toolbar .ghost { background: transparent; color: #f1f3f4; border: 1px solid #5f6368; }
+  .toolbar .ghost:hover { background: #3c4043; }
+}
+@media print { .toolbar { display: none !important; } }
 `;
 
 const header = (title: string, number: string, status?: string) => {
@@ -111,10 +128,22 @@ const renderDoc = (d: PrintDoc) => `
   ${d.signatures?.length ? `<div class="sign">${d.signatures.map((s) => `<div><div class="line">${esc(s)}</div></div>`).join('')}</div>` : ''}
 </section>`;
 
-function openPrint(title: string, body: string) {
+function buildHtml(title: string, body: string, pages: number) {
   const c = company();
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${STYLE}</style></head>
-<body>${body}<div class="foot"><span>${esc(c.name)} · SAKA ERP</span><span>Dicetak ${esc(new Date().toLocaleString('id-ID'))}${c.user ? ` oleh ${esc(c.user)}` : ''}</span></div></body></html>`;
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${STYLE}</style></head>
+<body>
+<div class="toolbar">
+  <span class="t">${esc(title)}<span class="muted">${pages} halaman · ${esc(c.name)}</span></span>
+  <button class="ghost" onclick="window.close()">Tutup</button>
+  <button class="primary" onclick="window.print()">🖨 Print / Save PDF</button>
+</div>
+${body}
+<div class="foot"><span>${esc(c.name)} · SAKA ERP</span><span>Dicetak ${esc(new Date().toLocaleString('id-ID'))}${c.user ? ` oleh ${esc(c.user)}` : ''}</span></div>
+</body></html>`;
+}
+
+/** Fallback when pop-ups are blocked: print through a hidden iframe. */
+function printViaIframe(html: string) {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -123,20 +152,32 @@ function openPrint(title: string, body: string) {
   doc.open();
   doc.write(html);
   doc.close();
-  const go = () => {
+  setTimeout(() => {
     frame.contentWindow?.focus();
     frame.contentWindow?.print();
     setTimeout(() => frame.remove(), 1500);
-  };
-  if (doc.readyState === 'complete') setTimeout(go, 150);
-  else frame.onload = () => setTimeout(go, 150);
+  }, 250);
+}
+
+/** Opens the report preview in a new tab (Odoo-style), with Print / Save PDF in its toolbar. */
+function openPrint(title: string, body: string, pages = 1) {
+  const html = buildHtml(title, body, pages);
+  const w = window.open('', '_blank');
+  if (!w) {
+    printViaIframe(html);
+    return;
+  }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  w.focus();
 }
 
 /** Print one or more business documents (each on its own A4 page). */
 export function printDocuments(docs: PrintDoc[]) {
   if (!docs.length) return;
   const title = docs.length === 1 ? `${docs[0].title} ${docs[0].number}` : `${docs[0].title} (${docs.length})`;
-  openPrint(title, docs.map(renderDoc).join(''));
+  openPrint(title, docs.map(renderDoc).join(''), docs.length);
 }
 
 export interface ListReportGroup {

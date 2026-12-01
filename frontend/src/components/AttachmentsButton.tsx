@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Badge, Button, Drawer, Empty, Popconfirm, Spin, Tag, Tooltip } from 'antd';
+import { Badge, Button, Drawer, Empty, Modal, Popconfirm, Spin, Tag, Tooltip } from 'antd';
 import {
   CloudServerOutlined,
   DeleteOutlined,
@@ -9,8 +9,11 @@ import {
   FileOutlined,
   FilePdfOutlined,
   FileWordOutlined,
+  EyeOutlined,
+  ExportOutlined,
   InboxOutlined,
-  PaperClipOutlined
+  PaperClipOutlined,
+  PrinterOutlined
 } from '@ant-design/icons';
 import { apiFetch } from '../api';
 
@@ -38,6 +41,23 @@ interface Props {
   title?: string;
   onMessage?: (msg: string, isError?: boolean) => void;
 }
+
+/** Whitelisted preview types (never HTML/SVG → no script execution from blob URLs). */
+const PREVIEW_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  txt: 'text/plain;charset=utf-8',
+  csv: 'text/plain;charset=utf-8',
+  log: 'text/plain;charset=utf-8',
+  json: 'text/plain;charset=utf-8',
+  md: 'text/plain;charset=utf-8'
+};
+const previewType = (name: string) => PREVIEW_TYPES[name.toLowerCase().split('.').pop() ?? ''];
 
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
@@ -110,11 +130,45 @@ export const AttachmentsButton: React.FC<Props> = ({ token, model, resId, title,
     }
   };
 
+  const [preview, setPreview] = useState<{ att: Attachment; url: string; type: string; text?: string } | null>(null);
+  const [previewing, setPreviewing] = useState<string | null>(null);
+
+  const fetchBlob = async (a: Attachment, type?: string) => {
+    const res = await fetch(`/api/attachments/${a.id}/download?${qs}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const raw = await res.blob();
+    return type ? new Blob([raw], { type }) : raw;
+  };
+
+  const openPreview = async (a: Attachment) => {
+    const type = previewType(a.name);
+    if (!type) return void download(a);
+    setPreviewing(a.id);
+    try {
+      const blob = await fetchBlob(a, type);
+      setPreview({ att: a, url: URL.createObjectURL(blob), type, text: type.startsWith('text/') ? (await blob.text()).slice(0, 200_000) : undefined });
+    } catch (e) {
+      onMessage?.(e instanceof Error ? e.message : 'Preview gagal.', true);
+    } finally {
+      setPreviewing(null);
+    }
+  };
+
+  const closePreview = () => {
+    if (preview) setTimeout(() => URL.revokeObjectURL(preview.url), 60_000);
+    setPreview(null);
+  };
+
+  const openInNewTab = (print = false) => {
+    if (!preview) return;
+    const w = window.open(preview.url, '_blank');
+    if (!w) return onMessage?.('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.', true);
+    if (print && !preview.type.includes('pdf')) w.addEventListener('load', () => w.print(), { once: true });
+  };
+
   const download = async (a: Attachment) => {
     try {
-      const res = await fetch(`/api/attachments/${a.id}/download?${qs}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const url = URL.createObjectURL(await res.blob());
+      const url = URL.createObjectURL(await fetchBlob(a));
       const link = document.createElement('a');
       link.href = url;
       link.download = a.name;
@@ -199,12 +253,17 @@ export const AttachmentsButton: React.FC<Props> = ({ token, model, resId, title,
                   className="saka-chat-in group flex items-center gap-3 rounded-xl border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 hover:border-[#00A1FF]/50 transition"
                 >
                   <span className="text-xl">{iconFor(a)}</span>
-                  <button type="button" onClick={() => void download(a)} className="min-w-0 flex-1 text-left">
+                  <button type="button" onClick={() => void openPreview(a)} className="min-w-0 flex-1 text-left" title={previewType(a.name) ? 'Preview' : 'Download'}>
                     <div className="truncate text-[13px] font-medium text-[#111C2D] dark:text-white hover:text-[#00A1FF]">{a.name}</div>
                     <div className="text-[11px] text-[#5A6A85]">
                       {fmtSize(a.size)} · {new Date(a.uploadedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
                     </div>
                   </button>
+                  {previewType(a.name) && (
+                    <Tooltip title="Preview">
+                      <Button type="text" size="small" icon={<EyeOutlined />} loading={previewing === a.id} onClick={() => void openPreview(a)} />
+                    </Tooltip>
+                  )}
                   <Tooltip title="Download">
                     <Button type="text" size="small" icon={<DownloadOutlined />} onClick={() => void download(a)} />
                   </Tooltip>
@@ -232,6 +291,45 @@ export const AttachmentsButton: React.FC<Props> = ({ token, model, resId, title,
           )}
         </div>
       </Drawer>
+      <Modal
+        open={!!preview}
+        onCancel={closePreview}
+        width="min(1100px, 94vw)"
+        centered
+        destroyOnHidden
+        title={
+          <span className="flex items-center gap-2 pr-8">
+            {preview && iconFor(preview.att)}
+            <span className="truncate">{preview?.att.name}</span>
+            <span className="text-[11px] font-normal text-[#5A6A85]">{preview && fmtSize(preview.att.size)}</span>
+          </span>
+        }
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button icon={<ExportOutlined />} onClick={() => openInNewTab(false)}>
+              Buka di tab baru
+            </Button>
+            <Button icon={<PrinterOutlined />} onClick={() => openInNewTab(true)}>
+              Print
+            </Button>
+            <Button type="primary" icon={<DownloadOutlined />} onClick={() => preview && void download(preview.att)}>
+              Download
+            </Button>
+          </div>
+        }
+      >
+        {preview && (
+          <div className="h-[72vh] rounded-lg overflow-hidden bg-[#525659] flex items-center justify-center">
+            {preview.type === 'application/pdf' ? (
+              <iframe title={preview.att.name} src={preview.url} className="w-full h-full border-0 bg-white" />
+            ) : preview.type.startsWith('image/') ? (
+              <img src={preview.url} alt={preview.att.name} className="max-w-full max-h-full object-contain" />
+            ) : (
+              <pre className="w-full h-full overflow-auto m-0 p-4 bg-white dark:bg-[#111827] text-[12px] font-mono whitespace-pre-wrap">{preview.text}</pre>
+            )}
+          </div>
+        )}
+      </Modal>
     </>
   );
 };
