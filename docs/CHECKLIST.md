@@ -1,0 +1,162 @@
+# SAKA ERP — Checklist Fitur: Dev ⇄ QA ⇄ Test ⇄ Build/Release
+
+Status per 2026-12-01 (SAKABETA0.1). Daftar lengkap modul/fitur yang akan dibuat: `docs/ROADMAP.md` (Core) dan `saka-prime/docs/ROADMAP.md` (Prime).
+
+**Alur:** setiap fitur bergerak kiri → kanan. Kalau QA/Test gagal, fitur kembali ke **Dev** (⇄).
+
+| Kolom | Artinya selesai bila… |
+|---|---|
+| **Dev** | Kode backend + frontend ada dan bisa dipakai dari UI (bukan sekadar tampilan statis) |
+| **QA** | Dicek manual di browser: klik, isi form, simpan, data benar (light & dark mode) |
+| **Test** | Ada tes otomatis: `dotnet test` (backend) dan/atau E2E Playwright (UI) |
+| **Release** | Masuk build `npm run build` + backend di-restart, live di `saka.inkraf.com`, di-tag git |
+
+Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
+
+> Catatan Release: frontend terbaru sudah di-copy ke `wwwroot` (live via tunnel), tapi **backend belum di-restart** dan belum ada tag rilis → kolom Release semua masih ⬜/🟡.
+
+---
+
+## 0. UI / UX & Platform
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Tema MaterialM light/dark | ✅ | ✅ | ⬜ | 🟡 |
+| Login tanpa akun demo (kredensial di `.env`) | ✅ | ⬜ | ✅ | ⬜ |
+| Home Menu + Search installed apps | ✅ | ✅ | ⬜ | 🟡 |
+| Fix blank page setelah login (React #310) | ✅ | ✅ | ⬜ | 🟡 |
+| Header: hapus pill nav semua-app, bar Odoo *App · submenu* | ✅ | ✅ | ⬜ | 🟡 |
+| Sidebar mode: hapus icon rail kiri | ✅ | ⬜ | ⬜ | 🟡 |
+| Home: hapus hero welcome + kartu KPI, langsung grid app | ✅ | ✅ | ⬜ | 🟡 |
+| Animasi UI (transisi halaman, tile, kartu, tabel) | ✅ | 🟡 | ⬜ | 🟡 |
+| Database Manager di URL sendiri `/web/database/manager` | ✅ | ⬜ | ⬜ | ⬜ |
+| Master password DB Manager dari `.env` (tidak tampil di UI) | ✅ | ⬜ | ✅ | ⬜ |
+| Ctrl+K Command Palette, `?debug=1`, Docs portal | ✅ | 🟡 | ⬜ | 🟡 |
+| Breadcrumb Odoo (List › Record) + New/Save/Discard seragam | ⬜ | ⬜ | ⬜ | ⬜ |
+| Control panel seragam: search, filter, group-by, list/kanban/form | ⬜ | ⬜ | ⬜ | ⬜ |
+| Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |
+| Code-splitting bundle (1,78 MB → < 500 KB/chunk) | ⬜ | ⬜ | ⬜ | ⬜ |
+| E2E Playwright suite di CI | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 1. Sales (Core)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Quotation/SO CRUD, confirm, cancel | ✅ | ⬜ | 🟡 | 🟡 |
+| Delivery Order post (stok keluar + auto-jurnal HPP) | ✅ | ⬜ | 🟡 | 🟡 |
+| Create Invoice dari SO, menu To Invoice | ✅ | ⬜ | 🟡 | 🟡 |
+| Price list & diskon | ⬜ | ⬜ | ⬜ | ⬜ |
+| Cetak PDF quotation/SO | ⬜ | ⬜ | ⬜ | ⬜ |
+| Laporan Sales | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 2. Purchase (Core)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| RFQ/PO CRUD, confirm, cancel | ✅ | ⬜ | 🟡 | 🟡 |
+| Goods Receipt post (stok masuk) | ✅ | ⬜ | 🟡 | 🟡 |
+| Vendor Bill otomatis dari PO | ⬜ | ⬜ | ⬜ | ⬜ |
+| Laporan Purchase | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 3. Inventory (Core)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Produk CRUD, stok per gudang, Stock Ledger, Adjustment | ✅ | 🟡 | 🟡 | 🟡 |
+| Submenu Overview / Products / Operations dibedakan | 🟡 | ⬜ | ⬜ | ⬜ |
+| Transfer antar gudang | ⬜ | ⬜ | ⬜ | ⬜ |
+| Reorder rule / minimum stock | ⬜ | ⬜ | ⬜ | ⬜ |
+| Lot / serial number | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 4. Invoicing (Core)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Customer Invoice & Vendor Bill: CRUD, post, pay, cancel | ✅ | ⬜ | 🟡 | 🟡 |
+| Journal Entries, COA, ekspor CSV aman | ✅ | ⬜ | 🟡 | 🟡 |
+| Payment terms & aging piutang/hutang | ⬜ | ⬜ | ⬜ | ⬜ |
+| Cetak PDF invoice | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 5. Accounting (Prime)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Dashboard (Sales/Purchases/Bank/Misc) | ✅ | ✅ | ⬜ | 🟡 |
+| Balance Sheet + toggle Draft | ✅ | ✅ | ⬜ | 🟡 |
+| **Klik akun di COA → drawer General Ledger (saldo berjalan)** | ✅ | ✅ | ⬜ | 🟡 |
+| **Klik baris Balance Sheet / akun di Journal → General Ledger** | ✅ | ⬜ | ⬜ | 🟡 |
+| **Tombol New → form Journal Entry (debit = credit), Save Draft / Post** | ✅ | 🟡 (form dibuka, belum disimpan) | ⬜ | 🟡 |
+| **Tombol Post pada jurnal Draft** | ✅ | ⬜ | ⬜ | 🟡 |
+| Klik baris Invoices → buka di Invoicing | ✅ | ⬜ | ⬜ | 🟡 |
+| COA: tambah/ubah akun (butuh endpoint backend baru) | ⬜ | ⬜ | ⬜ | ⬜ |
+| Laporan Laba Rugi (P&L) detail | ⬜ | ⬜ | ⬜ | ⬜ |
+| Rekonsiliasi bank | ⬜ | ⬜ | ⬜ | ⬜ |
+| Aset tetap & penyusutan | ⬜ | ⬜ | ⬜ | ⬜ |
+| PDF Balance Sheet proper (bukan `window.print`) | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 6. CRM & Contacts (Core)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Partner CRUD | ✅ | ⬜ | 🟡 | 🟡 |
+| Pipeline CRM (lead → opportunity, kanban) | ⬜ | ⬜ | ⬜ | ⬜ |
+| Aktivitas / follow-up | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 7. SAKA AI Chat (Core)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Chat laporan ERP live | ✅ | ✅ | 🟡 | 🟡 |
+| Laporan keuangan YTD: pendapatan, laba, kas | ✅ | ✅ (video demo) | ⬜ | 🟡 |
+| Grafik di jawaban + ekspor PDF/Excel | ⬜ | ⬜ | ⬜ | ⬜ |
+| Riwayat percakapan tersimpan | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 8. Settings, SuperAdmin & Apps Store (Core)
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Users, Access Groups, switch company | ✅ | ⬜ | ✅ | 🟡 |
+| Database Manager: create/backup/duplicate/select | ✅ | ⬜ | ✅ | 🟡 |
+| Aktivasi lisensi Prime | ✅ | ⬜ | 🟡 | 🟡 |
+| Install/uninstall modul | ✅ | ⬜ | ✅ | 🟡 |
+| Konfigurasi perusahaan (logo, alamat, pajak) | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 9. Modul Core yang masih placeholder
+
+| Fitur | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Point of Sale (kasir, keranjang, bayar, struk, sinkron stok) | ⬜ | ⬜ | ⬜ | ⬜ |
+| Project & Discuss (task kanban, timesheet, chat) | ⬜ | ⬜ | ⬜ | ⬜ |
+| Employees (karyawan, departemen, jabatan) | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 10. Add-ons
+
+| Add-on | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| `saka.addon.pos-basic` (Core) | ⬜ | ⬜ | ⬜ | ⬜ |
+| `saka.addon.courier-id` — ongkir & resi JNE/J&T/SiCepat (Core) | ⬜ | ⬜ | ⬜ | ⬜ |
+| `saka.addon.efaktur-coretax` — NSFP & XML Coretax (Prime) | ⬜ | ⬜ | ⬜ | ⬜ |
+| `saka.addon.payroll-id` — PPh 21 TER, BPJS (Prime) | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 11. Modul SAKA Prime lain
+
+| Modul | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Manufacturing (MRP II): work order list | 🟡 | ⬜ | ⬜ | 🟡 |
+| MRP: BOM bertingkat, MO, quality control | ⬜ | ⬜ | ⬜ | ⬜ |
+| Consolidation: trial balance gabungan | 🟡 | ⬜ | ⬜ | 🟡 |
+| Consolidation: eliminasi antar-perusahaan | ⬜ | ⬜ | ⬜ | ⬜ |
+| SAKA Studio: form builder | ⬜ | ⬜ | ⬜ | ⬜ |
+| SAKA Insight: forecast / dashboard builder | 🟡 | ⬜ | ⬜ | 🟡 |
+| Coretax & Bank H2H: alur ekspor nyata | ⬜ | ⬜ | ⬜ | ⬜ |
+| Helpdesk, Documents & Sign | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 12. Infrastruktur & Release
+
+| Item | Dev | QA | Test | Release |
+|---|:-:|:-:|:-:|:-:|
+| Cloudflare Tunnel `saka.inkraf.com` → `localhost:5080` | ✅ | ✅ | — | ✅ |
+| `.env` / `.env.example` untuk kredensial | ✅ | ⬜ | ✅ | ⬜ (perlu restart backend) |
+| Ganti password SuperAdmin (sempat tampil publik) | ⬜ | ⬜ | — | ⬜ |
+| Script build-release (build FE → wwwroot → restart → tag) | ⬜ | ⬜ | ⬜ | ⬜ |
+| Video demo AI laporan keuangan (`demo/saka-ai-laporan-keuangan.mp4`) | ✅ | ✅ | — | ✅ |

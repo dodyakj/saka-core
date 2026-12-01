@@ -250,7 +250,7 @@ Content-Type: application/json
       'Mengelola multi-database SQLite/PostgreSQL lengkap dengan toggle Load Demo Data di /web/database/manager, konfigurasi System Access Groups (ir.model.access) per model (Read/Write/Create/Delete), serta Install/Uninstall modul di SAKA Apps Store.',
     highlights: [
       'Akses Database Manager di /web/database/manager atau tab Settings → Database Manager',
-      'Master Password default demo: saka_master_2026 (create, backup .db, duplicate, select, delete)',
+      'Master Password diatur lewat SAKA_DB_MASTER_PASSWORD di file .env (create, backup .db, duplicate, select, delete)',
       'SUPERADMIN memiliki kontrol penuh Switch Company dan Access Groups; modul Apps dipaksa di level middleware API'
     ],
     sections: [

@@ -213,12 +213,12 @@ public static class DatabaseSeeder
             Id = Guid.Parse("01930000-0000-7000-8000-000000000100"),
             CompanyId = company1.Id,
             DefaultBranchId = branch1.Id,
-            Email = string.IsNullOrWhiteSpace(customAdminEmail) ? "superadmin@saka.local" : customAdminEmail.ToLowerInvariant(),
+            Email = string.IsNullOrWhiteSpace(customAdminEmail) ? SakaSecrets.Get("SAKA_SUPERADMIN_EMAIL", "superadmin@saka.local").ToLowerInvariant() : customAdminEmail.ToLowerInvariant(),
             FullName = "Super Administrator (Platform Root)",
             Role = "SUPERADMIN",
             PermissionsCsv = "*",
             PasswordHash = SakaPasswordHasher.HashPassword(
-                string.IsNullOrWhiteSpace(customAdminPassword) ? "SuperAdmin@Saka2026!" : customAdminPassword)
+                string.IsNullOrWhiteSpace(customAdminPassword) ? SakaSecrets.GetSecret("SAKA_SUPERADMIN_PASSWORD") : customAdminPassword)
         };
         db.Users.Add(superAdminUser);
 
@@ -284,7 +284,7 @@ public static class DatabaseSeeder
                 FullName = "Arif Pratama (Administrator)",
                 Role = "ADMIN",
                 PermissionsCsv = adminPerms,
-                PasswordHash = SakaPasswordHasher.HashPassword("Admin@Saka2026!")
+                PasswordHash = SakaPasswordHasher.HashPassword(SakaSecrets.GetSecret("SAKA_DEMO_ADMIN_PASSWORD"))
             },
             new User
             {
@@ -295,7 +295,7 @@ public static class DatabaseSeeder
                 FullName = "Dewi Lestari (Sales Ops)",
                 Role = "SALES_OFFICER",
                 PermissionsCsv = salesPerms,
-                PasswordHash = SakaPasswordHasher.HashPassword("Sales@Saka2026!")
+                PasswordHash = SakaPasswordHasher.HashPassword(SakaSecrets.GetSecret("SAKA_DEMO_SALES_PASSWORD"))
             },
             new User
             {
@@ -306,7 +306,7 @@ public static class DatabaseSeeder
                 FullName = "Budi Santoso (Procurement)",
                 Role = "PURCHASE_OFFICER",
                 PermissionsCsv = purchasePerms,
-                PasswordHash = SakaPasswordHasher.HashPassword("Purchase@Saka2026!")
+                PasswordHash = SakaPasswordHasher.HashPassword(SakaSecrets.GetSecret("SAKA_DEMO_PURCHASE_PASSWORD"))
             },
             new User
             {
@@ -317,7 +317,7 @@ public static class DatabaseSeeder
                 FullName = "Rina Wijaya (Admin Surabaya)",
                 Role = "ADMIN",
                 PermissionsCsv = adminPerms,
-                PasswordHash = SakaPasswordHasher.HashPassword("Sby@Saka2026!")
+                PasswordHash = SakaPasswordHasher.HashPassword(SakaSecrets.GetSecret("SAKA_DEMO_SBY_PASSWORD"))
             }
         );
 

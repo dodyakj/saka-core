@@ -1,32 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Lock, ArrowRight, Sparkles, Crown, Database, BookOpen } from 'lucide-react';
-import { ConfigProvider, theme } from 'antd';
+import { ShieldCheck, Lock, ArrowRight, Database, BookOpen } from 'lucide-react';
 import { apiFetch } from '../api';
 import { LoginResponse } from '../types';
-import { DatabaseManagerView } from './DatabaseManagerView';
 import { SAKA_VERSION } from './DocsPortalView';
 
 interface Props {
   onLogin: (session: LoginResponse) => void;
   onOpenDocs?: () => void;
+  onOpenDbManager?: () => void;
 }
 
-const DEMO_ACCOUNTS = [
-  { label: 'SuperAdmin', email: 'superadmin@saka.local', pass: 'SuperAdmin@Saka2026!', role: 'SUPERADMIN' },
-  { label: 'Admin', email: 'admin@saka.local', pass: 'Admin@Saka2026!', role: 'ADMIN' },
-  { label: 'Sales Ops', email: 'sales@saka.local', pass: 'Sales@Saka2026!', role: 'SALES' },
-  { label: 'Procurement', email: 'purchase@saka.local', pass: 'Purchase@Saka2026!', role: 'PURCHASE' }
-];
 
-export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs }) => {
-  const [email, setEmail] = useState('superadmin@saka.local');
-  const [password, setPassword] = useState('SuperAdmin@Saka2026!');
+export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs, onOpenDbManager }) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeDb, setActiveDb] = useState<string>('saka_demo');
-  const [showDbManager, setShowDbManager] = useState(() =>
-    window.location.pathname.includes('/database/manager')
-  );
 
   useEffect(() => {
     void apiFetch<{ activeDatabase: string }>('/api/databases', null)
@@ -50,24 +40,6 @@ export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs }) => {
       setLoading(false);
     }
   };
-
-  if (showDbManager) {
-    return (
-      <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm, token: { colorPrimary: '#00A1FF', borderRadius: 10 } }}>
-        <div className="min-h-screen bg-[#F8FAFD] text-[#111C2D] p-6">
-          <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-[#E0E6EB] p-6 shadow-materialmLg">
-            <DatabaseManagerView
-              onBackToLogin={() => setShowDbManager(false)}
-              onDatabaseSwitched={(db) => {
-                setActiveDb(db);
-                setShowDbManager(false);
-              }}
-            />
-          </div>
-        </div>
-      </ConfigProvider>
-    );
-  }
 
   return (
     <div className="min-h-screen grid grid-cols-12 bg-white text-[#111C2D]">
@@ -95,7 +67,7 @@ export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs }) => {
           }}
         />
 
-        <div className="relative z-10 max-w-md space-y-6">
+        <div className="saka-login-panel relative z-10 max-w-md space-y-6">
           <div className="flex items-center gap-2.5">
             <span className="px-3 py-1 rounded-full bg-[#00A1FF]/20 text-[#5EC4FF] border border-[#00A1FF]/40 font-mono text-xs font-bold">
               {SAKA_VERSION}
@@ -139,7 +111,7 @@ export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs }) => {
             )}
             <button
               type="button"
-              onClick={() => setShowDbManager(true)}
+              onClick={onOpenDbManager}
               className="h-10 px-5 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold text-sm flex items-center gap-2 transition border border-white/15"
             >
               <Database className="w-4 h-4" />
@@ -150,7 +122,7 @@ export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs }) => {
       </div>
 
       {/* Right MaterialM Clean Light Sign In Canvas */}
-      <div className="col-span-12 lg:col-span-7 flex flex-col justify-center items-center px-6 sm:px-12 py-10 bg-white">
+      <div className="saka-login-panel col-span-12 lg:col-span-7 flex flex-col justify-center items-center px-6 sm:px-12 py-10 bg-white">
         <div className="w-full max-w-[440px] space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -217,50 +189,6 @@ export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs }) => {
             </button>
           </form>
 
-          {/* MaterialM Primary-Tinted Demo & SuperAdmin Box */}
-          <div className="p-4 rounded-xl bg-[#00A1FF]/8 border border-[#00A1FF]/20 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0077C2] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                Akun Demo &amp; SuperAdmin (Full Prime Access)
-              </span>
-              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-white text-[#111C2D] border border-[#E0E6EB]">
-                1-Klik Isi
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => {
-                const isSelected = email === acc.email;
-                return (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => {
-                      setEmail(acc.email);
-                      setPassword(acc.pass);
-                    }}
-                    className={`px-3 py-2 rounded-xl border text-left transition ${
-                      isSelected
-                        ? 'border-[#00A1FF] bg-white shadow-xs'
-                        : 'border-[#E0E6EB] hover:border-[#00A1FF]/50 bg-white/70'
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold text-[#111C2D] flex items-center gap-1">
-                      {acc.role === 'SUPERADMIN' && <Crown className="w-3 h-3 text-[#FFB900]" />}
-                      {acc.role}
-                    </div>
-                    <div className="text-[10px] text-[#5A6A85] truncate">{acc.email}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="px-3 py-2 rounded-lg bg-white/90 border border-[#E0E6EB] text-[11px] font-mono text-[#2A3547]">
-              <span className="font-bold text-[#111C2D]">SuperAdmin:</span>{' '}
-              superadmin@saka.local · Pass: SuperAdmin@Saka2026!
-            </div>
-          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E0E6EB] text-xs text-[#5A6A85]">
             <span className="flex items-center gap-1.5 text-[11px]">
@@ -280,7 +208,7 @@ export const LoginView: React.FC<Props> = ({ onLogin, onOpenDocs }) => {
               )}
               <button
                 type="button"
-                onClick={() => setShowDbManager(true)}
+                onClick={onOpenDbManager}
                 className="text-[#00A1FF] hover:text-[#008EE6] font-semibold flex items-center gap-1"
               >
                 <Database className="w-3.5 h-3.5" />

@@ -56,3 +56,63 @@
 .ant-card {
   border-radius: 12px !important;
 }
+
+/* ================= SAKA motion system ================= */
+@keyframes saka-fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes saka-pop-in {
+  0%   { opacity: 0; transform: translateY(14px) scale(0.94); }
+  70%  { opacity: 1; transform: translateY(-2px) scale(1.01); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes saka-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes saka-slide-down {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Transisi halaman saat pindah app / sub-menu */
+.saka-page { animation: saka-fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Bar submenu modul */
+.saka-subbar { animation: saka-slide-down 0.25s ease-out both; }
+
+/* Tile aplikasi di Home Menu: muncul berurutan + hover terangkat */
+.saka-tile {
+  animation: saka-pop-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+.saka-tile:hover { transform: translateY(-4px); box-shadow: 0px 14px 28px -8px rgba(0, 161, 255, 0.28); }
+.saka-tile:active { transform: translateY(-1px) scale(0.98); }
+.saka-tile .saka-tile-icon { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.saka-tile:hover .saka-tile-icon { transform: scale(1.1) rotate(-4deg); }
+
+/* Kartu & sheet: hover halus */
+.mm-card, .ant-card { transition: box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease; }
+.ant-card-hoverable:hover, .ant-card:hover { box-shadow: 0px 10px 24px -6px rgba(145, 158, 171, 0.28); }
+
+/* Tabel: baris muncul lembut + highlight hover */
+.ant-table-tbody > tr { animation: saka-fade-in 0.3s ease-out both; }
+.ant-table-tbody > tr > td { transition: background-color 0.18s ease; }
+.ant-table-tbody > tr.cursor-pointer:hover > td { background-color: rgba(0, 161, 255, 0.07) !important; }
+
+/* Tombol: efek tekan */
+.ant-btn { transition: transform 0.12s ease, box-shadow 0.2s ease, background-color 0.2s ease !important; }
+.ant-btn:not(:disabled):active { transform: scale(0.96); }
+
+/* Login */
+.saka-login-panel { animation: saka-fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Hormati preferensi aksesibilitas */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

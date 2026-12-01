@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Button, Tag, Alert, Space, Table, Card, Switch } from 'antd';
-import { DownloadOutlined, FilePdfOutlined, PlusOutlined, UploadOutlined, BankOutlined } from '@ant-design/icons';
+import React, { useMemo, useState } from 'react';
+import { Button, Tag, Alert, Space, Table, Card, Switch, Drawer, Modal, Input, InputNumber, Select, DatePicker, Checkbox } from 'antd';
+import { DownloadOutlined, FilePdfOutlined, PlusOutlined, UploadOutlined, BankOutlined, DeleteOutlined, CheckOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import {
   ResponsiveContainer,
   BarChart,
@@ -10,7 +11,7 @@ import {
   AreaChart,
   Area
 } from 'recharts';
-import { formatIDR } from '../api';
+import { apiFetch, formatIDR } from '../api';
 import {
   AccountingDashboardDto,
   BalanceSheetDto,
@@ -34,6 +35,8 @@ interface Props {
   debugLevel: DebugLevel;
   onNavigateSales: () => void;
   onNavigatePurchase: () => void;
+  onOpenInvoicing?: () => void;
+  onRefresh?: () => Promise<void> | void;
   onMessage: (msg: string, isError?: boolean) => void;
 }
 
@@ -49,8 +52,106 @@ export const AccountingView: React.FC<Props> = ({
   debugLevel,
   onNavigateSales,
   onNavigatePurchase,
+  onOpenInvoicing,
+  onRefresh,
   onMessage
 }) => {
+  // --- General Ledger drill-down (klik akun di COA / Balance Sheet / Journal) ---
+  const [ledgerAccountId, setLedgerAccountId] = useState<string | null>(null);
+  const ledgerAccount = accounts.find((a) => a.id === ledgerAccountId) ?? null;
+  const ledgerRows = useMemo(() => {
+    if (!ledgerAccountId) return [];
+    const rows = journals
+      .flatMap((j) =>
+        j.lines
+          .filter((l) => l.accountId === ledgerAccountId)
+          .map((l) => ({ key: l.id, journal: j, line: l }))
+      )
+      .sort((a, b) => a.journal.postingDate.localeCompare(b.journal.postingDate));
+    let running = 0;
+    return rows.map((r) => {
+      running += r.line.debit - r.line.credit;
+      return { ...r, balance: running };
+    });
+  }, [ledgerAccountId, journals]);
+  const openLedgerByCode = (codePrefix: string) => {
+    const acc = accounts.find((a) => a.code.startsWith(codePrefix));
+    if (acc) setLedgerAccountId(acc.id);
+    else onMessage(`Akun ${codePrefix} tidak ditemukan di Chart of Accounts.`, true);
+  };
+
+  // --- New Journal Entry form ---
+  type DraftLine = { key: number; accountId?: string; debit: number; credit: number; description: string };
+  const emptyLines = (): DraftLine[] => [
+    { key: 1, debit: 0, credit: 0, description: '' },
+    { key: 2, debit: 0, credit: 0, description: '' }
+  ];
+  const [journalFormOpen, setJournalFormOpen] = useState(false);
+  const [jDate, setJDate] = useState(dayjs());
+  const [jRef, setJRef] = useState('');
+  const [jDesc, setJDesc] = useState('');
+  const [jPost, setJPost] = useState(false);
+  const [jLines, setJLines] = useState<DraftLine[]>(emptyLines);
+  const [saving, setSaving] = useState(false);
+  const jTotalDebit = jLines.reduce((a, l) => a + (l.debit || 0), 0);
+  const jTotalCredit = jLines.reduce((a, l) => a + (l.credit || 0), 0);
+  const jBalanced = jTotalDebit > 0 && Math.abs(jTotalDebit - jTotalCredit) < 0.0001;
+  const updateLine = (key: number, patch: Partial<DraftLine>) =>
+    setJLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+
+  const openNewJournal = () => {
+    setJDate(dayjs());
+    setJRef('');
+    setJDesc('');
+    setJPost(false);
+    setJLines(emptyLines());
+    setJournalFormOpen(true);
+  };
+
+  const saveJournal = async () => {
+    if (!jBalanced) {
+      onMessage('Total Debit dan Credit harus sama dan lebih dari 0.', true);
+      return;
+    }
+    if (jLines.some((l) => !l.accountId && (l.debit > 0 || l.credit > 0))) {
+      onMessage('Setiap baris yang berisi nominal wajib memilih akun.', true);
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiFetch('/api/accounting/journals', token, {
+        method: 'POST',
+        body: JSON.stringify({
+          postingDate: jDate.format('YYYY-MM-DD'),
+          referenceDoc: jRef || null,
+          description: jDesc || null,
+          postImmediately: jPost,
+          lines: jLines
+            .filter((l) => l.accountId && (l.debit > 0 || l.credit > 0))
+            .map((l) => ({ accountId: l.accountId, debit: l.debit || 0, credit: l.credit || 0, description: l.description || null }))
+        })
+      });
+      onMessage(jPost ? 'Journal Entry dibuat & diposting.' : 'Journal Entry disimpan sebagai Draft.');
+      setJournalFormOpen(false);
+      onChangeSubTab('journals');
+      await onRefresh?.();
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal menyimpan jurnal.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const postJournal = async (id: string) => {
+    try {
+      await apiFetch(`/api/accounting/journals/${id}/post`, token, { method: 'POST' });
+      onMessage('Journal Entry diposting.');
+      await onRefresh?.();
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal memposting jurnal.', true);
+    }
+  };
+
   const [includeDrafts, setIncludeDrafts] = useState(false);
   const [liveBs, setLiveBs] = useState<BalanceSheetDto | null>(null);
   const effectiveBs = liveBs ?? balanceSheet;
@@ -103,7 +204,12 @@ export const AccountingView: React.FC<Props> = ({
             </>
           ) : (
             <>
-              <Button size="small" type="primary" icon={<PlusOutlined />} onClick={onNavigateSales}>
+              <Button
+                size="small"
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={subTab === 'invoices' ? (onOpenInvoicing ?? onNavigateSales) : openNewJournal}
+              >
                 New
               </Button>
               <span className="text-base font-bold ml-1">
@@ -359,15 +465,15 @@ export const AccountingView: React.FC<Props> = ({
                 <div className="col-span-8">Current Assets</div>
                 <div className="col-span-4 text-right"></div>
               </div>
-              <div className="grid grid-cols-12 py-1.5 px-10">
+              <div className="grid grid-cols-12 py-1.5 px-10 cursor-pointer rounded hover:bg-[#00A1FF]/10 hover:text-[#00A1FF]" onClick={() => openLedgerByCode('1101')}>
                 <div className="col-span-8">▸ Bank and Cash Accounts (1101)</div>
                 <div className="col-span-4 text-right">Rp {formatIDR(effectiveBs.assets.bankAndCash)}</div>
               </div>
-              <div className="grid grid-cols-12 py-1.5 px-10">
+              <div className="grid grid-cols-12 py-1.5 px-10 cursor-pointer rounded hover:bg-[#00A1FF]/10 hover:text-[#00A1FF]" onClick={() => openLedgerByCode('1103')}>
                 <div className="col-span-8">▸ Receivables (1103)</div>
                 <div className="col-span-4 text-right">Rp {formatIDR(effectiveBs.assets.receivables)}</div>
               </div>
-              <div className="grid grid-cols-12 py-1.5 px-10">
+              <div className="grid grid-cols-12 py-1.5 px-10 cursor-pointer rounded hover:bg-[#00A1FF]/10 hover:text-[#00A1FF]" onClick={() => openLedgerByCode('1104')}>
                 <div className="col-span-8">▸ Inventory Valuation (1104)</div>
                 <div className="col-span-4 text-right">Rp {formatIDR(effectiveBs.assets.inventory)}</div>
               </div>
@@ -386,11 +492,11 @@ export const AccountingView: React.FC<Props> = ({
                 <div className="col-span-8">LIABILITIES</div>
                 <div className="col-span-4 text-right"></div>
               </div>
-              <div className="grid grid-cols-12 py-1.5 px-10">
+              <div className="grid grid-cols-12 py-1.5 px-10 cursor-pointer rounded hover:bg-[#00A1FF]/10 hover:text-[#00A1FF]" onClick={() => openLedgerByCode('2101')}>
                 <div className="col-span-8">▸ Accounts Payable / Accrued (2101)</div>
                 <div className="col-span-4 text-right">Rp {formatIDR(effectiveBs.liabilities.payables)}</div>
               </div>
-              <div className="grid grid-cols-12 py-1.5 px-10">
+              <div className="grid grid-cols-12 py-1.5 px-10 cursor-pointer rounded hover:bg-[#00A1FF]/10 hover:text-[#00A1FF]" onClick={() => openLedgerByCode('2103')}>
                 <div className="col-span-8">▸ Tax Payable (PPN 2103)</div>
                 <div className="col-span-4 text-right">Rp {formatIDR(effectiveBs.liabilities.taxesPayable)}</div>
               </div>
@@ -403,7 +509,7 @@ export const AccountingView: React.FC<Props> = ({
                 <div className="col-span-8">EQUITY</div>
                 <div className="col-span-4 text-right"></div>
               </div>
-              <div className="grid grid-cols-12 py-1.5 px-10">
+              <div className="grid grid-cols-12 py-1.5 px-10 cursor-pointer rounded hover:bg-[#00A1FF]/10 hover:text-[#00A1FF]" onClick={() => openLedgerByCode('3101')}>
                 <div className="col-span-8">▸ Capital / Modal Disetor (3101)</div>
                 <div className="col-span-4 text-right">Rp {formatIDR(effectiveBs.equity.equityCapital)}</div>
               </div>
@@ -445,6 +551,11 @@ export const AccountingView: React.FC<Props> = ({
                     <strong>Rp {formatIDR(j.totalCredit)}</strong>
                   </span>
                   <Tag color={j.status === 'POSTED' ? 'green' : 'default'}>{j.status}</Tag>
+                  {j.status !== 'POSTED' && (
+                    <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => void postJournal(j.id)}>
+                      Post
+                    </Button>
+                  )}
                 </Space>
               }
             >
@@ -454,7 +565,11 @@ export const AccountingView: React.FC<Props> = ({
                   const acc = accounts.find((a) => a.id === line.accountId);
                   return (
                     <div key={line.id} className="grid grid-cols-12 py-1 border-t border-slate-700/20">
-                      <div className="col-span-6">
+                      <div
+                        className="col-span-6 cursor-pointer hover:underline"
+                        onClick={() => setLedgerAccountId(line.accountId)}
+                        title="Buka General Ledger akun ini"
+                      >
                         <span className="font-mono text-blue-500 mr-2">{acc?.code}</span>
                         <span>{acc?.name}</span>
                         {line.description && <span className="text-slate-400 ml-2">— {line.description}</span>}
@@ -480,6 +595,7 @@ export const AccountingView: React.FC<Props> = ({
           size="small"
           rowKey="id"
           dataSource={invoices}
+          onRow={() => ({ onClick: () => onOpenInvoicing?.(), className: 'cursor-pointer' })}
           columns={[
             { title: 'Invoice No', dataIndex: 'invoiceNumber', render: (v) => <span className="font-mono font-bold text-blue-500">{v}</span> },
             { title: 'Type', dataIndex: 'invoiceType', render: (v) => <Tag color={v === 'OUT_INVOICE' ? 'green' : 'purple'}>{v}</Tag> },
@@ -498,6 +614,7 @@ export const AccountingView: React.FC<Props> = ({
           size="small"
           rowKey="id"
           dataSource={accounts}
+          onRow={(rec) => ({ onClick: () => setLedgerAccountId(rec.id), className: 'cursor-pointer' })}
           columns={[
             { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold">{v}</span> },
             { title: 'Account Name', dataIndex: 'name' },
@@ -506,6 +623,130 @@ export const AccountingView: React.FC<Props> = ({
           ]}
         />
       )}
+
+      {/* === GENERAL LEDGER DRAWER === */}
+      <Drawer
+        title={ledgerAccount ? `General Ledger · ${ledgerAccount.code} ${ledgerAccount.name}` : 'General Ledger'}
+        placement="right"
+        width={760}
+        open={!!ledgerAccountId}
+        onClose={() => setLedgerAccountId(null)}
+      >
+        {ledgerAccount && (
+          <Space className="mb-3" wrap>
+            <Tag>{ledgerAccount.accountType}</Tag>
+            <Tag color={ledgerAccount.isReconcilable ? 'green' : 'default'}>
+              {ledgerAccount.isReconcilable ? 'Reconcilable' : 'Not reconcilable'}
+            </Tag>
+            <Tag color="blue">
+              Saldo akhir: Rp {formatIDR(ledgerRows.length ? ledgerRows[ledgerRows.length - 1].balance : 0)}
+            </Tag>
+          </Space>
+        )}
+        <Table
+          size="small"
+          rowKey="key"
+          pagination={false}
+          dataSource={ledgerRows}
+          locale={{ emptyText: 'Belum ada mutasi untuk akun ini.' }}
+          columns={[
+            { title: 'Tanggal', render: (_, r) => <span className="font-mono">{r.journal.postingDate}</span> },
+            { title: 'Jurnal', render: (_, r) => <span className="font-mono text-blue-500">{r.journal.journalNumber}</span> },
+            { title: 'Keterangan', render: (_, r) => r.line.description || r.journal.description || '-' },
+            { title: 'Status', render: (_, r) => <Tag color={r.journal.status === 'POSTED' ? 'green' : 'default'}>{r.journal.status}</Tag> },
+            { title: 'Debit', align: 'right', render: (_, r) => <span className="font-mono tabular-nums">{r.line.debit ? formatIDR(r.line.debit) : '-'}</span> },
+            { title: 'Credit', align: 'right', render: (_, r) => <span className="font-mono tabular-nums">{r.line.credit ? formatIDR(r.line.credit) : '-'}</span> },
+            { title: 'Saldo', align: 'right', render: (_, r) => <span className="font-mono tabular-nums font-bold">{formatIDR(r.balance)}</span> }
+          ]}
+        />
+      </Drawer>
+
+      {/* === NEW JOURNAL ENTRY FORM === */}
+      <Modal
+        title="New Journal Entry"
+        open={journalFormOpen}
+        width={900}
+        onCancel={() => setJournalFormOpen(false)}
+        onOk={() => void saveJournal()}
+        okText={jPost ? 'Save & Post' : 'Save Draft'}
+        okButtonProps={{ disabled: !jBalanced, loading: saving }}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+          <div>
+            <div className="text-xs text-slate-500 mb-1">Accounting Date</div>
+            <DatePicker className="w-full" value={jDate} onChange={(d) => d && setJDate(d)} allowClear={false} />
+          </div>
+          <div>
+            <div className="text-xs text-slate-500 mb-1">Reference</div>
+            <Input value={jRef} onChange={(e) => setJRef(e.target.value)} placeholder="mis. ADJ/2026/12/001" />
+          </div>
+          <div>
+            <div className="text-xs text-slate-500 mb-1">Label</div>
+            <Input value={jDesc} onChange={(e) => setJDesc(e.target.value)} placeholder="Keterangan jurnal" />
+          </div>
+        </div>
+        <Table
+          size="small"
+          rowKey="key"
+          pagination={false}
+          dataSource={jLines}
+          columns={[
+            {
+              title: 'Account',
+              width: 280,
+              render: (_, l) => (
+                <Select
+                  showSearch
+                  className="w-full"
+                  placeholder="Pilih akun"
+                  value={l.accountId}
+                  optionFilterProp="label"
+                  options={accounts.map((a) => ({ value: a.id, label: `${a.code} ${a.name}` }))}
+                  onChange={(v) => updateLine(l.key, { accountId: v })}
+                />
+              )
+            },
+            { title: 'Label', render: (_, l) => <Input value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} /> },
+            {
+              title: 'Debit',
+              width: 150,
+              render: (_, l) => (
+                <InputNumber className="w-full" min={0} value={l.debit} onChange={(v) => updateLine(l.key, { debit: Number(v) || 0, credit: Number(v) ? 0 : l.credit })} />
+              )
+            },
+            {
+              title: 'Credit',
+              width: 150,
+              render: (_, l) => (
+                <InputNumber className="w-full" min={0} value={l.credit} onChange={(v) => updateLine(l.key, { credit: Number(v) || 0, debit: Number(v) ? 0 : l.debit })} />
+              )
+            },
+            {
+              title: '',
+              width: 44,
+              render: (_, l) => (
+                <Button size="small" type="text" danger icon={<DeleteOutlined />} disabled={jLines.length <= 2} onClick={() => setJLines((ls) => ls.filter((x) => x.key !== l.key))} />
+              )
+            }
+          ]}
+          summary={() => (
+            <Table.Summary.Row>
+              <Table.Summary.Cell index={0} colSpan={2}>
+                <Button size="small" type="link" icon={<PlusOutlined />} onClick={() => setJLines((ls) => [...ls, { key: Date.now(), debit: 0, credit: 0, description: '' }])}>
+                  Add a line
+                </Button>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={2}><span className="font-mono font-bold">{formatIDR(jTotalDebit)}</span></Table.Summary.Cell>
+              <Table.Summary.Cell index={3}><span className="font-mono font-bold">{formatIDR(jTotalCredit)}</span></Table.Summary.Cell>
+              <Table.Summary.Cell index={4} />
+            </Table.Summary.Row>
+          )}
+        />
+        <div className="flex items-center justify-between mt-3">
+          <Checkbox checked={jPost} onChange={(e) => setJPost(e.target.checked)}>Post langsung</Checkbox>
+          {!jBalanced && <span className="text-xs text-red-500">Debit dan Credit belum seimbang</span>}
+        </div>
+      </Modal>
     </div>
   );
 };

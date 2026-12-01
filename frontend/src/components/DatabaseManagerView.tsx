@@ -28,7 +28,7 @@ export const DatabaseManagerView: React.FC<Props> = ({
   const [createOpen, setCreateOpen] = useState(false);
   const [dupTarget, setDupTarget] = useState<string | null>(null);
   const [dupName, setDupName] = useState('');
-  const [masterPwd, setMasterPwd] = useState('saka_master_2026');
+  const [masterPwd, setMasterPwd] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError?: boolean } | null>(null);
 
@@ -36,7 +36,7 @@ export const DatabaseManagerView: React.FC<Props> = ({
   const [dbName, setDbName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [adminEmail, setAdminEmail] = useState('superadmin@saka.local');
-  const [adminPassword, setAdminPassword] = useState('SuperAdmin@Saka2026!');
+  const [adminPassword, setAdminPassword] = useState('');
   const [loadDemoData, setLoadDemoData] = useState(true);
 
   const notify = (text: string, isError = false) => {
@@ -150,10 +150,9 @@ export const DatabaseManagerView: React.FC<Props> = ({
           )}
           <DatabaseOutlined className="text-lg text-[#714B67]" />
           <div>
-            <div className="font-bold text-base">SAKA Database Manager (/web/database/manager)</div>
+            <div className="font-bold text-base">SAKA Database Manager</div>
             <div className="text-xs text-slate-400">
               Active Database: <Tag color="purple" className="font-mono">{activeDb}</Tag>
-              Master Password Dev Default: <code className="font-mono">saka_master_2026</code>
             </div>
           </div>
         </div>

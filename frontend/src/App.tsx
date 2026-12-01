@@ -72,6 +72,9 @@ import { DebugDrawer } from './components/DebugDrawer';
 import { AiChatView } from './components/AiChatView';
 import { DocsPortalView, SAKA_VERSION } from './components/DocsPortalView';
 import { PrimeWorkspaceView } from './components/PrimeWorkspaceView';
+import { DatabaseManagerView } from './components/DatabaseManagerView';
+
+const DB_MANAGER_PATH = '/web/database/manager';
 
 type ActiveApp =
   | 'home'
@@ -121,6 +124,26 @@ export function App() {
   const [docsOpen, setDocsOpen] = useState(() =>
     window.location.pathname.startsWith('/documentation')
   );
+
+  const [dbManagerOpen, setDbManagerOpen] = useState(() =>
+    window.location.pathname.startsWith(DB_MANAGER_PATH)
+  );
+
+  useEffect(() => {
+    const onPop = () => setDbManagerOpen(window.location.pathname.startsWith(DB_MANAGER_PATH));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const openDbManager = useCallback(() => {
+    window.history.pushState({}, '', DB_MANAGER_PATH);
+    setDbManagerOpen(true);
+  }, []);
+
+  const closeDbManager = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setDbManagerOpen(false);
+  }, []);
 
   const [apps, setApps] = useState<ErpAppDescriptor[]>([]);
   const [editionInfo, setEditionInfo] = useState<{ edition: 'CORE' | 'PRIME'; primePluginLoaded: boolean }>({
@@ -415,7 +438,7 @@ export function App() {
         return [
           { label: 'Access Groups', onClick: () => setActiveApp('settings') },
           { label: 'Users & Companies', onClick: () => setActiveApp('settings') },
-          { label: 'Database Manager', onClick: () => setActiveApp('settings') }
+          { label: 'Database Manager', onClick: openDbManager }
         ];
       case 'ai-chat':
         return [
@@ -426,7 +449,7 @@ export function App() {
       default:
         return [];
     }
-  }, [activeApp]);
+  }, [activeApp, openDbManager]);
 
   if (docsOpen) {
     return (
@@ -446,6 +469,25 @@ export function App() {
     );
   }
 
+  if (dbManagerOpen) {
+    return (
+      <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm, token: { colorPrimary: '#00A1FF', borderRadius: 10 } }}>
+        <div className="min-h-screen bg-[#F8FAFD] text-[#111C2D] p-6">
+          <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-[#E0E6EB] p-6 shadow-materialmLg">
+            <DatabaseManagerView
+              onBackToLogin={closeDbManager}
+              onDatabaseSwitched={() => {
+                localStorage.removeItem('saka_session');
+                setSession(null);
+                closeDbManager();
+              }}
+            />
+          </div>
+        </div>
+      </ConfigProvider>
+    );
+  }
+
   if (!session || !token) {
     return (
       <LoginView
@@ -454,6 +496,7 @@ export function App() {
           setSession(s);
         }}
         onOpenDocs={openDocsPortal}
+        onOpenDbManager={openDbManager}
       />
     );
   }
@@ -475,7 +518,8 @@ export function App() {
     { id: 'ai-chat', label: 'SAKA AI Chat (Tanya Laporan ERP Live)', category: 'AI & Analytics', onSelect: () => setActiveApp('ai-chat') },
     { id: 'docs', label: `SAKA Documentation Portal (${SAKA_VERSION})`, category: 'Dokumentasi', onSelect: openDocsPortal },
     { id: 'addons', label: 'SAKA Apps Store (Install / Uninstall)', category: 'Apps', onSelect: () => setActiveApp('addons') },
-    { id: 'settings', label: 'Settings, Access Groups, DB Manager & CVE', category: 'SuperAdmin', onSelect: () => setActiveApp('settings') }
+    { id: 'settings', label: 'Settings, Access Groups, DB Manager & CVE', category: 'SuperAdmin', onSelect: () => setActiveApp('settings') },
+    { id: 'db-manager', label: 'Database Manager (/web/database/manager)', category: 'SuperAdmin', onSelect: openDbManager }
   ];
 
   const appLabelMap: Record<ActiveApp, string> = {
@@ -499,23 +543,6 @@ export function App() {
     'indonesia-pack': 'Coretax Indonesia',
     'helpdesk-sign': 'Helpdesk & Sign'
   };
-
-  const salesTotalAmount = useMemo(
-    () => salesOrders.filter((o) => o.status !== 'CANCELLED').reduce((acc, o) => acc + o.grandTotal, 0),
-    [salesOrders]
-  );
-  const toInvoiceCount = useMemo(
-    () => salesOrders.filter((o) => o.invoiceStatus === 'TO_INVOICE' && (o.status === 'CONFIRMED' || o.status === 'DELIVERED')).length,
-    [salesOrders]
-  );
-  const inventoryTotalValue = useMemo(
-    () => balances.reduce((acc, b) => acc + b.stockValue, 0),
-    [balances]
-  );
-  const unpaidOutInvoicesAmount = useMemo(
-    () => invoices.filter((i) => i.invoiceType === 'OUT_INVOICE' && i.status === 'POSTED').reduce((acc, i) => acc + i.grandTotal, 0),
-    [invoices]
-  );
 
   const primaryNavDefs: { id: ActiveApp; label: string; icon: React.ReactNode; show?: boolean }[] = [
     { id: 'home', label: 'Overview', icon: <AppstoreOutlined /> },
@@ -751,65 +778,44 @@ export function App() {
           </div>
 
           {/* Tier 2 MaterialM Horizontal Pill Navigation & Odoo Module Submenus */}
-          {layoutMode === 'horizontal' && (
+          {layoutMode === 'horizontal' && activeApp !== 'home' && (
             <div
-              className={`border-t px-4 py-2 ${
+              className={`border-t px-4 ${
                 darkMode ? 'border-slate-700/60 bg-[#1A2537]/95' : 'border-[#E0E6EB] bg-white/95'
               }`}
             >
-              <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {primaryNavItems.map((nav) => {
-                    const isActive = activeApp === nav.id;
-                    return (
-                      <button
-                        key={nav.id}
-                        onClick={() => setActiveApp(nav.id)}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition ${
-                          isActive
-                            ? 'bg-[#00A1FF]/12 text-[#00A1FF] font-semibold'
-                            : 'text-[#5A6A85] dark:text-slate-300 hover:bg-[#00A1FF]/8 hover:text-[#00A1FF]'
-                        }`}
-                      >
-                        {nav.icon}
-                        <span>{nav.label}</span>
+              <div key={activeApp} className="saka-subbar max-w-[1440px] mx-auto h-11 flex items-center gap-1 overflow-x-auto">
+                <button
+                  onClick={() => setActiveApp(activeApp)}
+                  className="pr-3 mr-1 text-sm font-semibold text-[#111C2D] dark:text-white whitespace-nowrap border-r border-[#E0E6EB] dark:border-slate-700"
+                >
+                  {appLabelMap[activeApp]}
+                </button>
+                {moduleMenus.map((m) =>
+                  m.items ? (
+                    <Dropdown
+                      key={m.label}
+                      menu={{
+                        items: m.items.map((it) => ({
+                          key: it.key,
+                          label: it.label,
+                          onClick: it.onClick
+                        }))
+                      }}
+                    >
+                      <button className="px-3 py-1.5 rounded-full text-[13px] font-medium text-[#2A3547] dark:text-slate-200 hover:bg-[#00A1FF]/10 hover:text-[#00A1FF] flex items-center gap-1 whitespace-nowrap transition">
+                        {m.label} <DownOutlined className="text-[9px]" />
                       </button>
-                    );
-                  })}
-                </div>
-
-                {moduleMenus.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1 pl-2 border-l border-[#E0E6EB] dark:border-slate-700">
-                    <span className="text-[11px] font-bold text-[#714B67] dark:text-purple-300 mr-1">
-                      {appLabelMap[activeApp]}:
-                    </span>
-                    {moduleMenus.map((m) =>
-                      m.items ? (
-                        <Dropdown
-                          key={m.label}
-                          menu={{
-                            items: m.items.map((it) => ({
-                              key: it.key,
-                              label: it.label,
-                              onClick: it.onClick
-                            }))
-                          }}
-                        >
-                          <button className="px-2.5 py-1 rounded-full text-xs font-medium text-[#2A3547] dark:text-slate-200 hover:bg-[#8965E5]/12 hover:text-[#8965E5] flex items-center gap-1 transition">
-                            {m.label} <DownOutlined className="text-[9px]" />
-                          </button>
-                        </Dropdown>
-                      ) : (
-                        <button
-                          key={m.label}
-                          onClick={m.onClick}
-                          className="px-2.5 py-1 rounded-full text-xs font-medium text-[#2A3547] dark:text-slate-200 hover:bg-[#8965E5]/12 hover:text-[#8965E5] transition"
-                        >
-                          {m.label}
-                        </button>
-                      )
-                    )}
-                  </div>
+                    </Dropdown>
+                  ) : (
+                    <button
+                      key={m.label}
+                      onClick={m.onClick}
+                      className="px-3 py-1.5 rounded-full text-[13px] font-medium text-[#2A3547] dark:text-slate-200 hover:bg-[#00A1FF]/10 hover:text-[#00A1FF] whitespace-nowrap transition"
+                    >
+                      {m.label}
+                    </button>
+                  )
                 )}
               </div>
             </div>
@@ -824,31 +830,6 @@ export function App() {
                 darkMode ? 'border-slate-700/70 bg-[#1A2537]' : 'border-[#E0E6EB] bg-white'
               }`}
             >
-              {/* Left Circular Icon Rail */}
-              <div
-                className={`w-16 py-4 flex flex-col items-center gap-2.5 border-r ${
-                  darkMode ? 'border-slate-700/60' : 'border-[#E0E6EB]'
-                }`}
-              >
-                {primaryNavItems.map((nav) => {
-                  const isActive = activeApp === nav.id;
-                  return (
-                    <button
-                      key={nav.id}
-                      onClick={() => setActiveApp(nav.id)}
-                      title={nav.label}
-                      className={`w-10 h-10 rounded-full flex items-center justify-center text-base transition ${
-                        isActive
-                          ? 'bg-[#00A1FF]/15 text-[#00A1FF] shadow-xs'
-                          : 'text-[#5A6A85] dark:text-slate-400 hover:bg-[#00A1FF]/10 hover:text-[#00A1FF]'
-                      }`}
-                    >
-                      {nav.icon}
-                    </button>
-                  );
-                })}
-              </div>
-
               {/* Secondary Navigation Menu Sidebar */}
               <div className="w-52 p-3 space-y-4">
                 <div>
@@ -911,26 +892,12 @@ export function App() {
           )}
 
           <main className="flex-1 p-5 min-w-0">
+          <div key={`${activeApp}-${salesTab}-${invoicingTab}-${accountingTab}`} className="saka-page">
           {activeApp === 'home' && (
             <AppLauncherView
-              userName={session.user.fullName}
-              companyName={session.user.companyName}
-              edition={editionInfo.edition}
               apps={apps}
-              salesTotal={salesTotalAmount}
-              salesCount={salesOrders.length}
-              toInvoiceCount={toInvoiceCount}
-              inventoryValue={inventoryTotalValue}
-              unpaidInvoicesAmount={unpaidOutInvoicesAmount}
               debugLevel={debugLevel}
               onSelectApp={openAppByDescriptor}
-              onQuickOpenAiFinance={() => {
-                setAiInitialPrompt('Laporan keuangan di tahun ini berapa pendapatan, laba bersih & kas?');
-                setActiveApp('ai-chat');
-              }}
-              onQuickOpenSales={() => { setActiveApp('sales'); setSalesTab('orders'); }}
-              onQuickOpenInventory={() => setActiveApp('inventory')}
-              onQuickOpenInvoicing={() => { setActiveApp('invoicing'); setInvoicingTab('customer'); }}
               onOpenAppsStore={() => setActiveApp('addons')}
               onOpenDocs={openDocsPortal}
             />
@@ -964,6 +931,8 @@ export function App() {
               debugLevel={debugLevel}
               onNavigateSales={() => { setActiveApp('sales'); setSalesTab('orders'); }}
               onNavigatePurchase={() => setActiveApp('purchase')}
+              onOpenInvoicing={() => { setActiveApp('invoicing'); setInvoicingTab('customer'); }}
+              onRefresh={loadAll}
               onMessage={showMessage}
             />
           )}
@@ -1093,6 +1062,7 @@ export function App() {
               </p>
             </Card>
           )}
+          </div>
           </main>
         </div>
 

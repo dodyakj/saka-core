@@ -26,12 +26,13 @@ public sealed class ModuleAndSuperAdminTests
         using var db = CreateDb(out var conn);
         await using var _ = conn;
 
+        Environment.SetEnvironmentVariable("SAKA_SUPERADMIN_PASSWORD", "Test-SuperAdmin-Pass!");
         await DatabaseSeeder.SeedAsync(db);
 
         var superAdmin = await db.Users.FirstOrDefaultAsync(u => u.Email == "superadmin@saka.local");
         Assert.NotNull(superAdmin);
         Assert.Equal("SUPERADMIN", superAdmin!.Role);
-        Assert.True(SakaPasswordHasher.VerifyPassword("SuperAdmin@Saka2026!", superAdmin.PasswordHash));
+        Assert.True(SakaPasswordHasher.VerifyPassword("Test-SuperAdmin-Pass!", superAdmin.PasswordHash));
 
         Assert.True(await db.AccessGroups.AnyAsync(g => g.Code == "GROUP_SUPERADMIN"));
         Assert.True(await db.ModelAccessRules.AnyAsync(r => r.ModelName == "sales.order"));

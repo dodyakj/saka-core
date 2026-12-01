@@ -26,6 +26,7 @@ public sealed class Program
 {
     public static async Task Main(string[] args)
     {
+        SakaSecrets.LoadDotEnv(Directory.GetCurrentDirectory());
         var builder = WebApplication.CreateBuilder(args);
 
         // 1. Multi-Database Manager & Dynamic DbContext Resolver
@@ -38,7 +39,7 @@ public sealed class Program
         var databasesDir = Path.IsPathRooted(databasesDirCfg)
             ? databasesDirCfg
             : Path.Combine(builder.Environment.ContentRootPath, databasesDirCfg);
-        var masterPassword = builder.Configuration["Database:MasterPassword"] ?? "saka_master_2026";
+        var masterPassword = builder.Configuration["Database:MasterPassword"] is { Length: > 0 } cfgMaster ? cfgMaster : SakaSecrets.GetSecret("SAKA_DB_MASTER_PASSWORD");
 
         builder.Services.AddSingleton<IDatabaseManagerService>(sp =>
         {
