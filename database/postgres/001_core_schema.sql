@@ -54,6 +54,17 @@ CREATE TABLE IF NOT EXISTS identity.audit_logs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS identity.installed_modules (
+    id UUID PRIMARY KEY,
+    company_id UUID NOT NULL REFERENCES identity.companies(id),
+    module_id VARCHAR(80) NOT NULL,
+    is_installed BOOLEAN NOT NULL DEFAULT TRUE,
+    version VARCHAR(30) NOT NULL DEFAULT '1.0.0',
+    installed_by UUID REFERENCES identity.users(id),
+    installed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(company_id, module_id)
+);
+
 -- ==========================================
 -- 2. SCHEMA: INVENTORY & WAREHOUSE
 -- ==========================================

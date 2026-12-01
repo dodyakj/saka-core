@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, ArrowRight, Sparkles } from 'lucide-react';
+import { ShieldCheck, Lock, ArrowRight, Sparkles, Crown } from 'lucide-react';
 import { apiFetch } from '../api';
 import { LoginResponse } from '../types';
 
@@ -8,14 +8,15 @@ interface Props {
 }
 
 const DEMO_ACCOUNTS = [
-  { label: 'Admin (All Modules)', email: 'admin@saka.local', pass: 'Admin@Saka2026!', role: 'ADMIN' },
+  { label: 'SuperAdmin', email: 'superadmin@saka.local', pass: 'SuperAdmin@Saka2026!', role: 'SUPERADMIN' },
+  { label: 'Admin', email: 'admin@saka.local', pass: 'Admin@Saka2026!', role: 'ADMIN' },
   { label: 'Sales Ops', email: 'sales@saka.local', pass: 'Sales@Saka2026!', role: 'SALES' },
   { label: 'Procurement', email: 'purchase@saka.local', pass: 'Purchase@Saka2026!', role: 'PURCHASE' }
 ];
 
 export const LoginView: React.FC<Props> = ({ onLogin }) => {
-  const [email, setEmail] = useState('admin@saka.local');
-  const [password, setPassword] = useState('Admin@Saka2026!');
+  const [email, setEmail] = useState('superadmin@saka.local');
+  const [password, setPassword] = useState('SuperAdmin@Saka2026!');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,56 +38,56 @@ export const LoginView: React.FC<Props> = ({ onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center p-6 relative overflow-hidden">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,#1e3a8a_0%,transparent_45%),radial-gradient(circle_at_bottom_left,#92400e_0%,transparent_40%)] opacity-35" />
+    <div className="min-h-screen bg-[#151821] flex flex-col justify-center items-center p-6 relative overflow-hidden">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,#312e81_0%,transparent_45%),radial-gradient(circle_at_bottom_left,#714b67_0%,transparent_45%)] opacity-35" />
 
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden relative z-10">
-        <div className="bg-[#1E293B] text-white px-7 py-6 border-b border-slate-700">
+      <div className="w-full max-w-md bg-[#1f232e] text-slate-100 rounded-2xl shadow-2xl border border-slate-700/80 overflow-hidden relative z-10">
+        <div className="bg-[#181b24] px-7 py-6 border-b border-slate-700/80">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-bold text-lg shadow-inner">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#714B67] to-indigo-600 flex items-center justify-center font-bold text-lg shadow-inner text-white">
                 S
               </div>
               <div>
-                <h1 className="text-lg font-bold tracking-tight">SAKA ERP</h1>
-                <p className="text-xs text-slate-300">The Pillar of Modern Enterprise</p>
+                <h1 className="text-lg font-bold tracking-tight text-white">SAKA ERP</h1>
+                <p className="text-xs text-slate-400">The Pillar of Modern Enterprise</p>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-              CORE Web
+              Web ERP
             </span>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="p-7 space-y-5">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               Email Perusahaan
             </label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#151821] border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               required
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               Kata Sandi
             </label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#151821] border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               required
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+            <div className="p-3 rounded-lg bg-red-950/60 border border-red-700 text-red-300 text-xs font-medium">
               {error}
             </div>
           )}
@@ -94,19 +95,19 @@ export const LoginView: React.FC<Props> = ({ onLogin }) => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition"
+            className="w-full py-2.5 px-4 bg-[#714B67] hover:bg-[#845978] disabled:opacity-60 text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition"
           >
             <Lock className="w-4 h-4" />
             {loading ? 'Memverifikasi PBKDF2-SHA512...' : 'Masuk ke Workspace ERP'}
             <ArrowRight className="w-4 h-4" />
           </button>
 
-          <div className="pt-3 border-t border-slate-100">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              Akun Demo Cepat (Sandbox Local)
+          <div className="pt-3 border-t border-slate-700/70">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              Akun Demo &amp; SuperAdmin
             </p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.email}
@@ -115,18 +116,25 @@ export const LoginView: React.FC<Props> = ({ onLogin }) => {
                     setEmail(acc.email);
                     setPassword(acc.pass);
                   }}
-                  className="px-2 py-1.5 rounded-md border border-slate-200 hover:border-blue-400 hover:bg-blue-50 text-left transition"
+                  className={`px-2.5 py-2 rounded-lg border text-left transition ${
+                    email === acc.email
+                      ? 'border-amber-500/70 bg-amber-500/10'
+                      : 'border-slate-700 hover:border-slate-500 bg-[#181b24]'
+                  }`}
                 >
-                  <div className="text-[11px] font-semibold text-slate-800">{acc.role}</div>
-                  <div className="text-[10px] text-slate-500 truncate">{acc.email}</div>
+                  <div className="text-[11px] font-semibold text-white flex items-center gap-1">
+                    {acc.role === 'SUPERADMIN' && <Crown className="w-3 h-3 text-amber-400" />}
+                    {acc.role}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">{acc.email}</div>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Multi-Tenant Isolation + RBAC Server-Side + PBKDF2-SHA512 aktif.</span>
+          <div className="flex items-center gap-2 text-[11px] text-slate-400 bg-[#181b24] p-2.5 rounded-lg border border-slate-700/70">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>Multi-Tenant Isolation + SuperAdmin RBAC + PBKDF2-SHA512 aktif.</span>
           </div>
         </form>
       </div>

@@ -51,6 +51,17 @@ public sealed class AuditLog
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+public sealed class InstalledModule
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CompanyId { get; set; }
+    public string ModuleId { get; set; } = string.Empty;
+    public bool IsInstalled { get; set; } = true;
+    public string Version { get; set; } = "1.0.0";
+    public Guid? InstalledBy { get; set; }
+    public DateTimeOffset InstalledAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 // ==========================================
 // 2. INVENTORY & WAREHOUSE
 // ==========================================

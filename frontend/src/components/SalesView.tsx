@@ -14,7 +14,7 @@ interface Props {
 }
 
 const STATUS_BADGE: Record<string, string> = {
-  DRAFT: 'bg-slate-100 text-slate-700 border-slate-300',
+  DRAFT: 'bg-slate-100 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
   CONFIRMED: 'bg-amber-100 text-amber-800 border-amber-300',
   DELIVERED: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   POSTED: 'bg-emerald-100 text-emerald-800 border-emerald-300'
@@ -139,7 +139,7 @@ export const SalesView: React.FC<Props> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-xs text-slate-500">Home &gt; Penjualan &gt; Sales Orders &amp; Surat Jalan</div>
-          <h2 className="text-xl font-bold text-slate-900">Modul Penjualan (SAKA Core — Gratis)</h2>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Modul Penjualan (SAKA Core — Gratis)</h2>
         </div>
         <button
           onClick={() => setCreating((v) => !v)}
@@ -151,10 +151,10 @@ export const SalesView: React.FC<Props> = ({
       </div>
 
       {creating ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200">
+        <div className="bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 p-6 shadow-xs space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-700/80">
             <div>
-              <h3 className="font-bold text-base text-slate-900">Sales Order Baru (Keyboard-First Grid)</h3>
+              <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Sales Order Baru (Keyboard-First Grid)</h3>
               <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
                 <Keyboard className="w-3.5 h-3.5 text-blue-600" />
                 Shortcut: <kbd className="px-1.5 py-0.5 bg-slate-100 rounded font-mono">Tab</kbd> pindah sel,{' '}
@@ -173,11 +173,11 @@ export const SalesView: React.FC<Props> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Pelanggan</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Pelanggan</label>
               <select
                 value={partnerId}
                 onChange={(e) => setPartnerId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm dark:bg-[#1b1d24] dark:text-slate-100"
               >
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -187,11 +187,11 @@ export const SalesView: React.FC<Props> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Gudang Pengirim</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Gudang Pengirim</label>
               <select
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm dark:bg-[#1b1d24] dark:text-slate-100"
               >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -202,9 +202,9 @@ export const SalesView: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
+              <thead className="bg-slate-50 dark:bg-[#1f222b] text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80">
                 <tr>
                   <th className="px-3 py-2.5 text-left">Produk / SKU</th>
                   <th className="px-3 py-2.5 text-right w-28">Qty</th>
@@ -213,9 +213,9 @@ export const SalesView: React.FC<Props> = ({
                   <th className="px-3 py-2.5 w-12"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
                 {gridLines.map((line, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50">
+                  <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <td className="px-3 py-2">
                       <select
                         value={line.itemId}
@@ -229,7 +229,7 @@ export const SalesView: React.FC<Props> = ({
                             )
                           );
                         }}
-                        className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white text-xs"
+                        className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#262933] text-xs"
                       >
                         {items.map((it) => (
                           <option key={it.id} value={it.id}>
@@ -248,7 +248,7 @@ export const SalesView: React.FC<Props> = ({
                             prev.map((r, i) => (i === idx ? { ...r, qty: Number(e.target.value) || 0 } : r))
                           )
                         }
-                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-right font-mono tabular-nums"
+                        className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-right font-mono tabular-nums dark:bg-[#1b1d24] dark:text-slate-100"
                       />
                     </td>
                     <td className="px-3 py-2">
@@ -263,10 +263,10 @@ export const SalesView: React.FC<Props> = ({
                             )
                           )
                         }
-                        className="w-full px-2 py-1.5 border border-slate-300 rounded text-right font-mono tabular-nums"
+                        className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-right font-mono tabular-nums dark:bg-[#1b1d24] dark:text-slate-100"
                       />
                     </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold text-slate-800">
+                    <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
                       Rp {formatIDR(line.qty * line.unitAmount)}
                     </td>
                     <td className="px-3 py-2 text-center">
@@ -289,7 +289,7 @@ export const SalesView: React.FC<Props> = ({
           <button
             type="button"
             onClick={addRow}
-            className="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 hover:border-blue-500 text-xs text-slate-600 hover:text-blue-600 font-medium"
+            className="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 text-xs text-slate-600 dark:text-slate-400 hover:text-blue-600 font-medium"
           >
             + Tambah Baris (Alt+N)
           </button>
@@ -297,21 +297,21 @@ export const SalesView: React.FC<Props> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Order List */}
-          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+          <div className="lg:col-span-4 bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden shadow-xs">
+            <div className="px-4 py-3 bg-slate-50 dark:bg-[#1f222b] border-b border-slate-200 dark:border-slate-700/80 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Daftar Sales Order ({orders.length})
             </div>
-            <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
+            <div className="divide-y divide-slate-100 dark:divide-slate-700/50 max-h-[540px] overflow-y-auto">
               {orders.map((ord) => (
                 <button
                   key={ord.id}
                   onClick={() => setSelectedId(ord.id)}
                   className={`w-full px-4 py-3 text-left transition ${
-                    selected?.id === ord.id ? 'bg-blue-50/80 border-l-4 border-l-blue-600' : 'hover:bg-slate-50'
+                    selected?.id === ord.id ? 'bg-blue-50/80 dark:bg-indigo-950/50 border-l-4 border-l-blue-600' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-slate-900">{ord.orderNumber}</span>
+                    <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">{ord.orderNumber}</span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                         STATUS_BADGE[ord.status] || STATUS_BADGE.DRAFT
@@ -320,10 +320,10 @@ export const SalesView: React.FC<Props> = ({
                       {ord.status}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-700 font-medium mt-1">{ord.partnerName}</div>
+                  <div className="text-xs text-slate-700 dark:text-slate-300 font-medium mt-1">{ord.partnerName}</div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
                     <span>{ord.orderDate}</span>
-                    <span className="font-mono tabular-nums font-semibold text-slate-800">
+                    <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
                       Rp {formatIDR(ord.grandTotal)}
                     </span>
                   </div>
@@ -333,13 +333,13 @@ export const SalesView: React.FC<Props> = ({
           </div>
 
           {/* Right Document Detail (Architecture Wireframe Style) */}
-          <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="lg:col-span-8 bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-xs overflow-hidden">
             {selected ? (
               <div>
-                <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
+                <div className="p-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#1f222b]">
                   <div>
                     <div className="flex items-center gap-2.5">
-                      <h3 className="text-lg font-bold font-mono text-slate-900">#{selected.orderNumber}</h3>
+                      <h3 className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100">#{selected.orderNumber}</h3>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                           STATUS_BADGE[selected.status] || STATUS_BADGE.DRAFT
@@ -349,7 +349,7 @@ export const SalesView: React.FC<Props> = ({
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
-                      Pelanggan: <strong className="text-slate-800">{selected.partnerName}</strong> • Tanggal: {selected.orderDate}
+                      Pelanggan: <strong className="text-slate-800 dark:text-slate-200">{selected.partnerName}</strong> • Tanggal: {selected.orderDate}
                     </p>
                   </div>
 
@@ -376,7 +376,7 @@ export const SalesView: React.FC<Props> = ({
                 </div>
 
                 {/* Tabs */}
-                <div className="px-5 pt-3 border-b border-slate-200 flex gap-5 text-xs font-semibold">
+                <div className="px-5 pt-3 border-b border-slate-200 dark:border-slate-700/80 flex gap-5 text-xs font-semibold">
                   <button
                     onClick={() => setActiveTab('lines')}
                     className={`pb-2.5 border-b-2 transition ${
@@ -406,8 +406,8 @@ export const SalesView: React.FC<Props> = ({
                 <div className="p-5">
                   {activeTab === 'lines' && (
                     <>
-                      <table className="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
-                        <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
+                      <table className="w-full text-xs border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+                        <thead className="bg-slate-50 dark:bg-[#1f222b] text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80">
                           <tr>
                             <th className="px-3 py-2.5 text-left">SKU</th>
                             <th className="px-3 py-2.5 text-left">Nama Barang</th>
@@ -416,18 +416,18 @@ export const SalesView: React.FC<Props> = ({
                             <th className="px-3 py-2.5 text-right">Subtotal</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
                           {selected.lines.map((l) => (
                             <tr key={l.id}>
                               <td className="px-3 py-2.5 font-mono font-semibold text-blue-700">{l.sku}</td>
-                              <td className="px-3 py-2.5 text-slate-800">{l.itemName}</td>
+                              <td className="px-3 py-2.5 text-slate-800 dark:text-slate-200">{l.itemName}</td>
                               <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                                 {l.qty} {l.uom}
                               </td>
                               <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                                 {formatIDR(l.unitPrice)}
                               </td>
-                              <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900">
+                              <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                                 {formatIDR(l.subtotal)}
                               </td>
                             </tr>
@@ -436,16 +436,16 @@ export const SalesView: React.FC<Props> = ({
                       </table>
 
                       <div className="mt-4 flex justify-end">
-                        <div className="w-full max-w-xs space-y-1.5 text-xs bg-slate-50 p-4 rounded-lg border border-slate-200">
-                          <div className="flex justify-between text-slate-600">
+                        <div className="w-full max-w-xs space-y-1.5 text-xs bg-slate-50 dark:bg-[#1f222b] p-4 rounded-lg border border-slate-200 dark:border-slate-700/80">
+                          <div className="flex justify-between text-slate-600 dark:text-slate-400">
                             <span>Subtotal</span>
                             <span className="font-mono tabular-nums">Rp {formatIDR(selected.subtotal)}</span>
                           </div>
-                          <div className="flex justify-between text-slate-600">
+                          <div className="flex justify-between text-slate-600 dark:text-slate-400">
                             <span>PPN (11%)</span>
                             <span className="font-mono tabular-nums">Rp {formatIDR(selected.taxAmount)}</span>
                           </div>
-                          <div className="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-200">
+                          <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-slate-100 pt-2 border-t border-slate-200 dark:border-slate-700/80">
                             <span>GRAND TOTAL</span>
                             <span className="font-mono tabular-nums text-blue-700">
                               Rp {formatIDR(selected.grandTotal)}
@@ -459,12 +459,12 @@ export const SalesView: React.FC<Props> = ({
                   {activeTab === 'delivery' && (
                     <div className="space-y-3 text-xs">
                       {selected.deliveryOrder ? (
-                        <div className="p-4 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between">
+                        <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#1f222b] flex items-center justify-between">
                           <div>
-                            <div className="font-mono font-bold text-slate-900">
+                            <div className="font-mono font-bold text-slate-900 dark:text-slate-100">
                               Surat Jalan: {selected.deliveryOrder.number}
                             </div>
-                            <div className="text-slate-600 mt-1">
+                            <div className="text-slate-600 dark:text-slate-400 mt-1">
                               Status: <strong>{selected.deliveryOrder.status}</strong>
                               {selected.deliveryOrder.journalEntryId && (
                                 <span className="ml-2 text-emerald-700 font-medium">
@@ -484,7 +484,7 @@ export const SalesView: React.FC<Props> = ({
                   )}
 
                   {activeTab === 'audit' && (
-                    <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-600">
+                    <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#1f222b] border border-slate-200 dark:border-slate-700/80 text-xs space-y-1.5 text-slate-600 dark:text-slate-400">
                       <div>
                         <strong>Order ID (UUIDv7):</strong> <span className="font-mono">{selected.id}</span>
                       </div>

@@ -62,6 +62,7 @@ public sealed class Program
         // 3. Authentication & Security Context
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
+        builder.Services.AddScoped<IModuleStateService, ModuleStateService>();
 
         var jwtSecret = builder.Configuration["Jwt:Secret"] ?? "SAKA_DEV_JWT_SECRET_KEY_MINIMUM_64_CHARACTERS_FOR_LOCAL_DEV_ONLY_2026!";
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -187,9 +188,185 @@ public sealed class Program
             })
         })).RequireAuthorization();
 
-        app.MapGet("/api/apps", (ILicenseService lic, PluginRegistry reg) =>
+        app.MapGet("/api/apps", async (ITenantContext tenant, IConfiguration cfg, ILicenseService lic, PluginRegistry reg, SakaDbContext db, CancellationToken ct) =>
         {
-            return Results.Ok(ErpModuleCatalog.GetCatalog(lic, reg.PrimePluginLoaded));
+            var installedIds = await db.InstalledModules
+                .Where(m => m.CompanyId == tenant.CompanyId && m.IsInstalled)
+                .Select(m => m.ModuleId)
+                .ToListAsync(ct);
+
+            var installedSet = installedIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var addonsDirCfg = cfg["Plugins:AddonsDirectory"] ?? "../../../addons";
+            var primaryDir = Path.IsPathRooted(addonsDirCfg)
+                ? addonsDirCfg
+                : Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, addonsDirCfg));
+            var extraDir = cfg["Plugins:ExtraAddonsDirectory"];
+            var dirs = string.IsNullOrWhiteSpace(extraDir) ? new[] { primaryDir } : new[] { primaryDir, extraDir };
+            var addonManifests = PluginRegistry.DiscoverAddonManifests(dirs);
+
+            return Results.Ok(ErpModuleCatalog.GetCatalog(lic, reg.PrimePluginLoaded, installedSet, addonManifests));
+        }).RequireAuthorization();
+
+        app.MapPost("/api/apps/{moduleId}/install", async (
+            string moduleId,
+            ITenantContext tenant,
+            IConfiguration cfg,
+            ILicenseService lic,
+            PluginRegistry reg,
+            SakaDbContext db,
+            CancellationToken ct) =>
+        {
+            var addonsDirCfg = cfg["Plugins:AddonsDirectory"] ?? "../../../addons";
+            var primaryDir = Path.IsPathRooted(addonsDirCfg)
+                ? addonsDirCfg
+                : Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, addonsDirCfg));
+            var extraDir = cfg["Plugins:ExtraAddonsDirectory"];
+            var dirs = string.IsNullOrWhiteSpace(extraDir) ? new[] { primaryDir } : new[] { primaryDir, extraDir };
+            var addonManifests = PluginRegistry.DiscoverAddonManifests(dirs);
+
+            var existingSet = (await db.InstalledModules
+                .Where(m => m.CompanyId == tenant.CompanyId && m.IsInstalled)
+                .Select(m => m.ModuleId)
+                .ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var catalog = ErpModuleCatalog.GetCatalog(lic, reg.PrimePluginLoaded, existingSet, addonManifests);
+            var target = catalog.FirstOrDefault(a => string.Equals(a.Id, moduleId, StringComparison.OrdinalIgnoreCase));
+            if (target is null)
+                return Results.NotFound(new { error = $"Modul '{moduleId}' tidak ditemukan di katalog SAKA Apps." });
+
+            if (target.Edition == "PRIME" && (!reg.PrimePluginLoaded || !lic.IsFeatureEnabled(target.FeatureCode)))
+            {
+                return Results.Json(new
+                {
+                    error = "PRIME_LICENSE_REQUIRED",
+                    featureCode = target.FeatureCode,
+                    message = $"Modul '{target.Name}' termasuk SAKA Prime (Enterprise). Aktifkan plugin Prime & lisensi saka-prime.lic untuk menginstal."
+                }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            // Install target + Core dependencies automatically just like Odoo Apps
+            var toInstall = new List<string>();
+            foreach (var dep in target.Dependencies)
+            {
+                if (!existingSet.Contains(dep))
+                    toInstall.Add(dep);
+            }
+            toInstall.Add(target.Id);
+
+            foreach (var id in toInstall.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var rec = await db.InstalledModules.FirstOrDefaultAsync(m => m.CompanyId == tenant.CompanyId && m.ModuleId == id, ct);
+                if (rec is null)
+                {
+                    db.InstalledModules.Add(new InstalledModule
+                    {
+                        CompanyId = tenant.CompanyId,
+                        ModuleId = id,
+                        IsInstalled = true,
+                        Version = target.Version,
+                        InstalledBy = tenant.UserId
+                    });
+                }
+                else
+                {
+                    rec.IsInstalled = true;
+                    rec.InstalledAt = DateTimeOffset.UtcNow;
+                    rec.InstalledBy = tenant.UserId;
+                }
+            }
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                CompanyId = tenant.CompanyId,
+                UserId = tenant.UserId,
+                Action = "MODULE_INSTALLED",
+                EntityName = "InstalledModule",
+                EntityId = target.Id,
+                Detail = $"Installed {target.Name} ({string.Join(", ", toInstall)})"
+            });
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = $"Modul '{target.Name}' berhasil diinstal.", installedModules = toInstall });
+        }).RequireAuthorization().WithMetadata(new RequiresPermissionAttribute("apps.manage"));
+
+        app.MapPost("/api/apps/{moduleId}/uninstall", async (
+            string moduleId,
+            ITenantContext tenant,
+            SakaDbContext db,
+            CancellationToken ct) =>
+        {
+            if (moduleId is "addons" or "settings")
+                return Results.BadRequest(new { error = $"Modul sistem '{moduleId}' tidak dapat di-uninstall." });
+
+            var rec = await db.InstalledModules.FirstOrDefaultAsync(m => m.CompanyId == tenant.CompanyId && m.ModuleId == moduleId, ct);
+            if (rec is null || !rec.IsInstalled)
+                return Results.BadRequest(new { error = $"Modul '{moduleId}' sedang tidak terinstal." });
+
+            rec.IsInstalled = false;
+            db.AuditLogs.Add(new AuditLog
+            {
+                CompanyId = tenant.CompanyId,
+                UserId = tenant.UserId,
+                Action = "MODULE_UNINSTALLED",
+                EntityName = "InstalledModule",
+                EntityId = moduleId,
+                Detail = $"Uninstalled module {moduleId}"
+            });
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { message = $"Modul '{moduleId}' berhasil di-uninstall." });
+        }).RequireAuthorization().WithMetadata(new RequiresPermissionAttribute("apps.manage"));
+
+        app.MapGet("/api/system/debug-info", async (string? level, ITenantContext tenant, ILicenseService lic, PluginRegistry reg, SakaDbContext db, IConfiguration cfg, CancellationToken ct) =>
+        {
+            if (!tenant.HasPermission("debug.read"))
+                return Results.Forbid();
+
+            var debugLevel = string.IsNullOrWhiteSpace(level) ? "1" : level.Trim().ToLowerInvariant();
+            var dbProviderName = cfg["Database:Provider"] ?? "Sqlite";
+
+            var models = new[]
+            {
+                new { model = "identity.companies", clrType = nameof(Company), rows = await db.Companies.CountAsync(ct) },
+                new { model = "identity.users", clrType = nameof(User), rows = await db.Users.CountAsync(ct) },
+                new { model = "identity.installed_modules", clrType = nameof(InstalledModule), rows = await db.InstalledModules.CountAsync(m => m.CompanyId == tenant.CompanyId && m.IsInstalled, ct) },
+                new { model = "inventory.items", clrType = nameof(Item), rows = await db.Items.CountAsync(i => i.CompanyId == tenant.CompanyId, ct) },
+                new { model = "inventory.stock_balances", clrType = nameof(StockBalance), rows = await db.StockBalances.CountAsync(s => s.CompanyId == tenant.CompanyId, ct) },
+                new { model = "inventory.stock_ledgers", clrType = nameof(StockLedger), rows = await db.StockLedgers.CountAsync(l => l.CompanyId == tenant.CompanyId, ct) },
+                new { model = "commercial.sales_orders", clrType = nameof(SalesOrder), rows = await db.SalesOrders.CountAsync(s => s.CompanyId == tenant.CompanyId, ct) },
+                new { model = "commercial.purchase_orders", clrType = nameof(PurchaseOrder), rows = await db.PurchaseOrders.CountAsync(p => p.CompanyId == tenant.CompanyId, ct) },
+                new { model = "accounting.journal_entries", clrType = nameof(Saka.Modules.Accounting.Domain.JournalEntry), rows = await db.JournalEntries.CountAsync(j => j.CompanyId == tenant.CompanyId, ct) },
+                new { model = "commercial.invoices", clrType = nameof(Invoice), rows = await db.Invoices.CountAsync(i => i.CompanyId == tenant.CompanyId, ct) }
+            };
+
+            var assemblies = reg.Modules.Select(m => new
+            {
+                m.Id,
+                m.Name,
+                edition = m.RequiredEdition.ToString().ToUpperInvariant(),
+                assembly = m.GetType().Assembly.GetName().Name,
+                version = m.GetType().Assembly.GetName().Version?.ToString() ?? "1.0.0"
+            }).ToList();
+
+            var wwwrootAssets = new List<string>();
+            var assetsDir = Path.Combine(app.Environment.WebRootPath ?? "", "assets");
+            if (Directory.Exists(assetsDir))
+                wwwrootAssets.AddRange(Directory.GetFiles(assetsDir).Select(Path.GetFileName)!);
+
+            return Results.Ok(new
+            {
+                debugLevel,
+                environment = app.Environment.EnvironmentName,
+                edition = lic.CurrentEdition.ToString().ToUpperInvariant(),
+                dbProvider = dbProviderName,
+                activeCompanyId = tenant.CompanyId,
+                activeUserRole = tenant.Role,
+                primePluginLoaded = reg.PrimePluginLoaded,
+                models,
+                assemblies,
+                webAssets = wwwrootAssets
+            });
         }).RequireAuthorization();
 
         app.MapGet("/api/dashboard/summary", async (ITenantContext tenant, SakaDbContext db, ILicenseService lic, CancellationToken ct) =>

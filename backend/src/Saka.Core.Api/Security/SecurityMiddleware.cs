@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Saka.SharedKernel.Licensing;
+using Saka.SharedKernel.Modules;
 using Saka.SharedKernel.Security;
 
 namespace Saka.Core.Api.Security;
@@ -41,7 +42,9 @@ public sealed class HttpTenantContext : ITenantContext
     public bool HasPermission(string permission)
     {
         if (!IsAuthenticated) return false;
-        if (string.Equals(Role, "ADMIN", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
+            return true;
         var perms = Permissions;
         return perms.Contains("*") || perms.Contains(permission);
     }
@@ -72,13 +75,37 @@ public sealed class SakaSecurityGateMiddleware
 
     public SakaSecurityGateMiddleware(RequestDelegate next) => _next = next;
 
-    public async Task InvokeAsync(HttpContext context, ITenantContext tenant, ILicenseService licenseService)
+    public async Task InvokeAsync(
+        HttpContext context,
+        ITenantContext tenant,
+        ILicenseService licenseService,
+        IModuleStateService moduleStateService)
     {
         var endpoint = context.GetEndpoint();
         if (endpoint is null)
         {
             await _next(context);
             return;
+        }
+
+        // 0. Server-side Installed Module Enforcement (Install/Uninstall state)
+        var modAttrs = endpoint.Metadata.GetOrderedMetadata<RequiresInstalledModuleAttribute>();
+        if (modAttrs.Count > 0 && tenant.IsAuthenticated && tenant.CompanyId != Guid.Empty)
+        {
+            foreach (var attr in modAttrs)
+            {
+                if (!await moduleStateService.IsModuleInstalledAsync(tenant.CompanyId, attr.ModuleId, context.RequestAborted))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        error = "MODULE_NOT_INSTALLED",
+                        moduleId = attr.ModuleId,
+                        message = $"Modul '{attr.ModuleId}' belum terpasang atau telah di-uninstall. Instal ulang melalui SAKA Apps Store."
+                    });
+                    return;
+                }
+            }
         }
 
         // 1. Server-side Edition Enforcement (SAKA Prime RSA License Gate)

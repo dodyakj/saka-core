@@ -12,6 +12,7 @@ public sealed class SakaDbContext : DbContext
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<User> Users => Set<User>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<InstalledModule> InstalledModules => Set<InstalledModule>();
 
     // Inventory
     public DbSet<Item> Items => Set<Item>();
@@ -68,6 +69,13 @@ public sealed class SakaDbContext : DbContext
         {
             b.ToTable("audit_logs", Schema("identity"));
             b.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<InstalledModule>(b =>
+        {
+            b.ToTable("installed_modules", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.ModuleId }).IsUnique();
         });
 
         // Inventory

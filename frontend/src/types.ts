@@ -1,3 +1,5 @@
+export type DebugLevel = 'off' | '1' | 'assets' | 'tests';
+
 export interface LoginResponse {
   accessToken: string;
   expiresInSeconds: number;
@@ -6,6 +8,7 @@ export interface LoginResponse {
     email: string;
     fullName: string;
     role: string;
+    isSuperAdmin?: boolean;
     companyId: string;
     companyCode: string;
     companyName: string;
@@ -24,6 +27,11 @@ export interface ErpAppDescriptor {
   odooEquivalent: string;
   isFreeInCore: boolean;
   isActive: boolean;
+  isInstalled: boolean;
+  isSystemCore: boolean;
+  version: string;
+  author: string;
+  dependencies: string[];
   route: string;
 }
 
@@ -36,6 +44,58 @@ export interface DashboardSummary {
   purchaseCount: number;
   postedJournals: number;
   itemCount: number;
+}
+
+export interface AccountingDashboardDto {
+  salesJournal: {
+    toValidate: number;
+    unpaidCount: number;
+    unpaidAmount: number;
+    lateCount: number;
+    series: { label: string; value: number }[];
+  };
+  purchaseJournal: {
+    toValidate: number;
+    toPayCount: number;
+    toPayAmount: number;
+    series: { label: string; value: number }[];
+  };
+  bankJournal: {
+    balance: number;
+    lastStatement: number;
+    toReconcile: number;
+    series: { label: string; value: number }[];
+  };
+  miscJournal: {
+    draftEntries: number;
+    postedEntries: number;
+    inventoryValue: number;
+  };
+}
+
+export interface BalanceSheetDto {
+  asOfDate: string;
+  draftJournalsCount: number;
+  assets: {
+    bankAndCash: number;
+    receivables: number;
+    inventory: number;
+    totalCurrentAssets: number;
+    fixedAssets: number;
+    totalAssets: number;
+  };
+  liabilities: {
+    payables: number;
+    taxesPayable: number;
+    totalCurrentLiabilities: number;
+    totalLiabilities: number;
+  };
+  equity: {
+    equityCapital: number;
+    currentYearEarnings: number;
+    totalEquity: number;
+  };
+  totalLiabilitiesAndEquity: number;
 }
 
 export interface Partner {
@@ -224,4 +284,39 @@ export interface SecurityPolicyDto {
   hardeningControls: string[];
   inScopeCveCategories: string[];
   nonQualifyingCategories: string[];
+}
+
+export interface AdminOverviewDto {
+  isSuperAdmin: boolean;
+  companies: {
+    id: string;
+    code: string;
+    name: string;
+    taxId?: string;
+    baseCurrency: string;
+    edition: string;
+  }[];
+  users: {
+    id: string;
+    companyId: string;
+    email: string;
+    fullName: string;
+    role: string;
+    permissionsCsv: string;
+    isActive: boolean;
+  }[];
+  installedModulesCount: number;
+}
+
+export interface DebugInfoDto {
+  debugLevel: string;
+  environment: string;
+  edition: string;
+  dbProvider: string;
+  activeCompanyId: string;
+  activeUserRole: string;
+  primePluginLoaded: boolean;
+  models: { model: string; clrType: string; rows: number }[];
+  assemblies: { id: string; name: string; edition: string; assembly: string; version: string }[];
+  webAssets: string[];
 }

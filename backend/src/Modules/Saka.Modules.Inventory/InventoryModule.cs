@@ -25,7 +25,10 @@ public sealed class InventoryModule : ISakaModule
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/inventory").RequireAuthorization().WithTags("Inventory");
+        var group = endpoints.MapGroup("/api/inventory")
+            .RequireAuthorization()
+            .WithMetadata(new RequiresInstalledModuleAttribute("inventory"))
+            .WithTags("Inventory");
 
         group.MapGet("/warehouses", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {

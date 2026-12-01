@@ -28,7 +28,10 @@ public sealed class CommercialModule : ISakaModule
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         // === PARTNERS / CRM ===
-        var partnersGroup = endpoints.MapGroup("/api/partners").RequireAuthorization().WithTags("Commercial");
+        var partnersGroup = endpoints.MapGroup("/api/partners")
+            .RequireAuthorization()
+            .WithMetadata(new RequiresInstalledModuleAttribute("crm"))
+            .WithTags("Commercial");
 
         partnersGroup.MapGet("/", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
@@ -62,7 +65,10 @@ public sealed class CommercialModule : ISakaModule
         }).WithMetadata(new RequiresPermissionAttribute("partners.write"));
 
         // === SALES (FREE IN CORE) ===
-        var salesGroup = endpoints.MapGroup("/api/sales").RequireAuthorization().WithTags("Sales");
+        var salesGroup = endpoints.MapGroup("/api/sales")
+            .RequireAuthorization()
+            .WithMetadata(new RequiresInstalledModuleAttribute("sales"))
+            .WithTags("Sales");
 
         salesGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
@@ -229,7 +235,10 @@ public sealed class CommercialModule : ISakaModule
         }).WithMetadata(new RequiresPermissionAttribute("sales.delivery.post"));
 
         // === PURCHASE (FREE IN CORE) ===
-        var purchaseGroup = endpoints.MapGroup("/api/purchase").RequireAuthorization().WithTags("Purchase");
+        var purchaseGroup = endpoints.MapGroup("/api/purchase")
+            .RequireAuthorization()
+            .WithMetadata(new RequiresInstalledModuleAttribute("purchase"))
+            .WithTags("Purchase");
 
         purchaseGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {

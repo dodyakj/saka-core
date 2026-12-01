@@ -9,14 +9,89 @@ public static class DatabaseSeeder
     public static readonly Guid DefaultCompanyId = Guid.Parse("01930000-0000-7000-8000-000000000001");
     public static readonly Guid SecondCompanyId = Guid.Parse("01930000-0000-7000-8000-000000000002");
 
+    private static readonly string[] DefaultInstalledModules =
+    [
+        "sales",
+        "purchase",
+        "inventory",
+        "accounting",
+        "crm",
+        "addons",
+        "settings"
+    ];
+
     public static async Task SeedAsync(SakaDbContext db, CancellationToken ct = default)
     {
         await db.Database.EnsureCreatedAsync(ct);
 
-        if (await db.Companies.AnyAsync(ct))
-            return;
+        if (db.Database.IsSqlite())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "installed_modules" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_installed_modules" PRIMARY KEY,
+                    "CompanyId" TEXT NOT NULL,
+                    "ModuleId" TEXT NOT NULL,
+                    "IsInstalled" INTEGER NOT NULL,
+                    "Version" TEXT NOT NULL,
+                    "InstalledBy" TEXT NULL,
+                    "InstalledAt" INTEGER NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_installed_modules_CompanyId_ModuleId"
+                ON "installed_modules" ("CompanyId", "ModuleId");
+                """, ct);
+        }
 
-        // 1. Companies & Branches
+        if (!await db.Companies.AnyAsync(ct))
+        {
+            await SeedInitialDataAsync(db, ct);
+        }
+
+        // Idempotent ensure SuperAdmin user exists even on upgraded local DBs
+        if (!await db.Users.AnyAsync(u => u.Email == "superadmin@saka.local", ct))
+        {
+            var branch1Id = await db.Branches
+                .Where(b => b.CompanyId == DefaultCompanyId)
+                .Select(b => b.Id)
+                .FirstOrDefaultAsync(ct);
+
+            db.Users.Add(new User
+            {
+                Id = Guid.Parse("01930000-0000-7000-8000-000000000100"),
+                CompanyId = DefaultCompanyId,
+                DefaultBranchId = branch1Id == Guid.Empty ? Guid.Parse("01930000-0000-7000-8000-000000000011") : branch1Id,
+                Email = "superadmin@saka.local",
+                FullName = "Super Administrator (Platform Root)",
+                Role = "SUPERADMIN",
+                PermissionsCsv = "*",
+                PasswordHash = SakaPasswordHasher.HashPassword("SuperAdmin@Saka2026!")
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Idempotent ensure default installed_modules exist per company
+        var companyIds = await db.Companies.Select(c => c.Id).ToListAsync(ct);
+        foreach (var compId in companyIds)
+        {
+            bool hasAny = await db.InstalledModules.AnyAsync(m => m.CompanyId == compId, ct);
+            if (!hasAny)
+            {
+                foreach (var modId in DefaultInstalledModules)
+                {
+                    db.InstalledModules.Add(new InstalledModule
+                    {
+                        CompanyId = compId,
+                        ModuleId = modId,
+                        IsInstalled = true,
+                        Version = "1.0.0"
+                    });
+                }
+            }
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task SeedInitialDataAsync(SakaDbContext db, CancellationToken ct)
+    {
         var company1 = new Company
         {
             Id = DefaultCompanyId,
@@ -58,10 +133,21 @@ public static class DatabaseSeeder
         db.Companies.AddRange(company1, company2);
         db.Branches.AddRange(branch1, branch2);
 
-        // 2. Users (PBKDF2-SHA512 hashed)
         const string adminPerms = "*";
         const string salesPerms = "sales.order.read,sales.order.write,sales.delivery.post,inventory.stock.read,partners.read,partners.write,accounting.journal.read";
         const string purchasePerms = "purchase.order.read,purchase.order.write,purchase.receipt.post,inventory.stock.read,partners.read,partners.write,accounting.journal.read";
+
+        var superAdminUser = new User
+        {
+            Id = Guid.Parse("01930000-0000-7000-8000-000000000100"),
+            CompanyId = company1.Id,
+            DefaultBranchId = branch1.Id,
+            Email = "superadmin@saka.local",
+            FullName = "Super Administrator (Platform Root)",
+            Role = "SUPERADMIN",
+            PermissionsCsv = adminPerms,
+            PasswordHash = SakaPasswordHasher.HashPassword("SuperAdmin@Saka2026!")
+        };
 
         var adminUser = new User
         {
@@ -111,9 +197,8 @@ public static class DatabaseSeeder
             PasswordHash = SakaPasswordHasher.HashPassword("Sby@Saka2026!")
         };
 
-        db.Users.AddRange(adminUser, salesUser, purchaseUser, company2User);
+        db.Users.AddRange(superAdminUser, adminUser, salesUser, purchaseUser, company2User);
 
-        // 3. Chart of Accounts (Company 1)
         var coaCash = new ChartOfAccount { Id = Guid.Parse("01930000-0000-7000-8000-000000000201"), CompanyId = company1.Id, Code = "1101-01", Name = "Kas & Bank Operasional", AccountType = "ASSET", IsReconcilable = true };
         var coaAr = new ChartOfAccount { Id = Guid.Parse("01930000-0000-7000-8000-000000000202"), CompanyId = company1.Id, Code = "1103-01", Name = "Piutang Usaha", AccountType = "ASSET", IsReconcilable = true };
         var coaInventory = new ChartOfAccount { Id = Guid.Parse("01930000-0000-7000-8000-000000000203"), CompanyId = company1.Id, Code = "1104-01", Name = "Persediaan Barang Dagang", AccountType = "ASSET" };
@@ -125,7 +210,6 @@ public static class DatabaseSeeder
 
         db.ChartOfAccounts.AddRange(coaCash, coaAr, coaInventory, coaAp, coaTaxOut, coaEquity, coaSales, coaCogs);
 
-        // 4. Warehouses & Items
         var whMain = new Warehouse
         {
             Id = Guid.Parse("01930000-0000-7000-8000-000000000301"),
@@ -180,10 +264,11 @@ public static class DatabaseSeeder
         };
         db.Items.AddRange(itemLaptop, itemMonitor, itemRouter);
 
-        var sb1 = new StockBalance(company1.Id, whMain.Id, itemLaptop.Id, 25m, 11_500_000m);
-        var sb2 = new StockBalance(company1.Id, whMain.Id, itemMonitor.Id, 40m, 3_200_000m);
-        var sb3 = new StockBalance(company1.Id, whMain.Id, itemRouter.Id, 18m, 1_800_000m);
-        db.StockBalances.AddRange(sb1, sb2, sb3);
+        db.StockBalances.AddRange(
+            new StockBalance(company1.Id, whMain.Id, itemLaptop.Id, 25m, 11_500_000m),
+            new StockBalance(company1.Id, whMain.Id, itemMonitor.Id, 40m, 3_200_000m),
+            new StockBalance(company1.Id, whMain.Id, itemRouter.Id, 18m, 1_800_000m)
+        );
 
         db.StockLedgers.AddRange(
             new StockLedger { CompanyId = company1.Id, WarehouseId = whMain.Id, ItemId = itemLaptop.Id, ReferenceType = "OPENING_BALANCE", ReferenceNo = "INIT-2026", QtyIn = 25m, UnitCost = 11_500_000m, BalanceQty = 25m },
@@ -191,7 +276,6 @@ public static class DatabaseSeeder
             new StockLedger { CompanyId = company1.Id, WarehouseId = whMain.Id, ItemId = itemRouter.Id, ReferenceType = "OPENING_BALANCE", ReferenceNo = "INIT-2026", QtyIn = 18m, UnitCost = 1_800_000m, BalanceQty = 18m }
         );
 
-        // 5. Partners (Customers & Suppliers)
         var custNusantara = new Partner
         {
             Id = Guid.Parse("01930000-0000-7000-8000-000000000501"),
@@ -218,8 +302,10 @@ public static class DatabaseSeeder
         };
         db.Partners.AddRange(custNusantara, suppBintang);
 
-        // 6. Opening Journal Entry
+        // Opening Balance Journals (Inventory + Bank Cash + Capital + Historical Invoice)
         decimal openingInvValue = (25m * 11_500_000m) + (40m * 3_200_000m) + (18m * 1_800_000m);
+        decimal openingCashValue = 250_000_000m;
+
         var openingJournal = new JournalEntry(
             company1.Id,
             branch1.Id,
@@ -227,14 +313,61 @@ public static class DatabaseSeeder
             new DateOnly(2026, 12, 1),
             "INIT-2026",
             adminUser.Id,
-            "Saldo Awal Persediaan & Modal"
+            "Saldo Awal Kas, Persediaan & Modal Disetor"
         );
+        openingJournal.AddLine(coaCash.Id, openingCashValue, 0m, "Saldo Awal Kas & Bank");
         openingJournal.AddLine(coaInventory.Id, openingInvValue, 0m, "Saldo Awal Persediaan");
-        openingJournal.AddLine(coaEquity.Id, 0m, openingInvValue, "Modal Awal Persediaan");
+        openingJournal.AddLine(coaEquity.Id, 0m, openingCashValue + openingInvValue, "Modal Awal Disetor");
         openingJournal.Post();
-        db.JournalEntries.Add(openingJournal);
 
-        // 7. Sample Sales Order & Delivery Order (Ready to post or inspect)
+        var arSeedJournal = new JournalEntry(
+            company1.Id,
+            branch1.Id,
+            "JRN-INV-2026-0000",
+            new DateOnly(2026, 11, 25),
+            "INV/2026/11/0098",
+            adminUser.Id,
+            "Faktur Penjualan PT Nusantara Abadi (Piutang)"
+        );
+        arSeedJournal.AddLine(coaAr.Id, 49_950_000m, 0m, "Piutang INV/2026/11/0098");
+        arSeedJournal.AddLine(coaSales.Id, 0m, 45_000_000m, "Pendapatan Penjualan");
+        arSeedJournal.AddLine(coaTaxOut.Id, 0m, 4_950_000m, "PPN Keluaran 11%");
+        arSeedJournal.Post();
+
+        db.JournalEntries.AddRange(openingJournal, arSeedJournal);
+
+        db.Invoices.AddRange(
+            new Invoice
+            {
+                CompanyId = company1.Id,
+                BranchId = branch1.Id,
+                PartnerId = custNusantara.Id,
+                InvoiceType = "OUT_INVOICE",
+                InvoiceNumber = "INV/2026/11/0098",
+                InvoiceDate = new DateOnly(2026, 11, 25),
+                DueDate = new DateOnly(2026, 12, 25),
+                Subtotal = 45_000_000m,
+                TaxAmount = 4_950_000m,
+                GrandTotal = 49_950_000m,
+                Status = "POSTED",
+                JournalEntryId = arSeedJournal.Id
+            },
+            new Invoice
+            {
+                CompanyId = company1.Id,
+                BranchId = branch1.Id,
+                PartnerId = suppBintang.Id,
+                InvoiceType = "IN_INVOICE",
+                InvoiceNumber = "BILL/2026/11/0041",
+                InvoiceDate = new DateOnly(2026, 11, 28),
+                DueDate = new DateOnly(2026, 12, 12),
+                Subtotal = 18_000_000m,
+                TaxAmount = 1_980_000m,
+                GrandTotal = 19_980_000m,
+                Status = "DRAFT"
+            }
+        );
+
         var so1 = new SalesOrder
         {
             Id = Guid.Parse("01930000-0000-7000-8000-000000000601"),
@@ -274,7 +407,6 @@ public static class DatabaseSeeder
         db.SalesOrders.Add(so1);
         db.DeliveryOrders.Add(do1);
 
-        // 8. Sample Purchase Order & Draft Goods Receipt
         var po1 = new PurchaseOrder
         {
             Id = Guid.Parse("01930000-0000-7000-8000-000000000801"),

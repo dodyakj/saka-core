@@ -104,7 +104,7 @@ export const PurchaseView: React.FC<Props> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-xs text-slate-500">Home &gt; Pembelian &gt; Purchase Orders &amp; Goods Receipt</div>
-          <h2 className="text-xl font-bold text-slate-900">Modul Pembelian (SAKA Core — Gratis)</h2>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Modul Pembelian (SAKA Core — Gratis)</h2>
         </div>
         <div className="flex items-center gap-2">
           {!creating && selected && (
@@ -113,7 +113,7 @@ export const PurchaseView: React.FC<Props> = ({
               className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 ${
                 splitView
                   ? 'bg-amber-50 border-amber-400 text-amber-800'
-                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                  : 'bg-white dark:bg-[#262933] border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
               }`}
             >
               <SplitSquareHorizontal className="w-4 h-4" />
@@ -131,9 +131,9 @@ export const PurchaseView: React.FC<Props> = ({
       </div>
 
       {creating ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-            <h3 className="font-bold text-base text-slate-900">Purchase Order Baru</h3>
+        <div className="bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 p-6 shadow-xs space-y-5">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700/80">
+            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Purchase Order Baru</h3>
             <button
               onClick={handleCreatePo}
               disabled={busy}
@@ -145,11 +145,11 @@ export const PurchaseView: React.FC<Props> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Supplier</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Supplier</label>
               <select
                 value={partnerId}
                 onChange={(e) => setPartnerId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm dark:bg-[#1b1d24] dark:text-slate-100"
               >
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -159,11 +159,11 @@ export const PurchaseView: React.FC<Props> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Gudang Tujuan</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Gudang Tujuan</label>
               <select
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm dark:bg-[#1b1d24] dark:text-slate-100"
               >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -174,8 +174,8 @@ export const PurchaseView: React.FC<Props> = ({
             </div>
           </div>
 
-          <table className="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
-            <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
+          <table className="w-full text-xs border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+            <thead className="bg-slate-50 dark:bg-[#1f222b] text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80">
               <tr>
                 <th className="px-3 py-2.5 text-left">Produk / SKU</th>
                 <th className="px-3 py-2.5 text-right w-28">Qty</th>
@@ -184,7 +184,7 @@ export const PurchaseView: React.FC<Props> = ({
                 <th className="px-3 py-2.5 w-10"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
               {gridLines.map((line, idx) => (
                 <tr key={idx}>
                   <td className="px-3 py-2">
@@ -200,7 +200,7 @@ export const PurchaseView: React.FC<Props> = ({
                           )
                         );
                       }}
-                      className="w-full px-2 py-1.5 border border-slate-300 rounded"
+                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded"
                     >
                       {items.map((it) => (
                         <option key={it.id} value={it.id}>
@@ -219,7 +219,7 @@ export const PurchaseView: React.FC<Props> = ({
                           prev.map((r, i) => (i === idx ? { ...r, qty: Number(e.target.value) || 0 } : r))
                         )
                       }
-                      className="w-full px-2 py-1.5 border border-slate-300 rounded text-right font-mono tabular-nums"
+                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-right font-mono tabular-nums dark:bg-[#1b1d24] dark:text-slate-100"
                     />
                   </td>
                   <td className="px-3 py-2">
@@ -234,7 +234,7 @@ export const PurchaseView: React.FC<Props> = ({
                           )
                         )
                       }
-                      className="w-full px-2 py-1.5 border border-slate-300 rounded text-right font-mono tabular-nums"
+                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-right font-mono tabular-nums dark:bg-[#1b1d24] dark:text-slate-100"
                     />
                   </td>
                   <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold">
@@ -264,7 +264,7 @@ export const PurchaseView: React.FC<Props> = ({
                 { itemId: items[0]?.id ?? '', qty: 5, unitAmount: items[0]?.standardCost ?? 0 }
               ])
             }
-            className="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 text-xs text-slate-600 font-medium"
+            className="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-400 font-medium"
           >
             + Tambah Baris Item
           </button>
@@ -272,27 +272,27 @@ export const PurchaseView: React.FC<Props> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {!splitView && (
-            <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+            <div className="lg:col-span-4 bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden shadow-xs">
+              <div className="px-4 py-3 bg-slate-50 dark:bg-[#1f222b] border-b border-slate-200 dark:border-slate-700/80 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Daftar Purchase Order ({orders.length})
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-100 dark:divide-slate-700/50">
                 {orders.map((ord) => (
                   <button
                     key={ord.id}
                     onClick={() => setSelectedId(ord.id)}
                     className={`w-full px-4 py-3 text-left ${
-                      selected?.id === ord.id ? 'bg-blue-50/80 border-l-4 border-l-blue-600' : 'hover:bg-slate-50'
+                      selected?.id === ord.id ? 'bg-blue-50/80 dark:bg-indigo-950/50 border-l-4 border-l-blue-600' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-slate-900">{ord.orderNumber}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">
+                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">{ord.orderNumber}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 dark:text-slate-300">
                         {ord.status}
                       </span>
                     </div>
-                    <div className="text-xs text-slate-700 mt-1">{ord.partnerName}</div>
-                    <div className="text-right font-mono tabular-nums text-xs font-semibold text-slate-900 mt-1">
+                    <div className="text-xs text-slate-700 dark:text-slate-300 mt-1">{ord.partnerName}</div>
+                    <div className="text-right font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100 mt-1">
                       Rp {formatIDR(ord.grandTotal)}
                     </div>
                   </button>
@@ -311,7 +311,7 @@ export const PurchaseView: React.FC<Props> = ({
                   </div>
                   <span className="text-[10px] font-mono bg-slate-700 px-2 py-0.5 rounded">PDF PREVIEW</span>
                 </div>
-                <div className="bg-white text-slate-900 rounded-lg p-5 font-mono text-[11px] space-y-3 shadow-inner">
+                <div className="bg-white dark:bg-[#262933] text-slate-900 dark:text-slate-100 rounded-lg p-5 font-mono text-[11px] space-y-3 shadow-inner">
                   <div className="flex justify-between border-b pb-2">
                     <div>
                       <div className="font-bold text-sm">{selected.partnerName}</div>
@@ -343,14 +343,14 @@ export const PurchaseView: React.FC<Props> = ({
             </div>
           )}
 
-          <div className={`${splitView ? 'lg:col-span-7' : 'lg:col-span-8'} bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden`}>
+          <div className={`${splitView ? 'lg:col-span-7' : 'lg:col-span-8'} bg-white dark:bg-[#262933] rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-xs overflow-hidden`}>
             {selected ? (
               <div>
-                <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
+                <div className="p-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#1f222b]">
                   <div>
-                    <h3 className="text-lg font-bold font-mono text-slate-900">#{selected.orderNumber}</h3>
+                    <h3 className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100">#{selected.orderNumber}</h3>
                     <p className="text-xs text-slate-500 mt-1">
-                      Supplier: <strong className="text-slate-800">{selected.partnerName}</strong> • Status:{' '}
+                      Supplier: <strong className="text-slate-800 dark:text-slate-200">{selected.partnerName}</strong> • Status:{' '}
                       <strong>{selected.status}</strong>
                     </p>
                   </div>
@@ -377,8 +377,8 @@ export const PurchaseView: React.FC<Props> = ({
                 </div>
 
                 <div className="p-5">
-                  <table className="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
-                    <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
+                  <table className="w-full text-xs border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+                    <thead className="bg-slate-50 dark:bg-[#1f222b] text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-700/80">
                       <tr>
                         <th className="px-3 py-2.5 text-left">SKU</th>
                         <th className="px-3 py-2.5 text-left">Nama Barang</th>
@@ -387,7 +387,7 @@ export const PurchaseView: React.FC<Props> = ({
                         <th className="px-3 py-2.5 text-right">Subtotal</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
                       {selected.lines.map((l) => (
                         <tr key={l.id}>
                           <td className="px-3 py-2.5 font-mono font-semibold text-blue-700">{l.sku}</td>
@@ -407,16 +407,16 @@ export const PurchaseView: React.FC<Props> = ({
                   </table>
 
                   <div className="mt-4 flex justify-end">
-                    <div className="w-full max-w-xs space-y-1.5 text-xs bg-slate-50 p-4 rounded-lg border border-slate-200">
-                      <div className="flex justify-between text-slate-600">
+                    <div className="w-full max-w-xs space-y-1.5 text-xs bg-slate-50 dark:bg-[#1f222b] p-4 rounded-lg border border-slate-200 dark:border-slate-700/80">
+                      <div className="flex justify-between text-slate-600 dark:text-slate-400">
                         <span>Subtotal</span>
                         <span className="font-mono tabular-nums">Rp {formatIDR(selected.subtotal)}</span>
                       </div>
-                      <div className="flex justify-between text-slate-600">
+                      <div className="flex justify-between text-slate-600 dark:text-slate-400">
                         <span>PPN Masukan (11%)</span>
                         <span className="font-mono tabular-nums">Rp {formatIDR(selected.taxAmount)}</span>
                       </div>
-                      <div className="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-200">
+                      <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-slate-100 pt-2 border-t border-slate-200 dark:border-slate-700/80">
                         <span>GRAND TOTAL</span>
                         <span className="font-mono tabular-nums text-blue-700">Rp {formatIDR(selected.grandTotal)}</span>
                       </div>

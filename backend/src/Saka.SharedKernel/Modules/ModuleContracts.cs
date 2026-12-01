@@ -16,6 +16,18 @@ public interface ISakaModule
     void MapEndpoints(IEndpointRouteBuilder endpoints);
 }
 
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
+public sealed class RequiresInstalledModuleAttribute : Attribute
+{
+    public string ModuleId { get; }
+    public RequiresInstalledModuleAttribute(string moduleId) => ModuleId = moduleId;
+}
+
+public interface IModuleStateService
+{
+    Task<bool> IsModuleInstalledAsync(Guid companyId, string moduleId, CancellationToken ct = default);
+}
+
 public sealed class AddonManifest
 {
     [JsonPropertyName("id")]
@@ -68,44 +80,132 @@ public sealed record ErpAppDescriptor(
     string OdooEquivalent,
     bool IsFreeInCore,
     bool IsActive,
+    bool IsInstalled,
+    bool IsSystemCore,
+    string Version,
+    string Author,
+    IReadOnlyList<string> Dependencies,
     string Route
 );
 
 public static class ErpModuleCatalog
 {
-    public static IReadOnlyList<ErpAppDescriptor> GetCatalog(ILicenseService licenseService, bool primePluginLoaded)
+    public static readonly IReadOnlyList<(
+        string Id,
+        string Name,
+        string Category,
+        string Edition,
+        string FeatureCode,
+        string Description,
+        string OdooEquivalent,
+        bool IsSystemCore,
+        string Version,
+        string Author,
+        string[] Dependencies,
+        string Route
+    )> Definitions =
+    [
+        // === SAKA CORE (GRATIS / OPEN EDITION — SETARA ODOO CE) ===
+        ("sales", "Sales", "Sales", "CORE", "CORE_SALES",
+            "Quotation, Sales Order (SO), Surat Jalan (DO), dan Faktur Penjualan.", "Odoo Sales (CE)",
+            false, "1.0.0", "SAKA Core Team", ["crm", "inventory"], "/sales"),
+        ("purchase", "Purchase", "Supply Chain", "CORE", "CORE_PURCHASE",
+            "RFQ, Purchase Order (PO), Penerimaan Barang (GR), dan Vendor Bill.", "Odoo Purchase (CE)",
+            false, "1.0.0", "SAKA Core Team", ["inventory"], "/purchase"),
+        ("inventory", "Inventory", "Supply Chain", "CORE", "CORE_INVENTORY",
+            "Multi-Gudang, saldo real-time (RowVersion), dan Immutable Stock Ledger.", "Odoo Inventory (CE)",
+            false, "1.0.0", "SAKA Core Team", [], "/inventory"),
+        ("accounting", "Accounting", "Finance", "CORE", "CORE_ACCOUNTING",
+            "Accounting Dashboard, Balance Sheet, COA, Jurnal Umum, dan Auto-Jurnal HPP.", "Odoo Invoicing / Accounting (CE)",
+            false, "1.0.0", "SAKA Core Team", [], "/accounting"),
+        ("crm", "CRM & Contacts", "Sales", "CORE", "CORE_CRM",
+            "Pipeline pelanggan, manajemen kontak Pelanggan & Supplier, Credit Limit.", "Odoo CRM / Contacts (CE)",
+            false, "1.0.0", "SAKA Core Team", [], "/partners"),
+        ("pos-basic", "Point of Sale", "Sales", "CORE", "CORE_POS",
+            "Kasir retail terintegrasi stok gudang real-time dan cetak struk thermal.", "Odoo POS (CE)",
+            false, "1.0.0", "SAKA Community", ["sales", "inventory"], "/pos"),
+        ("project", "Project & Discuss", "Productivity", "CORE", "CORE_PROJECT",
+            "Manajemen tugas proyek, papan kanban tugas, dan catatan kolaborasi internal.", "Odoo Project / Discuss (CE)",
+            false, "1.0.0", "SAKA Community", [], "/project"),
+        ("employees", "Employees", "Human Resources", "CORE", "CORE_HR",
+            "Direktori karyawan, departemen, jabatan, dan pengelolaan cuti dasar.", "Odoo Employees (CE)",
+            false, "1.0.0", "SAKA Community", [], "/employees"),
+        ("addons", "SAKA Apps", "Productivity", "CORE", "CORE_ADDONS",
+            "SAKA Apps Store untuk install, uninstall, dan upgrade modul Core, Community & Prime.", "Odoo Apps (CE)",
+            true, "1.0.0", "SAKA Platform", [], "/addons"),
+        ("settings", "Settings & SuperAdmin", "Platform", "CORE", "CORE_SETTINGS",
+            "Kelola perusahaan, pengguna, hak akses SuperAdmin, lisensi RSA, dan Kebijakan CVE.", "Odoo Settings (CE)",
+            true, "1.0.0", "SAKA Platform", [], "/settings"),
+
+        // === SAKA PRIME (ENTERPRISE EDITION — SETARA ODOO EE) ===
+        ("mrp", "Manufacturing (MRP II)", "Supply Chain", "PRIME", "MRP_II",
+            "BOM bertingkat, Work Order, Shop Floor, Quality Control, & Maintenance.", "Odoo Manufacturing / PLM (EE)",
+            false, "2.0.0", "SAKA Enterprise", ["inventory"], "/prime/mrp"),
+        ("consolidation", "Multi-Company Consolidation", "Finance", "PRIME", "CONSOLIDATION",
+            "Konsolidasi laporan keuangan lintas entitas PT, eliminasi intercompany, & aset tetap.", "Odoo Full Accounting (EE)",
+            false, "2.0.0", "SAKA Enterprise", ["accounting"], "/prime/consolidation"),
+        ("studio", "SAKA Studio", "Productivity", "PRIME", "SAKA_STUDIO",
+            "Pembuat custom field, form, dan otomasi workflow tanpa coding dari browser.", "Odoo Studio (EE)",
+            false, "2.0.0", "SAKA Enterprise", [], "/prime/studio"),
+        ("insight", "SAKA Insight (BI & AI)", "Productivity", "PRIME", "SAKA_INSIGHT",
+            "Spreadsheet BI, demand forecasting berbasis AI, dan analitik eksekutif.", "Odoo Spreadsheet BI & AI (EE)",
+            false, "2.0.0", "SAKA Enterprise", ["sales", "inventory"], "/prime/insight"),
+        ("indonesia-pack", "Coretax E-Faktur & Bank H2H", "Indonesia Pack", "PRIME", "ID_TAX_BANK",
+            "Integrasi Coretax DJP & rekonsiliasi mutasi bank otomatis.", "Odoo Enterprise Localization (EE)",
+            false, "2.0.0", "SAKA Enterprise", ["accounting"], "/prime/connectors"),
+        ("helpdesk-sign", "Helpdesk, Documents & Sign", "Productivity", "PRIME", "HELPDESK_SIGN",
+            "Tiket layanan pelanggan, OCR dokumen faktur, tanda tangan digital, & Subscriptions.", "Odoo Helpdesk / Documents / Sign (EE)",
+            false, "2.0.0", "SAKA Enterprise", ["crm"], "/prime/services")
+    ];
+
+    public static IReadOnlyList<ErpAppDescriptor> GetCatalog(
+        ILicenseService licenseService,
+        bool primePluginLoaded,
+        IReadOnlySet<string> installedModuleIds,
+        IEnumerable<AddonManifest>? extraAddons = null)
     {
-        bool IsPrimeActive(string feature) => primePluginLoaded && licenseService.IsFeatureEnabled(feature);
+        bool IsPrimeUnlocked(string feature) => primePluginLoaded && licenseService.IsFeatureEnabled(feature);
 
-        return
-        [
-            // === SAKA CORE (GRATIS / SETARA ODOO COMMUNITY) ===
-            new("sales", "Sales", "Penjualan", "CORE", "CORE_SALES",
-                "Quotation, Sales Order (SO), Surat Jalan (DO), dan Faktur Penjualan.", "Odoo Sales (CE)", true, true, "/sales"),
-            new("purchase", "Purchase", "Rantai Pasok", "CORE", "CORE_PURCHASE",
-                "RFQ, Purchase Order (PO), Penerimaan Barang (GR), dan Vendor Bill.", "Odoo Purchase (CE)", true, true, "/purchase"),
-            new("inventory", "Inventory & Gudang", "Rantai Pasok", "CORE", "CORE_INVENTORY",
-                "Multi-Gudang, saldo real-time (RowVersion), dan Immutable Stock Ledger.", "Odoo Inventory (CE)", true, true, "/inventory"),
-            new("accounting", "Invoicing & Basic Accounting", "Keuangan", "CORE", "CORE_ACCOUNTING",
-                "Chart of Accounts, Jurnal Umum seimbang, Buku Besar, dan Auto-Jurnal HPP.", "Odoo Invoicing (CE)", true, true, "/accounting"),
-            new("crm", "CRM & Partners", "Penjualan", "CORE", "CORE_CRM",
-                "Manajemen Pelanggan, Supplier, Credit Limit, dan Termin Pembayaran.", "Odoo CRM / Contacts (CE)", true, true, "/partners"),
-            new("addons", "SAKA App Store", "Produktivitas", "CORE", "CORE_ADDONS",
-                "Manajer modul komunitas, manifest saka-addon.json, dan aktivasi SAKA Prime.", "Odoo Apps (CE)", true, true, "/addons"),
+        var result = Definitions.Select(d =>
+        {
+            bool isCore = d.Edition == "CORE";
+            bool isActive = isCore || IsPrimeUnlocked(d.FeatureCode);
+            bool isInstalled = d.IsSystemCore || installedModuleIds.Contains(d.Id);
+            return new ErpAppDescriptor(
+                d.Id, d.Name, d.Category, d.Edition, d.FeatureCode, d.Description,
+                d.OdooEquivalent, isCore, isActive, isInstalled, d.IsSystemCore,
+                d.Version, d.Author, d.Dependencies, d.Route);
+        }).ToList();
 
-            // === SAKA PRIME (ENTERPRISE / SETARA ODOO ENTERPRISE) ===
-            new("mrp", "Manufacturing (MRP II)", "Rantai Pasok", "PRIME", "MRP_II",
-                "BOM bertingkat, Work Order, Shop Floor, Quality Control, & Maintenance.", "Odoo Manufacturing / PLM / Quality (EE)", false, IsPrimeActive("MRP_II"), "/prime/mrp"),
-            new("consolidation", "Multi-Company Consolidation", "Keuangan", "PRIME", "CONSOLIDATION",
-                "Konsolidasi laporan keuangan lintas entitas PT, eliminasi intercompany, & aset tetap.", "Odoo Full Accounting (EE)", false, IsPrimeActive("CONSOLIDATION"), "/prime/consolidation"),
-            new("studio", "SAKA Studio", "Produktivitas", "PRIME", "SAKA_STUDIO",
-                "Pembuat custom field, form, dan otomasi workflow tanpa coding dari browser.", "Odoo Studio (EE)", false, IsPrimeActive("SAKA_STUDIO"), "/prime/studio"),
-            new("insight", "SAKA Insight (BI & AI)", "Produktivitas", "PRIME", "SAKA_INSIGHT",
-                "Spreadsheet BI, demand forecasting berbasis AI, dan analitik eksekutif.", "Odoo Spreadsheet BI & AI (EE)", false, IsPrimeActive("SAKA_INSIGHT"), "/prime/insight"),
-            new("indonesia-pack", "E-Faktur Coretax & Bank H2H", "Keuangan", "PRIME", "ID_TAX_BANK",
-                "Integrasi Coretax DJP, rekonsiliasi mutasi bank otomatis, & Payroll/BPJS.", "Odoo Enterprise Localization (EE)", false, IsPrimeActive("ID_TAX_BANK"), "/prime/connectors"),
-            new("helpdesk-sign", "Helpdesk, Documents & Sign", "Layanan", "PRIME", "HELPDESK_SIGN",
-                "Tiket layanan pelanggan, OCR dokumen faktur, tanda tangan digital, & Subscriptions.", "Odoo Helpdesk / Documents / Sign (EE)", false, IsPrimeActive("HELPDESK_SIGN"), "/prime/services")
-        ];
+        if (extraAddons is not null)
+        {
+            foreach (var addon in extraAddons)
+            {
+                if (result.Any(r => string.Equals(r.Id, addon.Id, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                bool isCore = !string.Equals(addon.RequiredEdition, "PRIME", StringComparison.OrdinalIgnoreCase);
+                bool isActive = isCore || (primePluginLoaded && licenseService.CurrentEdition == SakaEdition.Prime);
+                bool isInstalled = installedModuleIds.Contains(addon.Id);
+                result.Add(new ErpAppDescriptor(
+                    addon.Id,
+                    addon.Name,
+                    addon.Category,
+                    isCore ? "CORE" : "PRIME",
+                    isCore ? $"ADDON_{addon.Id.ToUpperInvariant()}" : "ID_TAX_BANK",
+                    addon.Description,
+                    $"Add-on ({addon.License})",
+                    isCore,
+                    isActive,
+                    isInstalled,
+                    false,
+                    addon.Version,
+                    string.IsNullOrWhiteSpace(addon.Author) ? "SAKA Addon" : addon.Author,
+                    addon.Dependencies,
+                    "/addons"
+                ));
+            }
+        }
+
+        return result;
     }
 }
