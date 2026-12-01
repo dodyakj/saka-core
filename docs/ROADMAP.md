@@ -15,11 +15,13 @@ Urutan prioritas: **P1** = inti ERP (wajib untuk rilis 1.0) · **P2** = operasio
 - [x] Apps Store: install / uninstall modul
 - [x] Database Manager `/web/database/manager` (create, backup, duplicate, select), master password via `.env`
 - [x] Developer mode `?debug=1`, field inspector
-- [~] **P1** View engine seragam ala Odoo — List & Kanban selesai (`OdooViewEngine.tsx`); Calendar, Pivot, Graph belum
+- [~] **P1** View engine seragam ala Odoo — List, Kanban, Pivot (heatmap, drill-down, CSV) & Graph (bar/line/pie) selesai; Calendar belum
 - [x] **P1** Control panel: search facet, filter, group by, pager, view switcher, seleksi + actions, export
 - [ ] **P1** Favorites tersimpan per user (server-side)
 - [ ] **P1** Breadcrumb & New / Save / Discard / Action (archive, duplicate, delete, export, import)
 - [ ] **P1** Chatter di setiap dokumen: log note, kirim pesan, followers, activity
+- [x] **P1** Attachments (`ir.attachment`): MinIO/S3 via `SAKA_MINIO_*`, fallback filestore lokal; di form SO, PO, Invoice
+- [ ] **P1** Field relasional ala Odoo (many2one/one2many/many2many) yang bisa diklik ke record tujuan + model framework C#
 - [ ] **P1** Import / export CSV-XLSX di semua list view
 - [ ] **P1** Record rules (multi-company, own documents)
 - [ ] **P2** Activities & scheduled actions (cron)
@@ -27,7 +29,7 @@ Urutan prioritas: **P1** = inti ERP (wajib untuk rilis 1.0) · **P2** = operasio
 - [ ] **P2** Multi-currency & kurs
 - [ ] **P2** Multi-language (ID / EN)
 - [ ] **P2** Email keluar/masuk (template, mail alias)
-- [ ] **P2** Report engine PDF (QWeb-like) untuk semua dokumen
+- [~] **P2** Report engine (QWeb-like, cetak/Save as PDF dari browser): SO/Quotation, PO/RFQ, Invoice/Bill, Journal Entry + Print daftar di semua list view; PDF server-side belum
 - [ ] **P3** Portal pelanggan/vendor
 
 ---
@@ -219,6 +221,8 @@ Urutan prioritas: **P1** = inti ERP (wajib untuk rilis 1.0) · **P2** = operasio
 
 - [x] Tanya laporan ERP live (sales, stok, invoice, audit)
 - [x] Laporan keuangan YTD: pendapatan, laba, kas
+- [x] Provider LLM yang bisa diatur: OpenRouter (default `openrouter/free`), OpenAI, Anthropic, custom OpenAI-compatible; API key terenkripsi
+- [x] Fallback rule-based bila model tidak tersedia
 - [ ] Grafik dalam jawaban, ekspor PDF/Excel
 - [ ] Riwayat percakapan
 - [ ] Aksi dari chat (buat quotation, cek stok) dengan konfirmasi

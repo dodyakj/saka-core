@@ -16,8 +16,12 @@ import {
   DeleteOutlined,
   FileTextOutlined,
   PlusOutlined,
-  TruckOutlined
+  TruckOutlined,
+  PrinterOutlined
 } from '@ant-design/icons';
+import { printDocuments } from '../printReport';
+import { AttachmentsButton } from './AttachmentsButton';
+import { salesOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
 import { OdooListView } from './OdooViewEngine';
@@ -429,6 +433,7 @@ export const SalesView: React.FC<Props> = ({
       <OdooListView<SalesOrderDto>
         key={subTab}
         viewId="sales-orders"
+        printDoc={salesOrderDoc}
         title={subTab === 'to-invoice' ? 'Orders to Invoice' : 'Quotations & Orders'}
         records={orders}
         rowKey={(o) => o.id}
@@ -550,6 +555,14 @@ export const SalesView: React.FC<Props> = ({
               onSaveNow={() => void flushSave(false)}
               onDiscard={handleDiscard}
             />
+          )}
+          {inFormView && selected && (
+            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => printDocuments([salesOrderDoc(selected)])}>
+              Print
+            </Button>
+          )}
+          {inFormView && selected && (
+            <AttachmentsButton token={token} model="sale.order" resId={selected.id} title={selected.orderNumber} onMessage={onMessage} />
           )}
           {debugLevel !== 'off' && (
             <Tag color="geekblue" className="font-mono text-[10px]">

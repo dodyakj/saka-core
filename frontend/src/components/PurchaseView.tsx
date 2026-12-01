@@ -16,8 +16,12 @@ import {
   DeleteOutlined,
   InboxOutlined,
   PlusOutlined,
-  SplitCellsOutlined
+  SplitCellsOutlined,
+  PrinterOutlined
 } from '@ant-design/icons';
+import { printDocuments } from '../printReport';
+import { AttachmentsButton } from './AttachmentsButton';
+import { purchaseOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
 import { OdooListView } from './OdooViewEngine';
@@ -410,6 +414,7 @@ export const PurchaseView: React.FC<Props> = ({
     return (
       <OdooListView<PurchaseOrderDto>
         viewId="purchase-orders"
+        printDoc={purchaseOrderDoc}
         title="Requests for Quotation"
         records={orders}
         rowKey={(o) => o.id}
@@ -507,6 +512,14 @@ export const PurchaseView: React.FC<Props> = ({
               onSaveNow={() => void flushSave(false)}
               onDiscard={handleDiscard}
             />
+          )}
+          {inFormView && selected && (
+            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => printDocuments([purchaseOrderDoc(selected)])}>
+              Print
+            </Button>
+          )}
+          {inFormView && selected && (
+            <AttachmentsButton token={token} model="purchase.order" resId={selected.id} title={selected.orderNumber} onMessage={onMessage} />
           )}
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: purchase.order (commercial.purchase_orders)</Tag>}
         </Space>

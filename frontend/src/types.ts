@@ -369,6 +369,9 @@ export interface AiChatResponse {
   metrics: AiMetricCard[];
   tables: AiTablePayload[];
   suggestedFollowUps: string[];
+  source?: 'llm' | 'rules';
+  provider?: string;
+  model?: string;
 }
 
 export interface AiChatMessage {

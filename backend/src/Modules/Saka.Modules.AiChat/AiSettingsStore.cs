@@ -1,0 +1,179 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Hosting;
+
+namespace Saka.Modules.AiChat;
+
+/// <summary>Payload from the AI Settings form. ApiKey null/empty = keep the stored key.</summary>
+public sealed record AiSettingsInput(
+    string Provider,
+    string? BaseUrl,
+    string? Model,
+    string? ApiKey,
+    double? Temperature,
+    int? MaxTokens,
+    string? SystemPrompt,
+    bool? ClearApiKey = null);
+
+public sealed record AiSettings(
+    string Provider,
+    string BaseUrl,
+    string Model,
+    double Temperature,
+    int MaxTokens,
+    string? SystemPrompt,
+    string? ApiKeyProtected,
+    string? ApiKeyHint,
+    DateTime? UpdatedAt,
+    string Source)
+{
+    public bool IsUsable(string? apiKey) =>
+        Provider != "disabled" && !string.IsNullOrWhiteSpace(Model) && !string.IsNullOrWhiteSpace(BaseUrl) &&
+        (Provider == "custom" || !string.IsNullOrWhiteSpace(apiKey));
+}
+
+/// <summary>
+/// Per-company AI provider settings stored in App_Data/ai/{companyId}.json.
+/// API key is encrypted with ASP.NET Data Protection and never returned to clients.
+/// Falls back to SAKA_AI_* environment variables (.env) when no file exists.
+/// </summary>
+public sealed class AiSettingsStore
+{
+    public static readonly Dictionary<string, (string BaseUrl, string Model, string Label)> Providers = new()
+    {
+        ["openrouter"] = ("https://openrouter.ai/api/v1", "openrouter/free", "OpenRouter"),
+        ["openai"] = ("https://api.openai.com/v1", "", "OpenAI"),
+        ["anthropic"] = ("https://api.anthropic.com/v1", "claude-sonnet-5-5", "Anthropic (Claude)"),
+        ["custom"] = ("http://localhost:11434/v1", "", "Custom OpenAI-compatible (Ollama, LM Studio, vLLM, Groq...)"),
+        ["disabled"] = ("", "", "Nonaktif (jawaban rule-based)")
+    };
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    private readonly string _dir;
+    private readonly IDataProtector _protector;
+    private readonly object _lock = new();
+
+    public AiSettingsStore(IHostEnvironment env, IDataProtectionProvider dp)
+    {
+        _dir = Path.Combine(env.ContentRootPath, "App_Data", "ai");
+        _protector = dp.CreateProtector("Saka.AiChat.ApiKey.v1");
+    }
+
+    private string PathFor(Guid companyId) => Path.Combine(_dir, $"{companyId:N}.json");
+
+    public AiSettings Get(Guid companyId)
+    {
+        var path = PathFor(companyId);
+        if (File.Exists(path))
+        {
+            try
+            {
+                var s = JsonSerializer.Deserialize<AiSettings>(File.ReadAllText(path));
+                if (s is not null) return s with { Source = "settings" };
+            }
+            catch (JsonException) { /* fall through to env */ }
+        }
+
+        var provider = (Environment.GetEnvironmentVariable("SAKA_AI_PROVIDER") ?? "").Trim().ToLowerInvariant();
+        var envKey = Environment.GetEnvironmentVariable("SAKA_AI_API_KEY");
+        if (string.IsNullOrEmpty(provider))
+            provider = string.IsNullOrWhiteSpace(envKey) ? "disabled" : "openrouter";
+        if (!Providers.ContainsKey(provider)) provider = "disabled";
+        var def = Providers[provider];
+        return new AiSettings(
+            provider,
+            Environment.GetEnvironmentVariable("SAKA_AI_BASE_URL") is { Length: > 0 } b ? b : def.BaseUrl,
+            Environment.GetEnvironmentVariable("SAKA_AI_MODEL") is { Length: > 0 } m ? m : def.Model,
+            0.2, 1200, null, null,
+            string.IsNullOrWhiteSpace(envKey) ? null : Hint(envKey),
+            null,
+            string.IsNullOrWhiteSpace(envKey) && provider == "disabled" ? "default" : "env");
+    }
+
+    public string? GetApiKey(Guid companyId)
+    {
+        var s = Get(companyId);
+        if (s.Source == "settings")
+        {
+            if (string.IsNullOrEmpty(s.ApiKeyProtected)) return null;
+            try { return _protector.Unprotect(s.ApiKeyProtected); }
+            catch (System.Security.Cryptography.CryptographicException) { return null; }
+        }
+        return Environment.GetEnvironmentVariable("SAKA_AI_API_KEY");
+    }
+
+    public static string? Validate(AiSettingsInput input)
+    {
+        if (!Providers.ContainsKey(input.Provider ?? "")) return "Provider tidak dikenal.";
+        if (input.Provider != "disabled")
+        {
+            var url = string.IsNullOrWhiteSpace(input.BaseUrl) ? Providers[input.Provider].BaseUrl : input.BaseUrl;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != "https" && u.Scheme != "http"))
+                return "Base URL tidak valid.";
+        }
+        if (input.Temperature is < 0 or > 2) return "Temperature harus 0 – 2.";
+        if (input.MaxTokens is < 64 or > 32000) return "Max tokens harus 64 – 32000.";
+        if (input.SystemPrompt?.Length > 4000) return "Instruksi tambahan maks 4000 karakter.";
+        if (input.ApiKey?.Length > 500) return "API key terlalu panjang.";
+        return null;
+    }
+
+    /// <summary>Merge form input over stored settings (without saving) — used by Test & model list.</summary>
+    public (AiSettings Settings, string? ApiKey) Resolve(Guid companyId, AiSettingsInput input)
+    {
+        var current = Get(companyId);
+        var def = Providers.GetValueOrDefault(input.Provider ?? "", Providers["openrouter"]);
+        var key = !string.IsNullOrWhiteSpace(input.ApiKey) ? input.ApiKey.Trim()
+            : input.ClearApiKey == true ? null
+            : GetApiKey(companyId);
+        var s = current with
+        {
+            Provider = input.Provider ?? current.Provider,
+            BaseUrl = string.IsNullOrWhiteSpace(input.BaseUrl) ? def.BaseUrl : input.BaseUrl.Trim().TrimEnd('/'),
+            Model = string.IsNullOrWhiteSpace(input.Model) ? def.Model : input.Model.Trim(),
+            Temperature = input.Temperature ?? current.Temperature,
+            MaxTokens = input.MaxTokens ?? current.MaxTokens,
+            SystemPrompt = input.SystemPrompt
+        };
+        return (s, key);
+    }
+
+    public AiSettings Save(Guid companyId, AiSettingsInput input)
+    {
+        var (s, key) = Resolve(companyId, input);
+        var saved = s with
+        {
+            ApiKeyProtected = string.IsNullOrWhiteSpace(key) ? null : _protector.Protect(key),
+            ApiKeyHint = string.IsNullOrWhiteSpace(key) ? null : Hint(key),
+            UpdatedAt = DateTime.UtcNow,
+            Source = "settings"
+        };
+        lock (_lock)
+        {
+            Directory.CreateDirectory(_dir);
+            var path = PathFor(companyId);
+            File.WriteAllText(path, JsonSerializer.Serialize(saved, Json));
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        return saved;
+    }
+
+    public object ToView(AiSettings s) => new
+    {
+        provider = s.Provider,
+        baseUrl = s.BaseUrl,
+        model = s.Model,
+        temperature = s.Temperature,
+        maxTokens = s.MaxTokens,
+        systemPrompt = s.SystemPrompt,
+        hasApiKey = s.ApiKeyHint is not null,
+        apiKeyHint = s.ApiKeyHint,
+        updatedAt = s.UpdatedAt,
+        source = s.Source,
+        providers = Providers.Select(p => new { id = p.Key, label = p.Value.Label, baseUrl = p.Value.BaseUrl, defaultModel = p.Value.Model })
+    };
+
+    private static string Hint(string key) =>
+        key.Length <= 8 ? "••••" : $"{key[..Math.Min(6, key.Length / 3)]}••••{key[^4..]}";
+}

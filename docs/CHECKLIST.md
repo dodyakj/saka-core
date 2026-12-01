@@ -36,7 +36,13 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | **View engine Odoo** (`OdooViewEngine.tsx`): search facet + autocomplete, Filters (OR dalam grup, AND antar grup), Group By bertingkat + subtotal, Favorites, pager, List ⇄ Kanban, sort kolom, seleksi + Actions, export CSV aman, kolom opsional | ✅ | ✅ | ⬜ | 🟡 |
 | View engine dipakai di Sales, Purchase, Inventory (Products & Moves), Invoicing (Invoices, Bills, Journals, COA), Contacts | ✅ | ✅ | ⬜ | 🟡 |
 | Invoicing: klik Journal → drawer detail, klik akun COA → General Ledger | ✅ | ✅ | ⬜ | 🟡 |
-| View engine: Calendar, Pivot, Graph, Activity | ⬜ | ⬜ | ⬜ | ⬜ |
+| View engine: Pivot (measure, baris/kolom, flip, heatmap, drill-down ke list, CSV) & Graph (bar/stacked, line, pie, klik → drill-down) | ✅ | ✅ | ⬜ | 🟡 |
+| View engine: Calendar, Activity | ⬜ | ⬜ | ⬜ | ⬜ |
+| Print: dokumen SO/Quotation, PO/RFQ, Invoice/Bill, Journal Entry (A4, multi-record) + Print daftar (filter & grup) | ✅ | ✅ | ⬜ | 🟡 |
+| Attachments: upload drag-drop, list, download, hapus; MinIO (`SAKA_MINIO_*`) atau filestore lokal `/tmp/saka-filestore` | ✅ | 🟡 lokal diuji, MinIO belum | ⬜ | 🟡 |
+| AI Chat: fix 500 (ORDER BY decimal di SQLite), setting provider/model/API key (OpenRouter free default, OpenAI, Anthropic, custom), test koneksi, riwayat percakapan, fallback rule-based | ✅ | ✅ | ⬜ | 🟡 butuh restart backend |
+| Home: ikon ramping, label saat hover, drag-drop urutan (animasi geser, tersimpan per browser) | ✅ | ✅ | ⬜ | ✅ |
+| Field relasional (many2one/one2many/many2many) bisa diklik + model framework C# ala Odoo | ⬜ | ⬜ | ⬜ | ⬜ |
 | Simpan Favorites ke server (per user) | ⬜ | ⬜ | ⬜ | ⬜ |
 | Responsif mobile | ⬜ | ⬜ | ⬜ | ⬜ |
 | Code-splitting bundle (1,78 MB → < 500 KB/chunk) | ⬜ | ⬜ | ⬜ | ⬜ |

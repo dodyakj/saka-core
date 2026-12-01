@@ -1,8 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, Dropdown, Empty, Popconfirm, Tag, Tooltip } from 'antd';
+import { Button, Checkbox, Dropdown, Empty, Popconfirm, Select, Tag, Tooltip } from 'antd';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip as ChartTooltip,
+  XAxis,
+  YAxis
+} from 'recharts';
+import { PrintDoc, printDocuments, printListReport } from '../printReport';
 import {
   AppstoreOutlined,
+  PrinterOutlined,
+  AreaChartOutlined,
+  BarChartOutlined,
   BarsOutlined,
+  LineChartOutlined,
+  PieChartOutlined,
+  SwapOutlined,
+  TableOutlined,
   CaretDownOutlined,
   CaretRightOutlined,
   CloseOutlined,
@@ -27,7 +50,12 @@ import {
  * + Kanban view (grouped columns). Client-side over a record array.
  * ------------------------------------------------------------------ */
 
-export type ViewMode = 'list' | 'kanban';
+export type ViewMode = 'list' | 'kanban' | 'pivot' | 'graph';
+type GraphType = 'bar' | 'line' | 'pie';
+const COUNT = '__count';
+const CHART_COLORS = ['#00A1FF', '#714B67', '#13DEB9', '#FFAE1F', '#FA896B', '#5D87FF', '#8E6CEF', '#49BEFF', '#E85D9E', '#7ACB5B'];
+const compactNum = (n: number) =>
+  Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(1)}M` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}jt` : Math.abs(n) >= 1e3 ? `${(n / 1e3).toFixed(0)}rb` : String(n);
 
 export interface OdooColumn<T> {
   key: string;
@@ -94,6 +122,8 @@ export interface OdooListViewProps<T> {
   newLabel?: string;
   actions?: OdooAction<T>[];
   extraButtons?: React.ReactNode;
+  /** Business-document template for Print action (Odoo report). */
+  printDoc?: (r: T) => PrintDoc;
   debugTag?: React.ReactNode;
   pageSize?: number;
   /** Disable row animation on very large lists. */
@@ -103,7 +133,9 @@ export interface OdooListViewProps<T> {
 type Facet =
   | { type: 'search'; field: string; label: string; values: string[] }
   | { type: 'filter'; group: string; keys: string[] }
-  | { type: 'groupby'; keys: string[] };
+  | { type: 'groupby'; keys: string[] }
+  /** Drill-down from a pivot cell / graph bar: group-by key = value conditions. */
+  | { type: 'drill'; conds: [string, string][] };
 
 const csvCell = (v: unknown) => {
   let s = v === null || v === undefined ? '' : String(v);
@@ -114,7 +146,7 @@ const csvCell = (v: unknown) => {
 
 const readStoredView = (id: string, fallback: ViewMode): ViewMode => {
   const v = localStorage.getItem(`saka_view_${id}`);
-  return v === 'list' || v === 'kanban' ? v : fallback;
+  return v === 'list' || v === 'kanban' || v === 'pivot' || v === 'graph' ? v : fallback;
 };
 
 export function OdooListView<T>(props: OdooListViewProps<T>) {
@@ -135,12 +167,23 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     newLabel = 'New',
     actions = [],
     extraButtons,
+    printDoc,
     debugTag,
     pageSize = 80,
     emptyText = 'Belum ada data. Klik New untuk membuat record pertama.'
   } = props;
 
-  const [view, setView] = useState<ViewMode>(() => (kanbanCard ? readStoredView(viewId, defaultView) : 'list'));
+  const analytic = groupBys.length > 0;
+  const [view, setView] = useState<ViewMode>(() => {
+    const v = readStoredView(viewId, defaultView);
+    if (v === 'kanban' && !kanbanCard) return 'list';
+    if ((v === 'pivot' || v === 'graph') && !analytic) return 'list';
+    return v;
+  });
+  const [pivotRow, setPivotRow] = useState<string | undefined>(undefined);
+  const [pivotCol, setPivotCol] = useState<string | undefined>(undefined);
+  const [measure, setMeasure] = useState<string | undefined>(undefined);
+  const [graphType, setGraphType] = useState<GraphType>('bar');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeSearchIdx, setActiveSearchIdx] = useState(0);
@@ -163,8 +206,8 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (kanbanCard) localStorage.setItem(`saka_view_${viewId}`, view);
-  }, [view, viewId, kanbanCard]);
+    localStorage.setItem(`saka_view_${viewId}`, view);
+  }, [view, viewId]);
 
   // tutup dropdown saat klik di luar
   useEffect(() => {
@@ -201,11 +244,16 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
         } else if (f.type === 'filter') {
           const preds = filters.filter((x) => f.keys.includes(x.key));
           if (preds.length && !preds.some((p) => p.predicate(r))) return false;
+        } else if (f.type === 'drill') {
+          for (const [k, v] of f.conds) {
+            const g = groupBys.find((x) => x.key === k);
+            if (g && (g.value(r) || 'None') !== v) return false;
+          }
         }
       }
       return true;
     });
-  }, [records, facets, searchFields, filters]);
+  }, [records, facets, searchFields, filters, groupBys]);
 
   const sorted = useMemo(() => {
     if (!sort) return filtered;
@@ -267,6 +315,12 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     if (f.type === 'search') return { icon: <SearchOutlined />, label: f.label, text: f.values.join(' or ') };
     if (f.type === 'filter')
       return { icon: <FilterOutlined />, label: '', text: f.keys.map((k) => filters.find((x) => x.key === k)?.label ?? k).join(' or ') };
+    if (f.type === 'drill')
+      return {
+        icon: <FilterOutlined />,
+        label: '',
+        text: f.conds.map(([k, v]) => `${groupBys.find((x) => x.key === k)?.label ?? k}: ${v}`).join(' & ')
+      };
     return { icon: <GroupOutlined />, label: '', text: f.keys.map((k) => groupBys.find((x) => x.key === k)?.label ?? k).join(' > ') };
   };
 
@@ -349,6 +403,40 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     a.download = `${viewId}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const printList = () => {
+    const cols = visibleCols.filter((c) => c.value);
+    const cellText = (r: T, c: OdooColumn<T>) => {
+      const v = c.value!(r);
+      if (typeof v === 'number' && c.formatSum) {
+        const f = c.formatSum(v);
+        return typeof f === 'string' ? f : v.toLocaleString('id-ID');
+      }
+      return typeof v === 'number' ? v.toLocaleString('id-ID') : String(v ?? '');
+    };
+    const sumText = (rows: T[]) =>
+      cols.map((c, i) => {
+        if (i === 0 || !c.sum) return '';
+        const n = sumOf(rows, c);
+        const f = c.formatSum?.(n);
+        return typeof f === 'string' ? f : n.toLocaleString('id-ID');
+      });
+    const firstGroup = activeGroupKeys[0] ? groupBys.find((g) => g.key === activeGroupKeys[0]) : undefined;
+    const groupsForPrint = firstGroup
+      ? [...sorted.reduce((m, r) => m.set(firstGroup.value(r) || 'None', [...(m.get(firstGroup.value(r) || 'None') ?? []), r]), new Map<string, T[]>())].map(
+          ([label, rows]) => ({ label, rows: rows.map((r) => cols.map((c) => cellText(r, c))), subtotal: sumText(rows) })
+        )
+      : undefined;
+    const totals = cols.some((c) => c.sum) ? ['Total', ...sumText(sorted).slice(1)] : undefined;
+    printListReport({
+      title,
+      filters: facets.map((f) => facetText(f).text),
+      columns: cols.map((c) => ({ title: c.title, align: c.align })),
+      rows: groupsForPrint ? undefined : sorted.map((r) => cols.map((c) => cellText(r, c))),
+      groups: groupsForPrint,
+      totals
+    });
   };
 
   const filterGroups = useMemo(() => {
@@ -443,6 +531,179 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
     return [...map.entries()];
   }, [sorted, kanbanGroupDef]);
 
+  // ---- pivot / graph model (shared, like Odoo) ----
+  const measures = columns.filter((c) => c.sum && c.value);
+  const measureKey = measure ?? sumCols[0]?.key ?? measures[0]?.key ?? COUNT;
+  const measureCol = measures.find((c) => c.key === measureKey);
+  const measureLabel = measureCol?.title ?? 'Count';
+  const measureOf = (rows: T[]) => (measureCol ? sumOf(rows, measureCol) : rows.length);
+  const fmtMeasure = (n: number): React.ReactNode =>
+    measureCol?.formatSum ? measureCol.formatSum(n) : n.toLocaleString('id-ID');
+  const rowDimKey = pivotRow ?? activeGroupKeys[0] ?? kanbanGroupBy ?? groupBys[0]?.key;
+  const rowDim = groupBys.find((g) => g.key === rowDimKey);
+  const colDimKey = pivotCol === undefined ? activeGroupKeys.find((k) => k !== rowDimKey) : pivotCol || undefined;
+  const colDim = colDimKey && colDimKey !== rowDimKey ? groupBys.find((g) => g.key === colDimKey) : undefined;
+  const byLabel = (a: string, b: string) => a.localeCompare(b, 'id', { numeric: true });
+
+  const pivot = (() => {
+    if (!rowDim || (view !== 'pivot' && view !== 'graph')) return null;
+    const cells = new Map<string, Map<string, T[]>>();
+    const rowMap = new Map<string, T[]>();
+    const colMap = new Map<string, T[]>();
+    sorted.forEach((r) => {
+      const rl = rowDim.value(r) || 'None';
+      rowMap.set(rl, [...(rowMap.get(rl) ?? []), r]);
+      if (colDim) {
+        const cl = colDim.value(r) || 'None';
+        colMap.set(cl, [...(colMap.get(cl) ?? []), r]);
+        const row = cells.get(rl) ?? new Map<string, T[]>();
+        row.set(cl, [...(row.get(cl) ?? []), r]);
+        cells.set(rl, row);
+      }
+    });
+    const rowLabels = [...rowMap.keys()].sort(byLabel);
+    const colLabels = [...colMap.keys()].sort(byLabel);
+    const cellVal = (rl: string, cl: string) => {
+      const rows = cells.get(rl)?.get(cl);
+      return rows ? measureOf(rows) : null;
+    };
+    let max = 0;
+    rowLabels.forEach((rl) =>
+      colDim ? colLabels.forEach((cl) => (max = Math.max(max, Math.abs(cellVal(rl, cl) ?? 0)))) : (max = Math.max(max, Math.abs(measureOf(rowMap.get(rl)!))))
+    );
+    return { rowLabels, colLabels, rowMap, colMap, cellVal, max };
+  })();
+
+  const drill = (conds: [string, string][]) => {
+    setFacets((fs) => [...fs, { type: 'drill', conds }]);
+    setView('list');
+  };
+
+  const exportPivotCsv = () => {
+    if (!pivot || !rowDim) return;
+    const head = [rowDim.label, ...(colDim ? pivot.colLabels : []), `Total ${measureLabel}`];
+    const lines = [head.map(csvCell).join(',')];
+    pivot.rowLabels.forEach((rl) =>
+      lines.push(
+        [rl, ...(colDim ? pivot.colLabels.map((cl) => pivot.cellVal(rl, cl) ?? '') : []), measureOf(pivot.rowMap.get(rl)!)]
+          .map(csvCell)
+          .join(',')
+      )
+    );
+    lines.push(['Total', ...(colDim ? pivot.colLabels.map((cl) => measureOf(pivot.colMap.get(cl)!)) : []), measureOf(sorted)].map(csvCell).join(','));
+    const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${viewId}-pivot.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const heat = (v: number | null) =>
+    v && pivot?.max ? { backgroundColor: `rgba(0,161,255,${(0.04 + 0.2 * (Math.abs(v) / pivot.max)).toFixed(3)})` } : undefined;
+
+  const dimOptions = groupBys.map((g) => ({ value: g.key, label: g.label }));
+  const analyticToolbar = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 border-b border-[#EEF2F6] dark:border-slate-700/60 text-[12px]">
+      <label className="flex items-center gap-1.5 text-[#5A6A85]">
+        Measure
+        <Select
+          size="small"
+          value={measureKey}
+          onChange={setMeasure}
+          style={{ minWidth: 130 }}
+          options={[...measures.map((m) => ({ value: m.key, label: m.title })), { value: COUNT, label: 'Count' }]}
+        />
+      </label>
+      <label className="flex items-center gap-1.5 text-[#5A6A85]">
+        {view === 'graph' && graphType !== 'pie' ? 'Sumbu X' : 'Baris'}
+        <Select size="small" value={rowDimKey} onChange={setPivotRow} style={{ minWidth: 140 }} options={dimOptions} />
+      </label>
+      {!(view === 'graph' && graphType === 'pie') && (
+        <label className="flex items-center gap-1.5 text-[#5A6A85]">
+          {view === 'graph' ? 'Seri / Stack' : 'Kolom'}
+          <Select
+            size="small"
+            value={colDim?.key ?? ''}
+            onChange={(v) => setPivotCol(v)}
+            style={{ minWidth: 140 }}
+            options={[{ value: '', label: '— Tidak ada —' }, ...dimOptions.filter((o) => o.value !== rowDimKey)]}
+          />
+        </label>
+      )}
+      {view === 'pivot' && colDim && (
+        <Tooltip title="Tukar baris & kolom">
+          <Button
+            size="small"
+            icon={<SwapOutlined />}
+            onClick={() => {
+              const r = rowDimKey;
+              setPivotRow(colDim.key);
+              setPivotCol(r);
+            }}
+          />
+        </Tooltip>
+      )}
+      {view === 'graph' && (
+        <div className="flex rounded-md border border-[#D5DDE6] dark:border-slate-600 overflow-hidden">
+          {(
+            [
+              ['bar', <BarChartOutlined key="b" />, 'Bar'],
+              ['line', <LineChartOutlined key="l" />, 'Line'],
+              ['pie', <PieChartOutlined key="p" />, 'Pie']
+            ] as [GraphType, React.ReactNode, string][]
+          ).map(([t, icon, label]) => (
+            <Tooltip key={t} title={`${label} chart`}>
+              <button
+                type="button"
+                onClick={() => setGraphType(t)}
+                className={`h-6 w-8 flex items-center justify-center transition ${
+                  graphType === t ? 'bg-[#714B67] text-white' : 'text-[#5A6A85] hover:bg-slate-500/10'
+                }`}
+              >
+                {icon}
+              </button>
+            </Tooltip>
+          ))}
+        </div>
+      )}
+      <div className="flex-1" />
+      {view === 'pivot' && (
+        <Button size="small" icon={<DownloadOutlined />} onClick={exportPivotCsv}>
+          Download CSV
+        </Button>
+      )}
+    </div>
+  );
+
+  const graphData = pivot
+    ? pivot.rowLabels.map((rl) => {
+        const d: Record<string, string | number> = { name: rl, [measureLabel]: measureOf(pivot.rowMap.get(rl)!) };
+        if (colDim) pivot.colLabels.forEach((cl) => (d[cl] = pivot.cellVal(rl, cl) ?? 0));
+        return d;
+      })
+    : [];
+  const series = colDim && pivot ? pivot.colLabels : [measureLabel];
+  const tooltipFmt = (v: unknown) => (measureCol?.formatSum ? (measureCol.formatSum(Number(v)) as React.ReactNode) : Number(v).toLocaleString('id-ID'));
+  const onChartClick = (rl?: string, cl?: string) => {
+    if (!rowDim || !rl) return;
+    const conds: [string, string][] = [[rowDim.key, rl]];
+    if (colDim && cl && cl !== measureLabel) conds.push([colDim.key, cl]);
+    drill(conds);
+  };
+
+  const viewModes: [ViewMode, React.ReactNode, string][] = [
+    ...(kanbanCard ? ([['kanban', <AppstoreOutlined key="k" />, 'Kanban']] as [ViewMode, React.ReactNode, string][]) : []),
+    ['list', <BarsOutlined key="l" />, 'List'],
+    ...(analytic
+      ? ([
+          ['pivot', <TableOutlined key="p" />, 'Pivot'],
+          ['graph', <AreaChartOutlined key="g" />, 'Graph']
+        ] as [ViewMode, React.ReactNode, string][])
+      : [])
+  ];
+
   const renderCard = (r: T, i: number) => (
     <div
       key={rowKey(r)}
@@ -470,7 +731,8 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
             trigger={['click']}
             menu={{
               items: [
-                { key: 'export', icon: <DownloadOutlined />, label: `Export semua (${total})`, onClick: () => exportCsv(sorted) }
+                { key: 'export', icon: <DownloadOutlined />, label: `Export semua (${total})`, onClick: () => exportCsv(sorted) },
+                { key: 'print-list', icon: <PrinterOutlined />, label: `Print daftar (${total})`, onClick: printList }
               ]
             }}
           >
@@ -636,6 +898,9 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
                 menu={{
                   items: [
                     { key: 'export', icon: <DownloadOutlined />, label: 'Export', onClick: () => exportCsv(selectedRows) },
+                    ...(printDoc
+                      ? [{ key: 'print', icon: <PrinterOutlined />, label: `Print (${selectedRows.length})`, onClick: () => printDocuments(selectedRows.map(printDoc)) }]
+                      : []),
                     ...actions.map((a) => ({
                       key: a.key,
                       danger: a.danger,
@@ -666,6 +931,11 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
                   Actions
                 </Button>
               </Dropdown>
+              {printDoc && (
+                <Tooltip title="Print dokumen terpilih">
+                  <Button size="small" icon={<PrinterOutlined />} onClick={() => printDocuments(selectedRows.map(printDoc))} />
+                </Tooltip>
+              )}
               <Button size="small" type="text" onClick={() => setSelected(new Set())}>
                 Unselect
               </Button>
@@ -673,36 +943,28 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
           )}
           {extraButtons}
           <span className="text-[12px] text-[#5A6A85] tabular-nums whitespace-nowrap">{pagerText}</span>
-          {!groups && (
+          {!groups && (view === 'list' || view === 'kanban') && (
             <Button.Group size="small">
               <Button icon={<LeftOutlined />} disabled={page === 0} onClick={() => setPage((p) => p - 1)} />
               <Button icon={<RightOutlined />} disabled={(page + 1) * pageSize >= total} onClick={() => setPage((p) => p + 1)} />
             </Button.Group>
           )}
-          {kanbanCard && (
+          {viewModes.length > 1 && (
             <div className="flex rounded-lg border border-[#D5DDE6] dark:border-slate-600 overflow-hidden">
-              <Tooltip title="Kanban">
-                <button
-                  type="button"
-                  onClick={() => setView('kanban')}
-                  className={`h-8 w-9 flex items-center justify-center transition ${
-                    view === 'kanban' ? 'bg-[#00A1FF] text-white' : 'text-[#5A6A85] hover:bg-slate-500/10'
-                  }`}
-                >
-                  <AppstoreOutlined />
-                </button>
-              </Tooltip>
-              <Tooltip title="List">
-                <button
-                  type="button"
-                  onClick={() => setView('list')}
-                  className={`h-8 w-9 flex items-center justify-center transition ${
-                    view === 'list' ? 'bg-[#00A1FF] text-white' : 'text-[#5A6A85] hover:bg-slate-500/10'
-                  }`}
-                >
-                  <BarsOutlined />
-                </button>
-              </Tooltip>
+              {viewModes.map(([mode, icon, label]) => (
+                <Tooltip key={mode} title={label}>
+                  <button
+                    type="button"
+                    aria-label={`${label} view`}
+                    onClick={() => setView(mode)}
+                    className={`h-8 w-9 flex items-center justify-center transition ${
+                      view === mode ? 'bg-[#00A1FF] text-white' : 'text-[#5A6A85] hover:bg-slate-500/10'
+                    }`}
+                  >
+                    {icon}
+                  </button>
+                </Tooltip>
+              ))}
             </div>
           )}
         </div>
@@ -830,6 +1092,174 @@ export function OdooListView<T>(props: OdooListViewProps<T>) {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {sorted.map((r, i) => renderCard(r, i))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================== PIVOT VIEW ===================== */}
+      {view === 'pivot' && pivot && rowDim && (
+        <div key={`pivot-${rowDimKey}-${colDim?.key ?? ''}-${measureKey}`} className="saka-page mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          {analyticToolbar}
+          {total === 0 ? (
+            <div className="py-12">
+              <Empty description="Tidak ada data untuk dianalisis." />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="odoo-pivot w-full border-collapse text-[13px]">
+                <thead>
+                  {colDim && (
+                    <tr className="bg-[#F4F7FB] dark:bg-slate-800/60">
+                      <th className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2" />
+                      <th
+                        colSpan={pivot.colLabels.length}
+                        className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-left font-semibold text-[#714B67] dark:text-purple-300"
+                      >
+                        <CaretDownOutlined className="text-[10px] mr-1" />
+                        {colDim.label}
+                      </th>
+                      <th className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2" />
+                    </tr>
+                  )}
+                  <tr className="bg-[#F4F7FB] dark:bg-slate-800/60">
+                    <th className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-left font-semibold text-[#714B67] dark:text-purple-300 min-w-[180px]">
+                      <CaretDownOutlined className="text-[10px] mr-1" />
+                      {rowDim.label}
+                    </th>
+                    {colDim &&
+                      pivot.colLabels.map((cl) => (
+                        <th key={cl} className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-right font-semibold whitespace-nowrap">
+                          {cl}
+                        </th>
+                      ))}
+                    <th className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-right font-bold whitespace-nowrap">
+                      Total · {measureLabel}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pivot.rowLabels.map((rl, ri) => {
+                    const rowTotal = measureOf(pivot.rowMap.get(rl)!);
+                    return (
+                      <tr key={rl} className="odoo-row" style={{ animationDelay: `${Math.min(ri, 20) * 20}ms` }}>
+                        <th
+                          onClick={() => drill([[rowDim.key, rl]])}
+                          className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-left font-medium cursor-pointer hover:text-[#00A1FF]"
+                        >
+                          {rl} <span className="text-[11px] text-[#5A6A85] font-normal">({pivot.rowMap.get(rl)!.length})</span>
+                        </th>
+                        {colDim &&
+                          pivot.colLabels.map((cl) => {
+                            const v = pivot.cellVal(rl, cl);
+                            return (
+                              <td
+                                key={cl}
+                                style={heat(v)}
+                                onClick={() => v !== null && drill([[rowDim.key, rl], [colDim.key, cl]])}
+                                className={`border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-right tabular-nums ${
+                                  v !== null ? 'cursor-pointer hover:outline hover:outline-1 hover:outline-[#00A1FF]' : ''
+                                }`}
+                              >
+                                {v !== null ? fmtMeasure(v) : ''}
+                              </td>
+                            );
+                          })}
+                        <td
+                          style={colDim ? undefined : heat(rowTotal)}
+                          onClick={() => drill([[rowDim.key, rl]])}
+                          className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-right tabular-nums font-semibold cursor-pointer"
+                        >
+                          {fmtMeasure(rowTotal)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-[#F4F7FB] dark:bg-slate-800/60 font-bold">
+                    <th className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-left">Total</th>
+                    {colDim &&
+                      pivot.colLabels.map((cl) => (
+                        <td key={cl} className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-right tabular-nums">
+                          {fmtMeasure(measureOf(pivot.colMap.get(cl)!))}
+                        </td>
+                      ))}
+                    <td className="border border-[#E0E6EB] dark:border-slate-700 px-3 py-2 text-right tabular-nums text-[#00A1FF]">
+                      {fmtMeasure(measureOf(sorted))}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================== GRAPH VIEW ===================== */}
+      {view === 'graph' && pivot && rowDim && (
+        <div key={`graph-${graphType}`} className="saka-page mm-card bg-white dark:bg-[#1A2537] overflow-hidden">
+          {analyticToolbar}
+          {total === 0 ? (
+            <div className="py-12">
+              <Empty description="Tidak ada data untuk dianalisis." />
+            </div>
+          ) : (
+            <div className="p-4 h-[420px] text-[12px]">
+              <ResponsiveContainer width="100%" height="100%">
+                {graphType === 'pie' ? (
+                  <PieChart>
+                    <Pie
+                      data={graphData}
+                      dataKey={measureLabel}
+                      nameKey="name"
+                      innerRadius="45%"
+                      outerRadius="80%"
+                      paddingAngle={2}
+                      label={(e: { name?: string; percent?: number }) => `${e.name} ${((e.percent ?? 0) * 100).toFixed(0)}%`}
+                      onClick={(d: { name?: string }) => onChartClick(d?.name)}
+                      className="cursor-pointer"
+                    >
+                      {graphData.map((d, i) => (
+                        <Cell key={String(d.name)} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <ChartTooltip formatter={tooltipFmt} />
+                    <Legend />
+                  </PieChart>
+                ) : graphType === 'line' ? (
+                  <LineChart data={graphData} margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" />
+                    <XAxis dataKey="name" tick={{ fill: '#5A6A85' }} />
+                    <YAxis tickFormatter={compactNum} tick={{ fill: '#5A6A85' }} />
+                    <ChartTooltip formatter={tooltipFmt} />
+                    <Legend />
+                    {series.map((s, i) => (
+                      <Line key={s} type="monotone" dataKey={s} stroke={CHART_COLORS[i % CHART_COLORS.length]} strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                    ))}
+                  </LineChart>
+                ) : (
+                  <BarChart data={graphData} margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
+                    <XAxis dataKey="name" tick={{ fill: '#5A6A85' }} />
+                    <YAxis tickFormatter={compactNum} tick={{ fill: '#5A6A85' }} />
+                    <ChartTooltip formatter={tooltipFmt} cursor={{ fill: '#00A1FF10' }} />
+                    <Legend />
+                    {series.map((s, i) => (
+                      <Bar
+                        key={s}
+                        dataKey={s}
+                        stackId={colDim ? 'stack' : undefined}
+                        fill={CHART_COLORS[i % CHART_COLORS.length]}
+                        radius={colDim ? undefined : [6, 6, 0, 0]}
+                        maxBarSize={64}
+                        className="cursor-pointer"
+                        onClick={(d: { payload?: { name?: string } }) => onChartClick(d?.payload?.name, s)}
+                      />
+                    ))}
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
             </div>
           )}
         </div>

@@ -128,3 +128,23 @@
 .saka-progress { transform-origin: left; animation: saka-grow-x 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .odoo-row, .odoo-group-row { animation: saka-fade-in 0.25s ease-out both; transition: background-color 0.15s ease; }
 .dark .odoo-row:hover { background-color: rgba(0, 161, 255, 0.08); }
+
+/* ---------- AI chat ---------- */
+@keyframes saka-chat-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.saka-chat-in { animation: saka-chat-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes saka-typing { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
+.saka-typing { display: inline-block; width: 7px; height: 7px; border-radius: 9999px; background: #00A1FF; animation: saka-typing 1s infinite ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .saka-chat-in, .saka-typing { animation: none; } }
+
+/* ---------- Home app icons (compact, label on hover, draggable) ---------- */
+.saka-app-icon { animation: saka-pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.saka-app-icon .saka-tile-icon { transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s; }
+.saka-app-icon:hover .saka-tile-icon,
+.saka-app-icon:focus-visible .saka-tile-icon { transform: translateY(-3px) scale(1.06); box-shadow: 0 12px 24px -8px rgba(0, 161, 255, 0.45); }
+.saka-app-label { opacity: 0; transform: translate(-50%, -4px); transition: opacity 0.15s, transform 0.15s; }
+.saka-app-icon:hover .saka-app-label,
+.saka-app-icon:focus-visible .saka-app-label { opacity: 1; transform: translate(-50%, 0); }
+@media (hover: none) { .saka-app-label { opacity: 1; transform: translate(-50%, 0); position: static; background: transparent; color: inherit; box-shadow: none; white-space: normal; text-align: center; font-size: 10px; } }
+@media (prefers-reduced-motion: reduce) { .saka-app-icon { animation: none; } }
+.saka-app-placeholder .saka-tile-icon { opacity: 0.25; outline: 2px dashed #00A1FF; outline-offset: 3px; transform: none !important; box-shadow: none !important; }
+.saka-app-placeholder .saka-app-label { opacity: 0 !important; }

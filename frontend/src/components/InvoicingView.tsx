@@ -15,8 +15,12 @@ import {
   DeleteOutlined,
   DollarOutlined,
   DownloadOutlined,
-  PlusOutlined
+  PlusOutlined,
+  PrinterOutlined
 } from '@ant-design/icons';
+import { printDocuments } from '../printReport';
+import { AttachmentsButton } from './AttachmentsButton';
+import { invoiceDoc, journalDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
 import { OdooListView } from './OdooViewEngine';
@@ -396,6 +400,14 @@ export const InvoicingView: React.FC<Props> = ({
               onDiscard={handleDiscard}
             />
           )}
+          {inFormView && selectedInvoice && (
+            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => printDocuments([invoiceDoc(selectedInvoice)])}>
+              Print
+            </Button>
+          )}
+          {inFormView && selectedInvoice && (
+            <AttachmentsButton token={token} model="account.move" resId={selectedInvoice.id} title={selectedInvoice.invoiceNumber} onMessage={onMessage} />
+          )}
           {debugLevel !== 'off' && <Tag color="geekblue" className="font-mono text-[10px]">model: account.move (commercial.invoices)</Tag>}
         </Space>
 
@@ -406,6 +418,7 @@ export const InvoicingView: React.FC<Props> = ({
         <OdooListView<InvoiceDto>
           key={subTab}
           viewId={`invoicing-${subTab}`}
+          printDoc={invoiceDoc}
           title={subTab === 'vendor' ? 'Vendor Bills' : 'Customer Invoices'}
           records={invoices.filter((i) => i.invoiceType === (subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE'))}
           rowKey={(i) => i.id}
@@ -734,6 +747,7 @@ export const InvoicingView: React.FC<Props> = ({
       {subTab === 'journals' && (
         <OdooListView<JournalEntryDto>
           viewId="invoicing-journals"
+          printDoc={(j) => journalDoc(j, accounts)}
           title="Journal Entries"
           records={journals}
           rowKey={(j) => j.id}
