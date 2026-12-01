@@ -155,6 +155,8 @@ public sealed class Program
         });
 
         app.UseMiddleware<SecurityHeadersMiddleware>();
+        app.UseDefaultFiles();
+        app.UseStaticFiles();
         app.UseCors();
         app.UseRateLimiter();
         app.UseAuthentication();
@@ -269,9 +271,7 @@ public sealed class Program
                .WithMetadata(new RequiresPrimeEditionAttribute("SAKA_PRIME"));
         }
 
-        // 9. Serve Web-Based UI static build (when wwwroot exists)
-        app.UseDefaultFiles();
-        app.UseStaticFiles();
+        // 9. Serve Web-Based UI static build (SPA fallback)
         app.MapFallback(context =>
         {
             if (context.Request.Path.StartsWithSegments("/api"))
@@ -281,7 +281,10 @@ public sealed class Program
             }
             var indexPath = Path.Combine(app.Environment.WebRootPath ?? "", "index.html");
             if (File.Exists(indexPath))
+            {
+                context.Response.ContentType = "text/html; charset=utf-8";
                 return context.Response.SendFileAsync(indexPath);
+            }
 
             context.Response.ContentType = "application/json";
             return context.Response.WriteAsJsonAsync(new
