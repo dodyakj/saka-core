@@ -368,6 +368,47 @@ public sealed class AccountingModule : ISakaModule
             return Results.Ok(journal);
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.write"));
 
+        // financial reports (balance sheet, P&L, ledgers, aged balances, tax, assets, budgets…)
+        accPrimeGroup.MapGet("/financial/{code}", async (string code, DateOnly? dateFrom, DateOnly? dateTo, bool? includeDrafts, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var to = dateTo ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            if (dateFrom is { } f && f > to) return Results.BadRequest(new { error = "Tanggal awal harus sebelum tanggal akhir." });
+            var r = await new FinancialReports(db).RunAsync(code, tenant.CompanyId, dateFrom, to, includeDrafts == true, ct);
+            return r is null ? Results.NotFound(new { error = $"Laporan {code} tidak dikenal." }) : Results.Ok(r);
+        }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
+
+        accPrimeGroup.MapPost("/assets/{id:guid}/confirm", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+            Results.Ok(new { ok = true, message = await AssetService.ConfirmAsync(db, tenant.CompanyId, id, ct) }))
+            .WithMetadata(new RequiresPermissionAttribute("accounting.journal.write"));
+
+        accPrimeGroup.MapPost("/assets/{id:guid}/depreciate", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+            Results.Ok(new { ok = true, message = await AssetService.DepreciateAsync(db, tenant.CompanyId, tenant.BranchId, tenant.UserId, id, ct) }))
+            .WithMetadata(new RequiresPermissionAttribute("accounting.journal.write"));
+
+        accPrimeGroup.MapGet("/lock-dates", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+            Results.Ok(await LockDates.GetAsync(db, tenant.CompanyId, ct)))
+            .WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
+
+        accPrimeGroup.MapPut("/lock-dates", async (Dictionary<string, DateOnly?> req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var current = await LockDates.GetAsync(db, tenant.CompanyId, ct);
+            foreach (var (key, value) in req)
+            {
+                if (!LockDates.Keys.Contains(key)) return Results.BadRequest(new { error = $"Lock date {key} tidak dikenal." });
+                if (key == "hard_lock_date" && current[key] is { } hard && (value is null || value < hard))
+                    return Results.BadRequest(new { error = $"Hard Lock Date tidak dapat dimundurkan atau dihapus (saat ini {hard:yyyy-MM-dd})." });
+                if (value is { } v && v > DateOnly.FromDateTime(DateTime.UtcNow))
+                    return Results.BadRequest(new { error = "Lock date tidak boleh di masa depan." });
+                var k = LockDates.Param(tenant.CompanyId, key);
+                var p = await db.ConfigParameters.FirstOrDefaultAsync(x => x.Key == k, ct);
+                if (value is null) { if (p is not null) db.ConfigParameters.Remove(p); }
+                else if (p is null) db.ConfigParameters.Add(new ConfigParameter { Key = k, Value = value.Value.ToString("yyyy-MM-dd") });
+                else p.Value = value.Value.ToString("yyyy-MM-dd");
+            }
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(await LockDates.GetAsync(db, tenant.CompanyId, ct));
+        }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.write"));
+
         accPrimeGroup.MapGet("/reports/dashboard", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var invoices = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId).ToListAsync(ct);

@@ -21,7 +21,16 @@ import {
   JournalEntryDto
 } from '../types';
 
-export type AccountingSubTab = 'dashboard' | 'balance-sheet' | 'journals' | 'invoices' | 'coa';
+export type AccountingSubTab =
+  | 'dashboard'
+  | 'balance-sheet'
+  | 'journals'
+  | 'invoices'
+  | 'coa'
+  | 'lock-dates'
+  | 'journal-items'
+  | `report/${string}`
+  | `inv/${string}`;
 
 interface Props {
   token: string;

@@ -339,7 +339,7 @@ public sealed class OrmTests : IAsyncLifetime
                     Assert.True(info!.Fields.ContainsKey(part.Split('=')[0]), $"{d.XmlId}: field {part} not on {model}");
         }
         // every leaf of the four core apps opens something (no empty folders, no placeholder pages)
-        var core = new[] { "sales", "purchase", "inventory", "invoicing" };
+        var core = new[] { "sales", "purchase", "inventory", "invoicing", "accounting" };
         var defs = MenuCatalog.Defaults.Where(d => core.Contains(d.Module)).ToList();
         foreach (var d in defs.Where(d => d.Action is null))
             Assert.True(defs.Any(c => c.Parent == d.XmlId), $"{d.XmlId} is an empty folder");

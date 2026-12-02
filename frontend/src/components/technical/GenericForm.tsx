@@ -20,7 +20,22 @@ import { displayValue, FieldDef, Fields, orm, OrmRecord } from '../../orm';
 type Values = Record<string, unknown>;
 
 /** Model-specific server buttons shown in the form header (like action buttons on a document). */
+const serverButton = (key: string, label: string, url: (id: string) => string) => ({
+  key,
+  label,
+  icon: <PlayCircleOutlined />,
+  run: async (token: string, id: string) => {
+    const r = await apiFetch<{ ok: boolean; message: string }>(url(id), token, { method: 'POST' });
+    if (!r.ok) throw new Error(r.message);
+    return r.message;
+  }
+});
+
 const MODEL_BUTTONS: Record<string, { key: string; label: string; icon: React.ReactNode; run: (token: string, id: string) => Promise<string> }[]> = {
+  'account.asset': [
+    serverButton('confirm', 'Confirm', (id) => `/api/accounting/assets/${id}/confirm`),
+    serverButton('depreciate', 'Post Depreciation', (id) => `/api/accounting/assets/${id}/depreciate`)
+  ],
   'ir.cron': [
     {
       key: 'run',

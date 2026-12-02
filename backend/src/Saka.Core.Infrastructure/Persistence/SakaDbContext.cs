@@ -68,13 +68,59 @@ public sealed class SakaDbContext : DbContext
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         AssignRecIds();
+        CheckLockDates();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         AssignRecIds();
+        CheckLockDates();
         return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    /// <summary>
+    /// Lock dates: posting a journal entry, or posting / cancelling / resetting an invoice dated on or before a lock date is refused.
+    /// Payments (POSTED ⇄ PAID) and marking an entry reversed stay possible; their own entries carry today's date.
+    /// </summary>
+    private void CheckLockDates()
+    {
+        var checks = new List<(Guid Company, DateOnly Date, string Kind, bool Taxed, string What)>();
+        foreach (var e in ChangeTracker.Entries())
+        {
+            if (e.State is not (EntityState.Added or EntityState.Modified)) continue;
+            if (e.Entity is JournalEntry je)
+            {
+                var posting = je.Status == JournalStatus.Posted &&
+                              (e.State == EntityState.Added || (e.Property(nameof(JournalEntry.Status)).IsModified && Equals(e.Property(nameof(JournalEntry.Status)).OriginalValue, JournalStatus.Draft)));
+                if (posting) checks.Add((je.CompanyId, je.PostingDate, "entry", false, $"Jurnal {je.JournalNumber}"));
+            }
+            else if (e.Entity is Invoice inv)
+            {
+                static bool Open(object? s) => s is "DRAFT" or "CANCELLED";
+                var st = e.Property(nameof(Invoice.Status));
+                var relevant = e.State == EntityState.Added ? inv.Status != "DRAFT"
+                    : st.IsModified && (Open(st.OriginalValue) || Open(inv.Status))
+                      || (e.Property(nameof(Invoice.InvoiceDate)).IsModified && inv.Status != "DRAFT");
+                if (relevant)
+                    checks.Add((inv.CompanyId, inv.InvoiceDate, inv.InvoiceType.StartsWith("OUT") ? "sale" : "purchase", inv.TaxAmount != 0,
+                        $"Dokumen {(string.IsNullOrEmpty(inv.InvoiceNumber) ? "draft" : inv.InvoiceNumber)}"));
+            }
+        }
+        if (checks.Count == 0) return;
+        var ps = ConfigParameters.AsNoTracking().Where(p => p.Key.Contains("|account.") && p.Key.EndsWith("_lock_date")).ToList();
+        if (ps.Count == 0) return;
+        foreach (var c in checks)
+        {
+            var locks = LockDates.Read(ps, c.Company);
+            var applicable = new List<(string Label, DateOnly? Date)> { ("Hard Lock Date", locks["hard_lock_date"]), ("Global Lock Date", locks["fiscalyear_lock_date"]) };
+            if (c.Kind == "sale") applicable.Add(("Sales Lock Date", locks["sale_lock_date"]));
+            if (c.Kind == "purchase") applicable.Add(("Purchase Lock Date", locks["purchase_lock_date"]));
+            if (c.Taxed) applicable.Add(("Tax Return Lock Date", locks["tax_lock_date"]));
+            foreach (var (label, d) in applicable)
+                if (d is { } lockDate && c.Date <= lockDate)
+                    throw new InvalidOperationException($"Periode terkunci: {c.What} bertanggal {c.Date:yyyy-MM-dd} berada pada/sebelum {label} ({lockDate:yyyy-MM-dd}). Ubah di Accounting › Closing › Lock Dates.");
+        }
     }
 
     private static readonly System.Reflection.MethodInfo NextRecIdMethod =
@@ -291,6 +337,7 @@ public sealed class SakaDbContext : DbContext
         });
 
         ConfigModels.Map(modelBuilder, s => Schema(s));
+        AccountingPrimeModels.Map(modelBuilder, s => Schema(s));
 
         modelBuilder.Entity<MailMessage>(b =>
         {

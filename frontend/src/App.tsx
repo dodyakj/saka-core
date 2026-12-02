@@ -71,6 +71,8 @@ import { InventorySection, InventoryView } from './components/InventoryView';
 import { MODEL_KIND } from './components/TransfersView';
 import { InvoicingSubTab, InvoicingView, TYPE_TAB } from './components/InvoicingView';
 import { AccountingSubTab, AccountingView } from './components/AccountingView';
+import { FinancialReportView, LockDatesView } from './components/FinancialReportView';
+import { JournalItemsView } from './components/ReportsViews';
 import { PartnersView } from './components/PartnersView';
 import { AppsStoreView } from './components/AppsStoreView';
 import { SettingsAdminView } from './components/SettingsAdminView';
@@ -1179,7 +1181,28 @@ export function App() {
             />
           )}
 
-          {activeApp === 'accounting' && (
+          {activeApp === 'accounting' && accountingTab.startsWith('report/') && (
+            <FinancialReportView token={token} code={accountingTab.slice(7)} onMessage={showMessage} />
+          )}
+          {activeApp === 'accounting' && accountingTab === 'lock-dates' && <LockDatesView token={token} onMessage={showMessage} />}
+          {activeApp === 'accounting' && accountingTab === 'journal-items' && <JournalItemsView journals={journals} accounts={accounts} />}
+          {activeApp === 'accounting' && accountingTab.startsWith('inv/') && (
+            <InvoicingView
+              token={token}
+              openRecord={pendingRecord?.model === 'account.move' ? pendingRecord : null}
+              subTab={accountingTab.slice(4) as InvoicingSubTab}
+              onChangeSubTab={(t) => setAccountingTab(`inv/${t}`)}
+              invoices={invoices}
+              partners={partners}
+              items={items}
+              accounts={accounts}
+              journals={journals}
+              debugLevel={debugLevel}
+              onRefresh={loadAll}
+              onMessage={showMessage}
+            />
+          )}
+          {activeApp === 'accounting' && !/^(report\/|inv\/|lock-dates|journal-items)/.test(accountingTab) && (
             <AccountingView
               token={token}
               subTab={accountingTab}
