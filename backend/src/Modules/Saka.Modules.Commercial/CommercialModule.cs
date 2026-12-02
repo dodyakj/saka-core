@@ -272,6 +272,25 @@ public sealed class CommercialModule : ISakaModule
                 return Results.BadRequest(new { error = "Sales Order yang sudah dikirim tidak dapat dibatalkan." });
 
             order.Status = "CANCELLED";
+            // a draft delivery of a cancelled order must not be posted any more
+            foreach (var d in await db.DeliveryOrders.Where(d => d.SalesOrderId == id && d.CompanyId == tenant.CompanyId && d.Status == "DRAFT").ToListAsync(ct))
+                d.Status = "CANCELLED";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(order);
+        }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
+
+        // Cancelled → Quotation again ("Set to Quotation"); unposted deliveries are dropped and re-created on confirm
+        salesGroup.MapPost("/orders/{id:guid}/reset-draft", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status != "CANCELLED")
+                return Results.BadRequest(new { error = "Hanya Sales Order yang dibatalkan yang bisa dikembalikan ke Quotation." });
+            var deliveries = await db.DeliveryOrders.Where(d => d.SalesOrderId == id && d.CompanyId == tenant.CompanyId).ToListAsync(ct);
+            if (deliveries.Any(d => d.Status == "POSTED"))
+                return Results.BadRequest(new { error = "Sudah ada surat jalan yang diposting." });
+            db.DeliveryOrders.RemoveRange(deliveries);
+            order.Status = "DRAFT";
             await db.SaveChangesAsync(ct);
             return Results.Ok(order);
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
@@ -564,6 +583,24 @@ public sealed class CommercialModule : ISakaModule
                 return Results.BadRequest(new { error = "Purchase Order yang sudah diterima tidak dapat dibatalkan." });
 
             order.Status = "CANCELLED";
+            foreach (var r in await db.GoodsReceipts.Where(r => r.PurchaseOrderId == id && r.CompanyId == tenant.CompanyId && r.Status == "DRAFT").ToListAsync(ct))
+                r.Status = "CANCELLED";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(order);
+        }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
+
+        // Cancelled → RFQ again ("Reset to Draft")
+        purchaseGroup.MapPost("/orders/{id:guid}/reset-draft", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var order = await db.PurchaseOrders.FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
+            if (order is null) return Results.NotFound();
+            if (order.Status != "CANCELLED")
+                return Results.BadRequest(new { error = "Hanya Purchase Order yang dibatalkan yang bisa dikembalikan ke RFQ." });
+            var receipts = await db.GoodsReceipts.Where(r => r.PurchaseOrderId == id && r.CompanyId == tenant.CompanyId).ToListAsync(ct);
+            if (receipts.Any(r => r.Status == "POSTED"))
+                return Results.BadRequest(new { error = "Sudah ada penerimaan barang yang diposting." });
+            db.GoodsReceipts.RemoveRange(receipts);
+            order.Status = "DRAFT";
             await db.SaveChangesAsync(ct);
             return Results.Ok(order);
         }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));

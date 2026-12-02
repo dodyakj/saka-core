@@ -16,7 +16,8 @@ import {
   DollarOutlined,
   DownloadOutlined,
   PlusOutlined,
-  PrinterOutlined
+  PrinterOutlined,
+  UndoOutlined
 } from '@ant-design/icons';
 import { printDocuments } from '../printReport';
 import { AttachmentsButton } from './AttachmentsButton';
@@ -317,7 +318,7 @@ export const InvoicingView: React.FC<Props> = ({
     }
   };
 
-  const handleAction = async (action: 'post' | 'pay' | 'cancel') => {
+  const handleAction = async (action: 'post' | 'pay' | 'cancel' | 'reset-draft') => {
     setBusy(true);
     try {
       let targetId = selectedInvoice?.id ?? null;
@@ -336,6 +337,8 @@ export const InvoicingView: React.FC<Props> = ({
           ? 'Faktur di-posting & jurnal terbentuk.'
           : action === 'pay'
           ? 'Pembayaran dicatat (Status: PAID).'
+          : action === 'reset-draft'
+          ? 'Faktur dikembalikan ke Draft (jurnal dibalik bila sudah diposting).'
           : 'Faktur dibatalkan.'
       );
     } catch (err) {
@@ -539,6 +542,17 @@ export const InvoicingView: React.FC<Props> = ({
                 <Button size="small" shape="round" icon={<CloseOutlined />} loading={busy} onClick={() => void handleAction('cancel')}>
                   Cancel
                 </Button>
+              )}
+              {selectedInvoice && (selectedInvoice.status === 'POSTED' || selectedInvoice.status === 'CANCELLED') && (
+                <Popconfirm
+                  title="Kembalikan ke Draft?"
+                  description={selectedInvoice.status === 'POSTED' ? 'Jurnal faktur akan dibalik otomatis.' : undefined}
+                  onConfirm={() => void handleAction('reset-draft')}
+                >
+                  <Button size="small" shape="round" icon={<UndoOutlined />} loading={busy}>
+                    Reset to Draft
+                  </Button>
+                </Popconfirm>
               )}
               {selectedInvoice && (selectedInvoice.status === 'DRAFT' || selectedInvoice.status === 'CANCELLED') && (
                 <Popconfirm title="Hapus faktur ini?" onConfirm={() => void handleDelete(selectedInvoice.id)}>

@@ -60,7 +60,7 @@ import {
 } from './types';
 import { printCompanyFrom, setPrintCompany } from './printReport';
 import { Branding, getBranding, loadBranding, onBranding, safeImage } from './branding';
-import { APP_MODEL, buildPath, parsePath, syncUrl } from './routing';
+import { APP_MODEL, buildPath, parsePath, recIdOf, resolveRecordRef, syncUrl } from './routing';
 import { LoginView } from './components/LoginView';
 import { CommandAction, CommandPalette } from './components/CommandPalette';
 import { AppLauncherView } from './components/AppLauncherView';
@@ -122,13 +122,11 @@ export function App() {
   const initialRoute = useMemo(() => parsePath(window.location.pathname), []);
   const [activeApp, setActiveApp] = useState<ActiveApp>(() => (initialRoute.app ?? 'home') as ActiveApp);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
-  const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(() =>
-    initialRoute.app && initialRoute.sub && APP_MODEL[initialRoute.app]
-      ? { model: APP_MODEL[initialRoute.app], id: initialRoute.sub, nonce: Date.now() }
-      : null
-  );
+  const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(null);
   const [settingsTab, setSettingsTab] = useState(() => (initialRoute.app === 'settings' && initialRoute.sub) || 'home');
   const [activeRecord, setActiveRecord] = useState<Crumb | null>(null);
+  /** URL segment of the open record: its short numeric ID (falls back to the UUID). */
+  const [recordRef, setRecordRef] = useState<string | null>(null);
   useEffect(() => {
     const off = onActiveRecordChange(setActiveRecord);
     return () => {
@@ -608,10 +606,44 @@ export function App() {
       syncUrl('/saka/login', true);
       return;
     }
-    const recordId = activeRecord && MODEL_APP[activeRecord.model] === activeApp ? activeRecord.id : null;
+    const recordOpen = !!activeRecord && MODEL_APP[activeRecord.model] === activeApp;
+    if (recordOpen && recordRef === null) return; // wait for the numeric ID (one history entry)
+    const recordId = recordOpen ? recordRef : null;
     const sub = activeApp === 'settings' ? (settingsTab !== 'home' ? settingsTab : null) : recordId;
     syncUrl(buildPath(activeApp, sub), window.location.pathname === '/saka/login' || window.location.pathname === '/');
-  }, [session, activeApp, activeRecord, settingsTab, docsOpen, dbManagerOpen]);
+  }, [session, activeApp, activeRecord, recordRef, settingsTab, docsOpen, dbManagerOpen]);
+
+  // numeric ID of the open record for the URL
+  useEffect(() => {
+    setRecordRef(null);
+    if (!activeRecord || !session) return;
+    let alive = true;
+    void recIdOf(session.accessToken, activeRecord.model, activeRecord.id).then((n) => alive && setRecordRef(n ? String(n) : activeRecord.id));
+    return () => {
+      alive = false;
+    };
+  }, [activeRecord, session]);
+
+  // open the record named in the URL (/saka/sale/12) once signed in
+  const openFromUrl = useCallback(
+    async (app: string, sub: string | null) => {
+      const model = APP_MODEL[app];
+      if (!model || !session) return;
+      if (!sub) {
+        setPendingRecord({ model, id: '', nonce: Date.now() });
+        return;
+      }
+      const id = await resolveRecordRef(session.accessToken, model, sub);
+      if (id) setPendingRecord({ model, id, nonce: Date.now() });
+    },
+    [session]
+  );
+  const initialOpened = useRef(false);
+  useEffect(() => {
+    if (!session || initialOpened.current) return;
+    initialOpened.current = true;
+    if (initialRoute.app && initialRoute.sub && initialRoute.app !== 'settings') void openFromUrl(initialRoute.app, initialRoute.sub);
+  }, [session, initialRoute, openFromUrl]);
 
   useEffect(() => {
     const onPop = () => {
@@ -619,11 +651,11 @@ export function App() {
       if (!r.app) return;
       setActiveApp(r.app as ActiveApp);
       if (r.app === 'settings') setSettingsTab(r.sub || 'home');
-      else if (APP_MODEL[r.app]) setPendingRecord({ model: APP_MODEL[r.app], id: r.sub ?? '', nonce: Date.now() });
+      else void openFromUrl(r.app, r.sub);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [openFromUrl]);
 
   if (docsOpen) {
     return (

@@ -232,6 +232,32 @@ public sealed class AccountingModule : ISakaModule
             return Results.Ok(inv);
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
 
+        // Posted (unpaid) or cancelled → Draft. A posted journal is reversed so the books stay balanced.
+        invGroup.MapPost("/invoices/{id:guid}/reset-draft", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
+            if (inv is null) return Results.NotFound();
+            if (inv.Status is not ("POSTED" or "CANCELLED"))
+                return Results.BadRequest(new { error = inv.Status == "PAID" ? "Faktur yang sudah lunas tidak bisa dikembalikan ke Draft." : "Faktur sudah Draft." });
+            if (inv.JournalEntryId is Guid jid)
+            {
+                var journal = await db.JournalEntries.Include(j => j.Lines).FirstOrDefaultAsync(j => j.Id == jid && j.CompanyId == tenant.CompanyId, ct);
+                if (journal is not null && journal.Status == JournalStatus.Posted)
+                {
+                    var reversal = new JournalEntry(inv.CompanyId, inv.BranchId, $"REV-{journal.JournalNumber}", DateOnly.FromDateTime(DateTime.UtcNow),
+                        inv.InvoiceNumber, tenant.UserId, $"Pembalik {journal.JournalNumber} (reset ke Draft)");
+                    foreach (var l in journal.Lines) reversal.AddLine(l.AccountId, l.Credit, l.Debit, $"Pembalik: {l.Description}", l.PartnerId);
+                    reversal.Post();
+                    db.JournalEntries.Add(reversal);
+                    journal.MarkReversed();
+                }
+                inv.JournalEntryId = null;
+            }
+            inv.Status = "DRAFT";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(inv);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
         invGroup.MapGet("/accounts", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var accounts = await db.ChartOfAccounts

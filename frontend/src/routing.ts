@@ -1,5 +1,6 @@
 /* URL routing: /saka/login, /saka (home), /saka/<app>[/<record id or tab>] — query (?debug=1) is kept. */
 import { MODEL_APP } from './openRecord';
+import { apiFetch } from './api';
 
 export const ROUTE_BASE = '/saka';
 
@@ -43,4 +44,49 @@ export function syncUrl(path: string, replace = false) {
   const url = path + window.location.search;
   if (replace) window.history.replaceState({}, '', url);
   else window.history.pushState({}, '', url);
+}
+
+/* ---- short numeric record IDs in URLs (/saka/sale/12) ⇄ UUIDs ---- */
+
+const GUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const byGuid = new Map<string, number>();
+const byNum = new Map<string, string>();
+
+/** rec_id of a record (cached); null when unknown. */
+export async function recIdOf(token: string, model: string, guid: string): Promise<number | null> {
+  const k = `${model}:${guid}`;
+  if (byGuid.has(k)) return byGuid.get(k)!;
+  try {
+    const r = await apiFetch<{ rec_id?: number }>(`/api/orm/${model}/${guid}?fields=rec_id`, token);
+    if (typeof r.rec_id === 'number' && r.rec_id > 0) {
+      byGuid.set(k, r.rec_id);
+      byNum.set(`${model}:${r.rec_id}`, guid);
+      return r.rec_id;
+    }
+  } catch {
+    /* no access / not found */
+  }
+  return null;
+}
+
+/** URL segment → record UUID: accepts a number (rec_id) or a UUID. */
+export async function resolveRecordRef(token: string, model: string, ref: string): Promise<string | null> {
+  if (GUID_RX.test(ref)) return ref;
+  if (!/^\d{1,9}$/.test(ref)) return null;
+  const k = `${model}:${ref}`;
+  if (byNum.has(k)) return byNum.get(k)!;
+  try {
+    const rows = await apiFetch<{ id: string }[]>(`/api/orm/${model}/search_read`, token, {
+      method: 'POST',
+      body: JSON.stringify({ domain: [['rec_id', '=', Number(ref)]], fields: ['rec_id'], limit: 1 })
+    });
+    if (rows[0]) {
+      byNum.set(k, rows[0].id);
+      byGuid.set(`${model}:${rows[0].id}`, Number(ref));
+      return rows[0].id;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
 }

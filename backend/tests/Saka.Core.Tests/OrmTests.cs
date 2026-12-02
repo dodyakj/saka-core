@@ -531,4 +531,23 @@ public sealed class OrmTests : IAsyncLifetime
         await db.SaveChangesAsync();
         Assert.Contains("dibuat", (await db.MailMessages.SingleAsync(m => m.ResId == p.Id)).Body);
     }
+
+    [Fact]
+    public async Task RecIds_AreSequential_Unique_AndQueryable()
+    {
+        var ids = await _db.SalesOrders.Select(o => o.RecId).ToListAsync();
+        Assert.All(ids, i => Assert.True(i > 0));
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        var max = ids.Max();
+        var a = new Partner { CompanyId = DatabaseSeeder.DefaultCompanyId, Code = "RID-A", Name = "A" };
+        var b = new Partner { CompanyId = DatabaseSeeder.DefaultCompanyId, Code = "RID-B", Name = "B" };
+        var pMax = await _db.Partners.MaxAsync(p => p.RecId);
+        _db.Partners.AddRange(a, b);
+        await _db.SaveChangesAsync();
+        Assert.Equal((pMax + 1, pMax + 2), (a.RecId, b.RecId));
+
+        var orm = Orm();
+        var hit = await orm.SearchAsync(orm.Model("sale.order"), D($$"""[["rec_id","=",{{max}}]]"""), 5, 0, null, false, default);
+        Assert.Single(hit);
+    }
 }

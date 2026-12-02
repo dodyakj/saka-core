@@ -70,6 +70,12 @@ public class JournalEntry
 
         Status = JournalStatus.Posted;
     }
+
+    /// <summary>Marks a posted entry as reversed (after its reversal entry was posted).</summary>
+    public void MarkReversed()
+    {
+        if (Status == JournalStatus.Posted) Status = JournalStatus.Reversed;
+    }
 }
 
 public sealed record JournalLine(

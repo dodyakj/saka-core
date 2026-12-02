@@ -3,6 +3,12 @@ using Saka.SharedKernel.Orm;
 
 namespace Saka.Core.Infrastructure.Persistence;
 
+/// <summary>Entity with a short numeric ID next to its UUID primary key.</summary>
+public interface IHasRecId
+{
+    int RecId { get; set; }
+}
+
 // ==========================================
 // 1. IDENTITY & MULTI-TENANCY
 // ==========================================
@@ -119,9 +125,12 @@ public sealed class UserGroup
 // 2. INVENTORY & WAREHOUSE
 // ==========================================
 [SakaModel("product.product", "Product", CodeField = nameof(Sku), ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write", AllowGenericWrite = true)]
-public sealed class Item
+public sealed class Item : IHasRecId
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>Short numeric ID (1, 2, 3…) for URLs and queries; assigned on insert.</summary>
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
     public Guid CompanyId { get; set; }
     [Char("Internal Reference", Required = true, Copy = false, Tracking = true)]
     public string Sku { get; set; } = string.Empty;
@@ -356,9 +365,12 @@ public sealed class ChartOfAccount
 // 4. COMMERCIAL (SALES, PURCHASE, INVOICES)
 // ==========================================
 [SakaModel("res.partner", "Contact", CodeField = nameof(Code), ReadPermission = "partners.read", WritePermission = "partners.write", AllowGenericWrite = true)]
-public sealed class Partner
+public sealed class Partner : IHasRecId
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>Short numeric ID (1, 2, 3…) for URLs and queries; assigned on insert.</summary>
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
     public Guid CompanyId { get; set; }
     [Char("Reference", Required = true, Copy = false)]
     public string Code { get; set; } = string.Empty;
@@ -421,9 +433,12 @@ public sealed class PartnerBank
 }
 
 [SakaModel("sale.order", "Sales Order", RecName = nameof(OrderNumber), Order = "OrderDate desc", ReadPermission = "sales.order.read", WritePermission = "sales.order.write")]
-public sealed class SalesOrder
+public sealed class SalesOrder : IHasRecId
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>Short numeric ID (1, 2, 3…) for URLs and queries; assigned on insert.</summary>
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
     public Guid CompanyId { get; set; }
     [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
@@ -492,9 +507,12 @@ public sealed class DeliveryOrderLine
 }
 
 [SakaModel("purchase.order", "Purchase Order", RecName = nameof(OrderNumber), Order = "OrderDate desc", ReadPermission = "purchase.order.read", WritePermission = "purchase.order.write")]
-public sealed class PurchaseOrder
+public sealed class PurchaseOrder : IHasRecId
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>Short numeric ID (1, 2, 3…) for URLs and queries; assigned on insert.</summary>
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
     public Guid CompanyId { get; set; }
     [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
@@ -560,9 +578,12 @@ public sealed class GoodsReceiptLine
 }
 
 [SakaModel("account.move", "Invoice / Bill", RecName = nameof(InvoiceNumber), Order = "InvoiceDate desc", ReadPermission = "invoicing.invoice.read", WritePermission = "invoicing.invoice.write")]
-public sealed class Invoice
+public sealed class Invoice : IHasRecId
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>Short numeric ID (1, 2, 3…) for URLs and queries; assigned on insert.</summary>
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
     public Guid CompanyId { get; set; }
     public Guid BranchId { get; set; }
     [Many2One("res.partner", "Partner", Required = true, Tracking = true)]

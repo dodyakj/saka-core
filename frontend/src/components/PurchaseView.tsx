@@ -17,7 +17,8 @@ import {
   InboxOutlined,
   PlusOutlined,
   SplitCellsOutlined,
-  PrinterOutlined
+  PrinterOutlined,
+  UndoOutlined
 } from '@ant-design/icons';
 import { printDocuments } from '../printReport';
 import { AttachmentsButton } from './AttachmentsButton';
@@ -389,6 +390,19 @@ export const PurchaseView: React.FC<Props> = ({
     }
   };
 
+  const handleResetDraft = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/purchase/orders/${id}/reset-draft`, token, { method: 'POST' });
+      await onRefresh();
+      onMessage('Dokumen dikembalikan ke status awal.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal mereset dokumen.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     clearPendingTimer();
     setBusy(true);
@@ -590,7 +604,7 @@ export const PurchaseView: React.FC<Props> = ({
                     Confirm Order
                   </Button>
                 )}
-                {selected?.goodsReceipt && selected.goodsReceipt.status === 'DRAFT' && (
+                {selected?.goodsReceipt && selected.goodsReceipt.status === 'DRAFT' && selected.status !== 'CANCELLED' && (
                   <Button size="small" type="primary" shape="round" icon={<InboxOutlined />} loading={busy} onClick={() => void handlePostReceipt(selected.goodsReceipt!.id)}>
                     Receive Products ({selected.goodsReceipt.number})
                   </Button>
@@ -598,6 +612,11 @@ export const PurchaseView: React.FC<Props> = ({
                 {selected && selected.status !== 'RECEIVED' && selected.status !== 'CANCELLED' && (
                   <Button size="small" shape="round" icon={<CloseOutlined />} loading={busy} onClick={() => void handleCancel(selected.id)}>
                     Cancel
+                  </Button>
+                )}
+                {selected?.status === 'CANCELLED' && (
+                  <Button size="small" shape="round" icon={<UndoOutlined />} loading={busy} onClick={() => void handleResetDraft(selected.id)}>
+                    Reset to Draft
                   </Button>
                 )}
                 {selected && (selected.status === 'DRAFT' || selected.status === 'CANCELLED') && (

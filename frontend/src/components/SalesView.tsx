@@ -17,7 +17,8 @@ import {
   FileTextOutlined,
   PlusOutlined,
   TruckOutlined,
-  PrinterOutlined
+  PrinterOutlined,
+  UndoOutlined
 } from '@ant-design/icons';
 import { printDocuments } from '../printReport';
 import { AttachmentsButton } from './AttachmentsButton';
@@ -406,6 +407,19 @@ export const SalesView: React.FC<Props> = ({
     }
   };
 
+  const handleResetDraft = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/sales/orders/${id}/reset-draft`, token, { method: 'POST' });
+      await onRefresh();
+      onMessage('Dokumen dikembalikan ke status awal.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal mereset dokumen.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     clearPendingTimer();
     setBusy(true);
@@ -592,7 +606,7 @@ export const SalesView: React.FC<Props> = ({
                   Confirm
                 </Button>
               )}
-              {selected?.deliveryOrder && selected.deliveryOrder.status === 'DRAFT' && (
+              {selected?.deliveryOrder && selected.deliveryOrder.status === 'DRAFT' && selected.status !== 'CANCELLED' && (
                 <Button size="small" type="primary" shape="round" icon={<TruckOutlined />} loading={busy} onClick={() => void handlePostDelivery(selected.deliveryOrder!.id)}>
                   Post Surat Jalan &amp; Auto-Jurnal
                 </Button>
@@ -605,6 +619,11 @@ export const SalesView: React.FC<Props> = ({
               {selected && selected.status !== 'DELIVERED' && selected.status !== 'CANCELLED' && (
                 <Button size="small" shape="round" icon={<CloseOutlined />} loading={busy} onClick={() => void handleCancel(selected.id)}>
                   Cancel
+                </Button>
+              )}
+              {selected?.status === 'CANCELLED' && (
+                <Button size="small" shape="round" icon={<UndoOutlined />} loading={busy} onClick={() => void handleResetDraft(selected.id)}>
+                  Set to Quotation
                 </Button>
               )}
               {selected && (selected.status === 'DRAFT' || selected.status === 'CANCELLED') && (

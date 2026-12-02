@@ -39,6 +39,7 @@ public static class DatabaseSeeder
         var upgrade = await SchemaUpgrader.UpgradeAsync(db, ct);
         if (upgrade.CreatedTables.Count + upgrade.AddedColumns.Count > 0)
             Console.WriteLine($"[SAKA] Schema upgrade: +tables [{string.Join(", ", upgrade.CreatedTables)}] +columns [{string.Join(", ", upgrade.AddedColumns)}]");
+        await db.BackfillRecIdsAsync(ct);
 
         if (db.Database.IsSqlite())
         {

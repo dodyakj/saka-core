@@ -51,6 +51,55 @@ public sealed class SakaDbContext : DbContext
     public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
 
+    // ---- short numeric IDs (rec_id) ----
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        AssignRecIds();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        AssignRecIds();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    private static readonly System.Reflection.MethodInfo NextRecIdMethod =
+        typeof(SakaDbContext).GetMethod(nameof(MaxRecId), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+    private int MaxRecId<T>() where T : class, IHasRecId => Set<T>().AsNoTracking().Max(x => (int?)x.RecId) ?? 0;
+
+    /// <summary>New records get max(rec_id)+1 of their table (in insertion order).</summary>
+    private void AssignRecIds()
+    {
+        var added = ChangeTracker.Entries<IHasRecId>().Where(e => e.State == EntityState.Added && e.Entity.RecId == 0).ToList();
+        foreach (var group in added.GroupBy(e => e.Entity.GetType()))
+        {
+            var next = (int)NextRecIdMethod.MakeGenericMethod(group.Key).Invoke(this, null)!;
+            var pending = ChangeTracker.Entries<IHasRecId>().Where(e => e.Entity.GetType() == group.Key && e.State == EntityState.Added && e.Entity.RecId > 0)
+                .Select(e => e.Entity.RecId).DefaultIfEmpty(0).Max();
+            next = Math.Max(next, pending);
+            // creation order = UUIDv7 order
+            foreach (var e in group.OrderBy(e => e.Entity.GetType().GetProperty("Id")?.GetValue(e.Entity) as Guid? ?? Guid.Empty)) e.Entity.RecId = ++next;
+        }
+    }
+
+    /// <summary>Gives existing rows (rec_id = 0) their numbers, oldest first (UUIDv7 order). Idempotent.</summary>
+    public async Task BackfillRecIdsAsync(CancellationToken ct = default)
+    {
+        await Backfill<SalesOrder>(ct); await Backfill<PurchaseOrder>(ct); await Backfill<Invoice>(ct);
+        await Backfill<Partner>(ct); await Backfill<Item>(ct);
+    }
+
+    private async Task Backfill<T>(CancellationToken ct) where T : class, IHasRecId
+    {
+        var missing = await Set<T>().Where(x => x.RecId == 0).ToListAsync(ct);
+        if (missing.Count == 0) return;
+        var next = await Set<T>().MaxAsync(x => (int?)x.RecId, ct) ?? 0;
+        foreach (var r in missing.OrderBy(x => (Guid)typeof(T).GetProperty("Id")!.GetValue(x)!)) r.RecId = ++next;
+        await base.SaveChangesAsync(true, ct);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         bool isPostgres = Database.IsNpgsql();
