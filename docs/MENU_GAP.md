@@ -6,7 +6,9 @@ Dihasilkan dari instance referensi v19 Community (Docker/podman, database bersih
 
 **Catatan grup:** kolom "Grup" adalah grup keamanan referensi yang membuat menu tampil; `base.group_no_one` = hanya mode debug, `*.group_*` lainnya = muncul setelah fitur diaktifkan di Settings.
 
-## Ringkasan
+Bagian pertama membandingkan edisi **Community (CE)**; bagian **Enterprise (EE) → SAKA Prime** di akhir dokumen memetakan app/menu Enterprise, yang di SAKA menjadi modul Prime.
+
+## Ringkasan (CE)
 
 | App | Menu referensi | ✅ | 🟡 | ❌ |
 |---|---:|---:|---:|---:|
@@ -861,8 +863,552 @@ Empat app inti (Sales, Purchase, Inventory, Invoicing) sudah diselaraskan strukt
 | Website / Configuration / eCommerce / Zip Prefix | `website_sale.menu_delivery_zip_prefix` | act_window: delivery.zip.prefix | debug |  | ❌ missing |  |
 | Website / Configuration / eCommerce / Product Feeds | `website_sale.menu_product_feeds` | act_window: product.feed | website_sale.group_product_feed |  | ❌ missing |  |
 
+## Enterprise (EE) → SAKA Prime
+
+Kebijakan: **semua modul Enterprise referensi menjadi modul SAKA Prime** (`Edition = PRIME` di `MenuCatalog`, aktif dengan lisensi Prime). Instance referensi yang sama dipasangi addon Enterprise v19 (31 app: Accounting, Accounting Reports, Assets, Budget, Helpdesk, Sign, Planning, Documents, Knowledge, Shop Floor, Quality, PLM, MPS, Subscriptions, Rental, Approvals, Studio, Dashboards (edition), Payroll, Appraisals, Referrals, Appointments, Field Service, Marketing Automation, Barcode, Phone/VoIP, WhatsApp, Planning forecast, Timesheets grid, Coretax). Satu bridge (`account_asset_fleet`) dilewati karena versinya tidak cocok dengan image.
+
+Catatan penting: di edisi EE, app **Invoicing berganti menjadi Accounting** — root `accountant.menu_accounting` mengambil alih seluruh menu Invoicing (CE) lalu menambah menu EE. SAKA memisahkannya: **Invoicing (CORE)** tetap ada untuk semua edisi, dan **Accounting (Prime)** berisi fitur akuntansi lanjutan.
+
+App Prime yang sudah ada di SAKA saat ini: Accounting (Dashboard, Journal Entries, Invoices & Bills, Balance Sheet, Chart of Accounts), Manufacturing (Overview), Consolidation, Studio, SAKA Insight (dashboards), Coretax & Bank H2H, Helpdesk & Sign (Overview). Studio di referensi tidak punya menu (mode edit di toolbar), Consolidation tidak tersedia di folder Enterprise lokal.
+
+### Ringkasan EE
+
+| App (EE) | Menu | ✅ | 🟡 | ❌ | ➖ |
+|---|---:|---:|---:|---:|---:|
+| Appointments | 14 | 0 | 0 | 14 | 0 |
+| Knowledge | 8 | 0 | 0 | 8 | 0 |
+| Subscriptions | 22 | 0 | 0 | 22 | 0 |
+| Rental | 14 | 0 | 0 | 14 | 0 |
+| Accounting | 105 | 30 | 18 | 55 | 2 |
+| Documents | 10 | 0 | 0 | 10 | 0 |
+| Field Service | 21 | 0 | 0 | 21 | 0 |
+| Planning | 17 | 0 | 0 | 17 | 0 |
+| Helpdesk | 16 | 0 | 1 | 15 | 0 |
+| Marketing Automation | 8 | 0 | 0 | 8 | 0 |
+| Shop Floor | 2 | 0 | 0 | 2 | 0 |
+| Quality | 18 | 0 | 0 | 18 | 0 |
+| Barcode | 1 | 0 | 0 | 1 | 0 |
+| PLM | 14 | 0 | 0 | 14 | 0 |
+| Sign | 11 | 0 | 1 | 10 | 0 |
+| Payroll | 34 | 0 | 0 | 34 | 0 |
+| Appraisals | 15 | 0 | 0 | 15 | 0 |
+| Referrals | 14 | 0 | 0 | 14 | 0 |
+| Approvals | 12 | 0 | 0 | 12 | 0 |
+| WhatsApp | 5 | 0 | 0 | 5 | 0 |
+| Phone | 4 | 0 | 0 | 4 | 0 |
+| *Menu EE di app CE* | 31 | 0 | 1 | 30 | 0 |
+
+Untuk Accounting, baris "Menu CE" adalah menu Invoicing yang ikut pindah ke app Accounting; statusnya mengikuti padanan di SAKA Invoicing. Menu yang benar-benar baru di EE (lisensi OEEL) semuanya target Prime.
+
+### Appointments (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Appointments | `appointment.main_menu_appointments` | EE | act_window: appointment.type |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Appointments | `appointment.appointment_type_menu` | EE | act_window: appointment.type |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Shared Links | `appointment.menu_appointment_invite` | EE | act_window: appointment.invite |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Schedule | `appointment.menu_appointment_schedule_resources` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Schedule / Resources Bookings | `appointment.menu_appointment_schedule_resource_booking` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Schedule / Staff Bookings | `appointment.menu_appointment_schedule_staff_appointment` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Reporting | `appointment.menu_appointment_reporting` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Reporting / Bookings | `appointment.menu_appointment_reporting_bookings` | EE | act_window: calendar.event |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Reporting / Answers | `appointment.menu_appointment_reporting_answers` | EE | act_window: appointment.answer.input |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Configuration | `appointment.appointment_menu_config` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Configuration / Questions | `appointment.menu_appointment_questions` | EE | act_window: appointment.question |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Configuration / Reminders | `appointment.menu_appointment_reminders` | EE | act_window: calendar.alarm |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Configuration / Resources | `appointment.menu_appointment_resource` | EE | act_window: appointment.resource |  | ❌ missing | Target: SAKA Prime. |
+| Appointments / Configuration / Resource Leaves | `appointment.menu_appointment_resource_leaves` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+
+### Knowledge (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Knowledge | `knowledge.knowledge_menu_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Knowledge / Home | `knowledge.knowledge_menu_home` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Knowledge / Articles | `knowledge.knowledge_menu_article` | EE | act_window: knowledge.article |  | ❌ missing | Target: SAKA Prime. |
+| Knowledge / Configuration | `knowledge.knowledge_menu_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Knowledge / Configuration / Members | `knowledge.knowledge_article_member_menu` | EE | act_window: knowledge.article.member |  | ❌ missing | Target: SAKA Prime. |
+| Knowledge / Configuration / Favorites | `knowledge.knowledge_article_favorite_menu` | EE | act_window: knowledge.article.favorite |  | ❌ missing | Target: SAKA Prime. |
+| Knowledge / Configuration / Trashed | `knowledge.knowledge_article_menu_trashed` | EE | act_window: knowledge.article |  | ❌ missing | Target: SAKA Prime. |
+| Knowledge / Configuration / Stages | `knowledge.knowledge_article_stage_menu` | EE | act_window: knowledge.article.stage |  | ❌ missing | Target: SAKA Prime. |
+
+### Subscriptions (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Subscriptions | `sale_subscription.menu_sale_subscription_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Subscriptions | `sale_subscription.menu_sale_subscription` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Subscriptions / Subscriptions | `sale_subscription.menu_sale_subscription_action` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Subscriptions / Quotations | `sale_subscription.menu_sale_subscription_quotes` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Subscriptions / To Renew | `sale_subscription.menu_sale_subscription_pending` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Subscriptions / Upsells | `sale_subscription.menu_sale_subscription_upsell` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Subscriptions / Customers | `sale_subscription.menu_orders_customers` | EE | act_window: res.partner |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Products | `sale_subscription.product_menu_catalog` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Products / Products | `sale_subscription.menu_sale_subscription_product` | EE | act_window: product.template |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Products / Pricelists | `sale_subscription.menu_sale_subscription_pricelist` | EE | act_window: product.pricelist |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Reporting | `sale_subscription.menu_sale_subscription_report` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Reporting / Subscriptions | `sale_subscription.menu_sale_subscription_analysis` | EE | act_window: sale.subscription.report |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Reporting / Retention | `sale_subscription.menu_sale_subscription_report_cohort` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Reporting / MRR Breakdown | `sale_subscription.menu_sale_order_log_growth_report` | EE | act_window: sale.order.log.report |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Reporting / MRR Timeline | `sale_subscription.menu_sale_order_log_analysis_report` | EE | act_window: sale.order.log.report |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Configuration | `sale_subscription.menu_sale_subscription_config` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Configuration / Settings | `sale_subscription.menu_sale_subscription_settings` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Configuration / Recurring Plans | `sale_subscription.menu_sale_subscription_plans` | EE | act_window: sale.subscription.plan |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Configuration / Quotation Templates | `sale_subscription.menu_template_of_subscription` | EE | act_window: sale.order.template |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Configuration / Close Reasons | `sale_subscription.menu_sale_subscription_close_reason_action` | EE | act_window: sale.order.close.reason |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Configuration / Activity Types | `sale_subscription.subscription_menu_config_activity_type` | EE | act_window: mail.activity.type |  | ❌ missing | Target: SAKA Prime. |
+| Subscriptions / Configuration / Activity Plans | `sale_subscription.mail_activity_plan_menu_config_subscription` | EE | act_window: mail.activity.plan |  | ❌ missing | Target: SAKA Prime. |
+
+### Rental (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Rental | `sale_renting.rental_menu_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Orders | `sale_renting.rental_order_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Orders / Orders | `sale_renting.rental_orders_all` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Orders / Customers | `sale_renting.menu_orders_customers` | EE | act_window: res.partner |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Orders / To Do Today | `sale_renting.rental_orders_today` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Orders / To Do Today / Pickup | `sale_renting.rental_orders_pickup` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Orders / To Do Today / Return | `sale_renting.rental_orders_return` | EE | act_window: sale.order |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Schedule | `sale_renting.menu_rental_schedule` | EE | act_window: sale.order.line |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Products | `sale_renting.menu_rental_products` | EE | act_window: product.template |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Reporting | `sale_renting.menu_rental_reporting` | EE | act_window: sale.rental.report |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Configuration | `sale_renting.menu_rental_config` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Configuration / Settings | `sale_renting.menu_rental_settings` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Configuration / Rental periods | `sale_renting.menu_sale_renting_periods` | EE | act_window: sale.temporal.recurrence |  | ❌ missing | Target: SAKA Prime. |
+| Rental / Configuration / Quotation Templates | `sale_management_renting.menu_quotation_template` | EE | act_window: sale.order.template |  | ❌ missing | Target: SAKA Prime. |
+
+### Accounting (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Accounting | `accountant.menu_accounting` | EE | folder | Accounting → `app:accounting` | 🟡 partial | App Accounting Prime: Dashboard, Journal Entries, Invoices & Bills, Balance Sheet, Chart of Accounts. |
+| Accounting / Dashboard | `account.menu_board_journal_1` | CE | act_window: account.journal | Accounting / Dashboard → `accounting:dashboard` | 🟡 partial | Dashboard Prime (KPI akuntansi), bukan kartu per jurnal. |
+| Accounting / Customers | `account.menu_finance_receivables` | CE | folder | Invoicing / Customers → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Customers / Invoices | `account.menu_action_move_out_invoice_type` | CE | act_window: account.move | Invoicing / Customers / Invoices → `invoicing:customer` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Customers / Credit Notes | `account.menu_action_move_out_refund_type` | CE | act_window: account.move | Invoicing / Customers / Credit Notes → `invoicing:customer_refund` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Customers / Payments | `account.menu_action_account_payments_receivable` | CE | act_window: account.payment | Invoicing / Customers / Payments → `invoicing:payments_in` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Customers / Products | `account.product_product_menu_sellable` | CE | act_window: product.template | Invoicing / Customers / Products → `inventory:products` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Customers / Customers | `account.menu_account_customer` | CE | act_window: res.partner | Invoicing / Customers / Customers → `app:crm` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Vendors | `account.menu_finance_payables` | CE | folder | Invoicing / Vendors → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Vendors / Bills | `account.menu_action_move_in_invoice_type` | CE | act_window: account.move | Invoicing / Vendors / Bills → `invoicing:vendor` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Vendors / Refunds | `account.menu_action_move_in_refund_type` | CE | act_window: account.move | Invoicing / Vendors / Refunds → `invoicing:vendor_refund` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Vendors / Payments | `account.menu_action_account_payments_payable` | CE | act_window: account.payment | Invoicing / Vendors / Payments → `invoicing:payments_out` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Vendors / Employee Expenses | `hr_expense.menu_hr_expense_account_employee_expenses` | CE | act_window: hr.expense |  | ❌ missing | Butuh modul Expenses/HR (belum ada di SAKA). |
+| Accounting / Vendors / Products | `account.product_product_menu_purchasable` | CE | act_window: product.template | Invoicing / Vendors / Products → `inventory:products` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Vendors / Vendors | `account.menu_account_supplier` | CE | act_window: res.partner | Invoicing / Vendors / Vendors → `app:crm` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Accounting | `account.menu_finance_entries` | CE | folder | Accounting / Accounting → `folder` | ✅ exists |  |
+| Accounting / Accounting / Transactions | `account.account_transactions_menu` | CE | folder | Invoicing / Accounting / Transactions → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Accounting / Transactions / Journal Entries | `account.menu_action_move_journal_line_form` | CE | act_window: account.move | Accounting / Accounting / Journal Entries → `accounting:journals` | ✅ exists |  |
+| Accounting / Accounting / Transactions / Analytic Items | `account.menu_action_analytic_lines_tree` | CE | act_window: account.analytic.line |  | ❌ missing | Belum ada analytic line pada journal item. |
+| Accounting / Accounting / Transactions / Analytic Budget | `account_budget.menu_act_budget_analytic_view` | EE | act_window: budget.analytic |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Accounting / Assets & Liabilities | `accountant.account_assets_liabilities_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Accounting / Assets & Liabilities / Assets | `account_asset.menu_action_account_asset_form` | EE | act_window: account.asset |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Accounting / Assets & Liabilities / Fleet | `accountant_fleet.menu_action_audit_inventory_fleet` | EE | act_window: fleet.vehicle |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Accounting / Closing | `account.account_closing_menu` | CE | folder |  | ❌ missing | Folder hanya berisi Secure Entries (debug-only). |
+| Accounting / Accounting / Closing / Reconcile | `account_accountant.menu_account_reconcile` | EE | act_window: account.move.line |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Accounting / Closing / Tax Returns | `account_reports.menu_action_account_return` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Accounting / Closing / Lock Dates… | `account_accountant.menu_action_change_lock_date` | EE | act_window: account.change.lock.date |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Accounting / Closing / Secure Entries | `account.menu_action_secure_entries` | CE | act_window: account.secure.entries.wizard |  | ❌ missing | Debug-only wizard hash/lock entries. |
+| Accounting / Review | `account.account_audit_menu` | CE | folder | Invoicing / Review → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Review / Control | `account.account_audit_control_menu` | CE | folder | Invoicing / Review / Control → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Review / Control / Journal Items | `account.menu_action_account_moves_all` | CE | act_window: account.move.line | Invoicing / Review / Control / Journal Items → `invoicing:journal_items` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Journal items dari journal entries (read-only). |
+| Accounting / Review / Control / Journal Audit | `account_reports.menu_action_account_report_ja` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Audit | `account_reports.account_audit_working_file_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Audit / Working Files | `account_reports.menu_action_working_files` | EE | act_window: account.return |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Audit / Annual Report | `accountant_knowledge.menu_action_accountant_audit_report` | EE | act_window: audit.report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Inventory | `account_reports.account_audit_inventory_entries_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Inventory / Inventory Valuation | `stock_accountant.menu_action_stock_account_report_stock_valuation` | EE | client: stock_valuation_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Inventory / Depreciation Schedule | `account_asset.menu_action_account_report_assets` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Regularization Entries | `account_reports.account_audit_regularization_entries_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Regularization Entries / Currencies | `account_reports.menu_action_account_report_multicurrency_revaluation` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Regularization Entries / Deferred Revenues | `account_reports.menu_action_account_report_deferred_revenue` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Regularization Entries / Deferred Expenses | `account_reports.menu_action_account_report_deferred_expense` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Review / Logs | `account.account_logs_menu` | CE | folder | Invoicing / Review / Logs → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Review / Logs / Audit Trail | `account.account_audit_trail_menu` | CE | act_window: mail.message | Invoicing / Review / Logs / Audit Trail → `technical:model:saka.audit.log` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Audit log SAKA (saka.audit.log). |
+| Accounting / Reporting | `account.menu_finance_reports` | CE | folder | Accounting / Reporting → `folder` | ✅ exists |  |
+| Accounting / Reporting / Statement Reports | `account.account_reports_legal_statements_menu` | CE | folder |  | ❌ missing | Folder kosong di edisi CE (diisi laporan Prime). SAKA: Accounting (Prime) → Balance Sheet. |
+| Accounting / Reporting / Statement Reports / Balance Sheet | `account_reports.menu_action_account_report_balance_sheet` | EE | client: account_report | Accounting / Reporting / Balance Sheet → `accounting:balance-sheet` | ✅ exists |  |
+| Accounting / Reporting / Statement Reports / Profit and Loss | `account_reports.menu_action_account_report_profit_and_loss` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Statement Reports / Cash Flow Statement | `account_reports.menu_action_account_report_cash_flow` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Ledgers | `account_reports.account_reports_audit_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Ledgers / Trial Balance | `account_reports.menu_action_account_report_coa` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Ledgers / General Ledger | `account_reports.menu_action_account_report_general_ledger` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Partner Reports | `account.account_reports_partners_reports_menu` | CE | folder |  | ❌ missing | Folder kosong di edisi CE. |
+| Accounting / Reporting / Partner Reports / Partner Ledger | `account_reports.menu_action_account_report_partner_ledger` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Partner Reports / Aged Receivable | `account_reports.menu_action_account_report_aged_receivable` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Partner Reports / Aged Payable | `account_reports.menu_action_account_report_aged_payable` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Taxes & Fiscal | `account.account_reports_taxes_and_fiscal_menu` | CE | folder |  | ❌ missing | Folder kosong di edisi CE. |
+| Accounting / Reporting / Taxes & Fiscal / Tax Report | `account_reports.menu_action_account_report_gt` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Taxes & Fiscal / Fiscal Report | `account_fiscal_categories.menu_action_account_fiscal_report` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Taxes & Fiscal / 1099 Report… | `l10n_us_1099.menu_action_view_l10n_us_1099_wizard` | EE | act_window: l10n_us_1099.wizard |  | ➖ n/a | Lokalisasi Amerika (ikut terpasang otomatis) — tidak relevan untuk SAKA. |
+| Accounting / Reporting / Management | `account.account_reports_management_menu` | CE | folder | Invoicing / Reporting / Management → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Reporting / Management / Invoice Analysis | `account.menu_action_account_invoice_report_all` | CE | act_window: account.invoice.report | Invoicing / Reporting / Management / Invoice Analysis → `invoicing:analysis` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Reporting / Management / Analytic Report | `account.menu_action_analytic_reporting` | CE | act_window: account.analytic.line |  | ❌ missing | Belum ada analytic line. |
+| Accounting / Reporting / Management / Executive Summary | `account_reports.menu_action_account_report_exec_summary` | EE | client: account_report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Reporting / Management / Budget Report | `account_budget.budget_report_menu` | EE | act_window: budget.report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration | `account.menu_finance_configuration` | CE | folder | Accounting / Configuration → `folder` | ✅ exists |  |
+| Accounting / Configuration / Settings | `account.menu_account_config` | CE | act_window: res.config.settings | Invoicing / Configuration / Settings → `settings:invoicing` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Configuration / Accounting | `account.account_account_menu` | CE | folder | Invoicing / Configuration / Accounting → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Configuration / Accounting / Chart of Accounts | `account.menu_action_account_form` | CE | act_window: account.account | Accounting / Configuration / Chart of Accounts → `accounting:coa` | ✅ exists |  |
+| Accounting / Configuration / Accounting / Taxes | `account.menu_action_tax_form` | CE | act_window: account.tax | Invoicing / Configuration / Accounting / Taxes → `technical:model:account.tax` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data pajak; tarif invoice masih dari setting/produk. |
+| Accounting / Configuration / Accounting / Journals | `account.menu_action_account_journal_form` | CE | act_window: account.journal | Invoicing / Configuration / Accounting / Journals → `technical:model:account.journal` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data jurnal; posting masih memakai jurnal bawaan. |
+| Accounting / Configuration / Accounting / Reporting | `account.account_report_folder` | CE | folder |  | ❌ missing | Folder kosong di edisi CE. |
+| Accounting / Configuration / Accounting / Currencies | `account.menu_action_currency_form` | CE | act_window: res.currency | Invoicing / Configuration / Accounting / Currencies → `technical:model:res.currency` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data kurs; transaksi masih IDR. |
+| Accounting / Configuration / Accounting / Fiscal Positions | `account.menu_action_account_fiscal_position_form` | CE | act_window: account.fiscal.position | Invoicing / Configuration / Accounting / Fiscal Positions → `technical:model:account.fiscal.position` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data; pemetaan pajak teks. |
+| Accounting / Configuration / Accounting / Multi-Ledger | `account.menu_action_account_journal_group_list` | CE | act_window: account.journal.group | Invoicing / Configuration / Accounting / Multi-Ledger → `technical:model:account.journal.group` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data. |
+| Accounting / Configuration / Accounting / Tax Groups | `account.menu_action_tax_group` | CE | act_window: account.tax.group | Invoicing / Configuration / Accounting / Tax Groups → `technical:model:account.tax.group` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data. |
+| Accounting / Configuration / Accounting / Tax Units | `account_reports.menu_view_tax_units` | EE | act_window: account.tax.unit |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Cash Roundings | `account.menu_action_rounding_form_view` | CE | act_window: account.cash.rounding | Invoicing / Configuration / Accounting / Cash Roundings → `technical:model:account.cash.rounding` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data; belum dipakai di invoice. |
+| Accounting / Configuration / Accounting / Account Tags | `account_accountant.account_tag_menu` | EE | act_window: account.account.tag |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Account Groups | `account_accountant.menu_account_group` | EE | act_window: account.group |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Fiscal Years | `account_accountant.menu_account_fiscal_year` | EE | act_window: account.fiscal.year |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Accounting Reports | `account_reports.menu_action_account_report_tree` | EE | act_window: account.report |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Horizontal Groups | `account_reports.menu_action_account_report_horizontal_groups` | EE | act_window: account.report.horizontal.group |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Checks | `account_reports.menu_action_return_check_templates` | EE | act_window: account.return.check.template |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / 1099 Boxes | `l10n_us_1099.box_1099_menu` | EE | act_window: l10n_us.1099_box |  | ➖ n/a | Lokalisasi Amerika (ikut terpasang otomatis) — tidak relevan untuk SAKA. |
+| Accounting / Configuration / Accounting / Fiscal Categories | `account_fiscal_categories.menu_action_account_fiscal_category_list` | EE | act_window: account.fiscal.category |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Asset Models | `account_asset.menu_action_account_asset_model_form` | EE | act_window: account.asset |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Return Types | `account_reports.menu_action_return_types` | EE | act_window: account.return.type |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Financial Budgets | `account_reports.menu_action_account_report_budget_tree` | EE | act_window: account.report.budget |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Accounting / Online Synchronization | `account_online_synchronization.menu_action_online_link_account` | EE | act_window: account.online.link |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Invoicing | `account.account_invoicing_menu` | CE | folder | Invoicing / Configuration / Invoicing → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Configuration / Invoicing / Payment Terms | `account.menu_action_payment_term_form` | CE | act_window: account.payment.term | Invoicing / Configuration / Invoicing / Payment Terms → `technical:model:account.payment.term` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data; jatuh tempo masih dari hari termin partner. |
+| Accounting / Configuration / Invoicing / Follow-up Levels | `account_followup.account_followup_menu` | EE | act_window: account_followup.followup.line |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Invoicing / Incoterms | `account.menu_action_incoterm_open` | CE | act_window: account.incoterms | Invoicing / Configuration / Invoicing / Incoterms → `technical:model:account.incoterms` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data Incoterms 2020. |
+| Accounting / Configuration / Invoicing / Product Categories | `account.menu_product_product_categories` | CE | act_window: product.category | Invoicing / Configuration / Invoicing / Product Categories → `technical:model:product.category` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Configuration / Assets and Revenues | `account_asset.menu_finance_config_assets` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Accounting / Configuration / Online Payments | `account.root_payment_menu` | CE | folder | Invoicing / Configuration / Online Payments → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Configuration / Online Payments / Payment Providers | `account_payment.payment_provider_menu` | CE | act_window: payment.provider | Invoicing / Configuration / Online Payments / Payment Providers → `technical:model:payment.provider` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data provider; belum ada payment link online. |
+| Accounting / Configuration / Online Payments / Payment Methods | `account_payment.payment_method_menu` | CE | act_window: payment.method | Invoicing / Configuration / Online Payments / Payment Methods → `technical:model:payment.method` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data metode bayar. |
+| Accounting / Configuration / Online Payments / Payment Tokens | `account_payment.payment_token_menu` | CE | act_window: payment.token |  | ❌ missing | Debug-only; belum ada payment online. |
+| Accounting / Configuration / Online Payments / Payment Transactions | `account_payment.payment_transaction_menu` | CE | act_window: payment.transaction |  | ❌ missing | Debug-only; belum ada payment online. |
+| Accounting / Configuration / Analytic Accounting | `account.menu_analytic_accounting` | CE | folder | Invoicing / Configuration / Analytic Accounting → `folder` | ✅ exists | Menu CE — di SAKA ada di app Invoicing (CORE). |
+| Accounting / Configuration / Analytic Accounting / Analytic Distribution Models | `account.menu_analytic__distribution_model` | CE | act_window: account.analytic.distribution.model | Invoicing / Configuration / Analytic Accounting / Analytic Distribution Models → `technical:model:account.analytic.distribution.model` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data. |
+| Accounting / Configuration / Analytic Accounting / Analytic Accounts | `account.account_analytic_def_account` | CE | act_window: account.analytic.account | Invoicing / Configuration / Analytic Accounting / Analytic Accounts → `technical:model:account.analytic.account` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data. |
+| Accounting / Configuration / Analytic Accounting / Analytic Plans | `account.account_analytic_plan_menu` | CE | act_window: account.analytic.plan | Invoicing / Configuration / Analytic Accounting / Analytic Plans → `technical:model:account.analytic.plan` | 🟡 partial | Menu CE — di SAKA ada di app Invoicing (CORE). Master data. |
+
+### Documents (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Documents | `documents.menu_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Documents | `documents.dashboard` | EE | client: document_action_preference |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration | `documents.Config` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration / Settings | `documents.settings_menu` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration / Spreadsheet Templates | `documents_spreadsheet.menu_technical_spreadsheet_template` | EE | act_window: spreadsheet.template |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration / Structure | `documents.structure` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration / Structure / Tags | `documents.category_menu` | EE | act_window: documents.tag |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration / Activities | `documents.mail_activities` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration / Activities / Activity Types | `documents.mail_activity_type_menu` | EE | act_window: mail.activity.type |  | ❌ missing | Target: SAKA Prime. |
+| Documents / Configuration / Activities / Activity Plans | `documents.mail_activity_plan_menu` | EE | act_window: mail.activity.plan |  | ❌ missing | Target: SAKA Prime. |
+
+### Field Service (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Field Service | `industry_fsm.fsm_menu_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / My Tasks | `industry_fsm.fsm_tasks_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / My Tasks / Tasks | `industry_fsm.fsm_menu_tasks_kanban` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / My Tasks / Map | `industry_fsm.fsm_menu_tasks_map` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / All Tasks | `industry_fsm.fsm_menu_all_tasks_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / All Tasks / All Tasks | `industry_fsm.fsm_menu_all_tasks_todo` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / All Tasks / To Schedule | `industry_fsm.fsm_menu_all_tasks_schedule` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Planning | `industry_fsm.fsm_menu_planning` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Planning / By User | `industry_fsm.project_task_menu_planning_by_user_fsm` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Planning / By Project | `industry_fsm.project_task_menu_planning_by_project_fsm` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Planning / By Location | `industry_fsm.project_task_menu_planning_by_location_fsm` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Reporting | `industry_fsm.fsm_menu_reporting` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Reporting / Tasks Analysis | `industry_fsm.fsm_menu_reporting_task_analysis` | EE | act_window: report.project.task.user.fsm |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Reporting / Customer Ratings | `industry_fsm.fsm_menu_reporting_customer_ratings` | EE | act_window: rating.rating |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Configuration | `industry_fsm.fsm_menu_settings` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Configuration / Settings | `industry_fsm.fsm_menu_settings_res_config` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Configuration / Projects | `industry_fsm.fsm_menu_settings_project` | EE | act_window: project.project |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Configuration / Stages | `industry_fsm.fsm_menu_settings_stage` | EE | act_window: project.task.type |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Configuration / Tags | `industry_fsm.menu_project_tags_act` | EE | act_window: project.tags |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Configuration / Activity Types | `industry_fsm.fsm_menu_config_activity_type` | EE | act_window: mail.activity.type |  | ❌ missing | Target: SAKA Prime. |
+| Field Service / Configuration / Activity Plans | `industry_fsm.mail_activity_plan_menu_config_task` | EE | act_window: mail.activity.plan |  | ❌ missing | Target: SAKA Prime. |
+
+### Planning (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Planning | `planning.planning_menu_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Schedule | `planning.planning_menu_schedule` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Schedule / By Resource | `planning.planning_menu_schedule_by_resource` | EE | act_window: planning.slot |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Schedule / By Role | `planning.planning_menu_schedule_by_role` | EE | act_window: planning.slot |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Schedule / By Project | `project_forecast.planning_menu_schedule_by_project` | EE | act_window: planning.slot |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Open Shifts | `planning.planning_menu_open_shifts` | EE | act_window: planning.slot |  | ❌ missing | Target: SAKA Prime. |
+| Planning / My Planning | `planning.planning_menu_my_planning` | EE | act_window: planning.slot |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Reporting | `planning.planning_menu_reporting` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Reporting / Planning Analysis | `planning.planning_menu_planning_analysis` | EE | act_window: planning.analysis.report |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Reporting / Planning / Timesheets Analysis | `project_timesheet_forecast.menu_project_timesheet_forecast_report_analysis` | EE | act_window: project.timesheet.forecast.report.analysis |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Reporting / Planning / Attendance Analysis | `planning_attendance.menu_planning_attendance_analysis_report` | EE | act_window: planning.attendance.analysis.report |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Configuration | `planning.planning_menu_settings` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Configuration / Settings | `planning.planning_menu_settings_config` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Configuration / Employees | `planning.planning_menu_settings_employee` | EE | act_window: hr.employee |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Configuration / Materials | `planning.planning_menu_settings_resource` | EE | act_window: resource.resource |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Configuration / Roles | `planning.planning_menu_settings_role` | EE | act_window: planning.role |  | ❌ missing | Target: SAKA Prime. |
+| Planning / Configuration / Shift Templates | `planning.planning_menu_settings_shift_template` | EE | act_window: planning.slot.template |  | ❌ missing | Target: SAKA Prime. |
+
+### Helpdesk (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Helpdesk | `helpdesk.menu_helpdesk_root` | EE | folder | Helpdesk & Sign → `app:helpdesk-sign` | 🟡 partial | App gabungan "Helpdesk & Sign" baru berisi Overview. |
+| Helpdesk / Overview | `helpdesk.helpdesk_menu_team_dashboard` | EE | act_window: helpdesk.team |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Tickets | `helpdesk.helpdesk_ticket_menu_main` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Tickets / My Tickets | `helpdesk.helpdesk_ticket_menu_my` | EE | act_window: helpdesk.ticket |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Tickets / All Tickets | `helpdesk.helpdesk_ticket_menu_all` | EE | act_window: helpdesk.ticket |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Reporting | `helpdesk.helpdesk_ticket_report_menu_main` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Reporting / Tickets Analysis | `helpdesk.helpdesk_ticket_report_menu` | EE | act_window: helpdesk.ticket.report.analysis |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Reporting / SLA Status Analysis | `helpdesk.helpdesk_ticket_report_menu_sla_analysis` | EE | act_window: helpdesk.sla.report.analysis |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Reporting / Customer Ratings | `helpdesk.helpdesk_ticket_report_menu_ratings` | EE | act_window: rating.rating |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Configuration | `helpdesk.helpdesk_menu_config` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Configuration / Helpdesk Teams | `helpdesk.helpdesk_team_menu` | EE | act_window: helpdesk.team |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Configuration / Stages | `helpdesk.helpdesk_stage_menu` | EE | act_window: helpdesk.stage |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Configuration / SLA Policies | `helpdesk.helpdesk_sla_menu_main` | EE | act_window: helpdesk.sla |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Configuration / Tags | `helpdesk.helpdesk_tag_menu` | EE | act_window: helpdesk.tag |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Configuration / Canned Responses | `helpdesk.helpdesk_team_canned_response_menu` | EE | act_window: mail.canned.response |  | ❌ missing | Target: SAKA Prime. |
+| Helpdesk / Configuration / Activity Types | `helpdesk.helpdesk_menu_config_activity_type` | EE | act_window: mail.activity.type |  | ❌ missing | Target: SAKA Prime. |
+
+### Marketing Automation (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Marketing Automation | `marketing_automation.marketing_automation_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Marketing Automation / Campaigns | `marketing_automation.marketing_campaign_menu` | EE | act_window: marketing.campaign |  | ❌ missing | Target: SAKA Prime. |
+| Marketing Automation / Reporting | `marketing_automation.marketing_automation_reporting_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Marketing Automation / Reporting / Link Tracker | `marketing_automation.link_tracker_menu_reporting_marketing_automation` | EE | act_window: link.tracker |  | ❌ missing | Target: SAKA Prime. |
+| Marketing Automation / Reporting / Traces | `marketing_automation.marketing_trace_menu` | EE | act_window: marketing.trace |  | ❌ missing | Target: SAKA Prime. |
+| Marketing Automation / Reporting / Participants | `marketing_automation.marketing_participants_menu` | EE | act_window: marketing.participant |  | ❌ missing | Target: SAKA Prime. |
+| Marketing Automation / Configuration | `marketing_automation.marketing_automation_menu_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Marketing Automation / Configuration / Favorite Filters | `marketing_automation.mailing_filter_menu_action_marketing_automaion` | EE | act_window: mailing.filter |  | ❌ missing | Target: SAKA Prime. |
+
+### Shop Floor (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Shop Floor | `mrp_workorder.menu_mrp_workorder_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Shop Floor / Shop Floor | `mrp_workorder.menu_shop_floor` | EE | client: mrp_display |  | ❌ missing | Target: SAKA Prime. |
+
+### Quality (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Quality | `quality_control.menu_quality_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Overview | `quality_control.menu_quality_dashboard` | EE | act_window: quality.alert.team |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Quality Control | `quality_control.menu_quality_control` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Quality Control / Control Points | `quality_control.menu_quality_control_points` | EE | act_window: quality.point |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Quality Control / Quality Checks | `quality_control.menu_quality_checks` | EE | act_window: quality.check |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Quality Control / Quality Alerts | `quality_control.menu_quality_alert` | EE | act_window: quality.alert |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Products | `quality_control.quality_control_menu_product` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Products / Products | `quality_control.quality_product_menu_product_template` | EE | act_window: product.template |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Products / Product Variants | `quality_control.quality_control_menu_product_variant` | EE | act_window: product.product |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Products / Lots/Serial Numbers | `quality_control.quality_control_menu_traceability` | EE | act_window: stock.lot |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Reporting | `quality_control.menu_quality_reporting` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Reporting / Quality Check Analysis | `quality_control.menu_quality_check_report` | EE | act_window: quality.check |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Reporting / Quality Alerts Analysis | `quality_control.menu_quality_alert_report` | EE | act_window: quality.alert |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Configuration | `quality_control.menu_quality_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Configuration / Quality Teams | `quality_control.menu_quality_config_alert_team` | EE | act_window: quality.alert.team |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Configuration / Quality Alert Stages | `quality_control.menu_quality_config_alert_stage` | EE | act_window: quality.alert.stage |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Configuration / Quality Tags | `quality_control.menu_config_quality_tags` | EE | act_window: quality.tag |  | ❌ missing | Target: SAKA Prime. |
+| Quality / Configuration / Quality Spreadsheet Templates | `quality_control.menu_config_quality_spreadsheet_template` | EE | act_window: quality.spreadsheet.template |  | ❌ missing | Target: SAKA Prime. |
+
+### Barcode (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Barcode | `stock_barcode.stock_barcode_menu` | EE | client: stock_barcode_main_menu |  | ❌ missing | Target: SAKA Prime. |
+
+### PLM (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| PLM | `mrp_plm.menu_mrp_plm_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Overview | `mrp_plm.menu_mrp_plm_dashboard` | EE | act_window: mrp.eco.type |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Changes | `mrp_plm.menu_mrp_plm_changes` | EE | act_window: mrp.eco |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Master Data | `mrp_plm.menu_mrp_plm_master_data` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Master Data / Products | `mrp_plm.menu_mrp_plm_products` | EE | act_window: product.template |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Master Data / Bill of Materials | `mrp_plm.menu_mrp_plm_boms` | EE | act_window: mrp.bom |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Master Data / Work Centers | `mrp_plm.menu_mrp_plm_workcenters` | EE | act_window: mrp.workcenter |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Search | `mrp_plm.menu_mrp_plm_search` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Reporting | `mrp_plm.menu_mrp_plm_reporting` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Reporting / ECOs | `mrp_plm.menu_mrp_plm_eco_report` | EE | act_window: mrp.eco |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Configuration | `mrp_plm.menu_mrp_plm_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Configuration / ECO Stages | `mrp_plm.menu_mrp_plm_eco_stages` | EE | act_window: mrp.eco.stage |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Configuration / ECO Types | `mrp_plm.menu_mrp_plm_eco_types` | EE | act_window: mrp.eco.type |  | ❌ missing | Target: SAKA Prime. |
+| PLM / Configuration / ECO Tags | `mrp_plm.menu_mrp_plm_eco_tag` | EE | act_window: mrp.eco.tag |  | ❌ missing | Target: SAKA Prime. |
+
+### Sign (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Sign | `sign.menu_document` | EE | folder | Helpdesk & Sign → `app:helpdesk-sign` | 🟡 partial | App gabungan "Helpdesk & Sign" baru berisi Overview. |
+| Sign / Documents | `sign.sign_request_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Documents / My Documents | `sign.sign_request_my_documents` | EE | act_window: sign.request |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Documents / All Documents | `sign.sign_request_documents` | EE | act_window: sign.request |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Templates | `sign.sign_template_menu` | EE | act_window: sign.template |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Reports | `sign.sign_reports` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Reports / Green Savings | `sign.sign_report_green_savings` | EE | report:  |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Configuration | `sign.menu_sign_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Configuration / Settings | `sign.sign_item_settings_menu` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Configuration / Fields | `sign.sign_item_type_menu` | EE | act_window: sign.item.type |  | ❌ missing | Target: SAKA Prime. |
+| Sign / Configuration / Tags | `sign.sign_template_tag_menu` | EE | act_window: sign.template.tag |  | ❌ missing | Target: SAKA Prime. |
+
+### Payroll (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Payroll | `hr_work_entry_enterprise.menu_hr_payroll_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Dashboard | `hr_payroll.menu_hr_payroll_dashboard_root` | EE | client: hr_payroll_dashboard |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Employees | `hr_payroll.menu_hr_payroll_employees` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Employees / Employees | `hr_payroll.hr_menu_employees` | EE | act_url:  |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Employees / Employee Records | `hr_payroll.hr_menu_versions` | EE | act_window: hr.version |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Employees / Salary Adjustments | `hr_payroll.hr_menu_salary_attachments` | EE | act_window: hr.salary.attachment |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Work Entries | `hr_work_entry_enterprise.menu_hr_payroll_work_entries_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Work Entries / Work Entries | `hr_work_entry_enterprise.menu_work_entry` | EE | act_window: hr.work.entry |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Work Entries / Time Offs | `hr_payroll_holidays.menu_work_entry_leave_to_approve` | EE | act_window: hr.leave |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Work Entries | `hr_payroll.menu_hr_payroll_work_entries_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Payslips | `hr_payroll.menu_hr_payroll_payslips` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Payslips / Payslips | `hr_payroll.menu_hr_payroll_employee_payslips` | EE | act_window: hr.payslip |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Payslips / Pay Runs | `hr_payroll.menu_hr_payslip_run` | EE | act_window: hr.payslip.run |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Reporting | `hr_payroll.menu_hr_payroll_report` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Reporting / Work Entries Analysis | `hr_payroll.menu_hr_work_entry_report` | EE | act_window: hr.work.entry.report |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Reporting / Headcount | `hr_payroll.menu_hr_payroll_headcount_action` | EE | act_window: hr.payroll.headcount |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Reporting / Payslip Lines | `hr_payroll.menu_hr_payslip_line_action_report` | EE | act_window: hr.payslip.line |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Reporting / Payslip Work Days Lines | `hr_payroll.menu_hr_payslip_work_days_action_report` | EE | act_window: hr.payslip.worked_days |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Reporting / Payslip Other Inputs | `hr_payroll.menu_hr_payslip_input_action_report` | EE | act_window: hr.payslip.input |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration | `hr_work_entry_enterprise.menu_hr_payroll_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Settings | `hr_payroll.menu_hr_payroll_global_settings` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Work Entries | `hr_work_entry_enterprise.menu_hr_work_entry_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Work Entries / Work Entry Types | `hr_work_entry_enterprise.menu_hr_work_entry_type_view` | EE | act_window: hr.work.entry.type |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Work Entries / Working Schedules | `hr_work_entry_enterprise.menu_resource_calendar_view` | EE | act_window: resource.calendar |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary | `hr_payroll.menu_hr_salary_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary / Structure Types | `hr_payroll.menu_hr_payroll_structure_type` | EE | act_window: hr.payroll.structure.type |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary / Structures | `hr_payroll.menu_hr_payroll_structure_view` | EE | act_window: hr.payroll.structure |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary / Rules | `hr_payroll.menu_action_hr_salary_rule_form` | EE | act_window: hr.salary.rule |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary / Salary Input Sections | `hr_payroll.menu_hr_salary_rule_section` | EE | act_window: hr.salary.rule.section |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary / Rule Parameters | `hr_payroll.menu_action_hr_salary_rule_parameter` | EE | act_window: hr.rule.parameter |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary / Rule Categories | `hr_payroll.menu_hr_salary_rule_category` | EE | act_window: hr.salary.rule.category |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Salary / Other Input Types | `hr_payroll.menu_hr_payslip_entry_type_view` | EE | act_window: hr.payslip.input.type |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Dashboard | `hr_payroll.menu_hr_payroll_dashboard_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Payroll / Configuration / Dashboard / Warnings | `hr_payroll.menu_hr_payroll_dashboard_warning` | EE | act_window: hr.payroll.dashboard.warning |  | ❌ missing | Target: SAKA Prime. |
+
+### Appraisals (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Appraisals | `hr_appraisal.menu_hr_appraisal_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Appraisals | `hr_appraisal.menu_open_view_hr_appraisal_tree` | EE | act_window: hr.appraisal |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Goals | `hr_appraisal.menu_hr_appraisal_goal` | EE | act_window: hr.appraisal.goal |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Reporting | `hr_appraisal.menu_hr_appraisal_report` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Reporting / Appraisal Analysis | `hr_appraisal.menu_appraisal_analysis_report` | EE | act_window: hr.appraisal |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Reporting / Skills Evolution | `hr_appraisal_skills.menu_appraisal_skills_report` | EE | act_window: hr.appraisal.skill.report |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration | `hr_appraisal.menu_hr_appraisal_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / Settings | `hr_appraisal.hr_appraisal_menu_configuration` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / Appraisal Templates | `hr_appraisal.hr_appraisal_template_menu` | EE | act_window: hr.appraisal.template |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / Evaluation Scale | `hr_appraisal.menu_hr_appraisal_note` | EE | act_window: hr.appraisal.note |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / Skills | `hr_appraisal_skills.menu_hr_appraisal_surveys` | EE | act_window: hr.skill.type |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / 360 Feedback | `hr_appraisal_survey.menu_hr_appraisal_surveys` | EE | act_window: survey.survey |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / Goals | `hr_appraisal.menu_config_goal` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / Goals / Library | `hr_appraisal.menu_config_goal_template` | EE | act_window: hr.appraisal.goal |  | ❌ missing | Target: SAKA Prime. |
+| Appraisals / Configuration / Goals / Tags | `hr_appraisal.menu_config_goal_tags` | EE | act_window: hr.appraisal.goal.tag |  | ❌ missing | Target: SAKA Prime. |
+
+### Referrals (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Referrals | `hr_referral.menu_hr_referral_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Dashboard | `hr_referral.menu_hr_applicant_employee_referral_dashboard` | EE | client: hr_referral_welcome |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Reporting | `hr_referral.menu_hr_referral_reporting` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Reporting / Referral Analysis | `hr_referral.menu_report_employee_referral_all` | EE | act_window: hr.referral.report |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Reporting / Rewards | `hr_referral.menu_report_employee_referral_reward_all` | EE | act_window: hr.referral.reward.report |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Reporting / Points | `hr_referral.menu_hr_points_referral` | EE | act_window: hr.referral.points |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration | `hr_referral.menu_hr_referral_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration / Settings | `hr_referral.hr_referral_menu_configuration` | EE | act_window: res.config.settings |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration / Job Positions | `hr_referral.menu_hr_referral_job_configuration` | EE | act_window: hr.job |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration / Rewards | `hr_referral.menu_hr_referral_reward_configuration` | EE | act_window: hr.referral.reward |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration / Levels | `hr_referral.menu_hr_referral_level_configuration` | EE | act_window: hr.referral.level |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration / Friends | `hr_referral.menu_hr_referral_friend_configuration` | EE | act_window: hr.referral.friend |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration / Alerts | `hr_referral.menu_hr_referral_alert_configuration` | EE | act_window: hr.referral.alert |  | ❌ missing | Target: SAKA Prime. |
+| Referrals / Configuration / Onboarding | `hr_referral.menu_hr_referral_onboarding_configuration` | EE | act_window: hr.referral.onboarding |  | ❌ missing | Target: SAKA Prime. |
+
+### Approvals (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Approvals | `approvals.approvals_menu_root` | EE | act_window: approval.category |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Dashboard | `approvals.approvals_category_menu_new` | EE | act_window: approval.category |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / My Approvals | `approvals.approvals_approval_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / My Approvals / My Requests | `approvals.approvals_request_menu_my` | EE | act_window: approval.request |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Manager | `approvals.approvals_menu_manager` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Manager / Approvals to Review | `approvals.approvals_approval_menu_to_review` | EE | act_window: approval.request |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Manager / All Approvals | `approvals.approvals_approval_menu_all` | EE | act_window: approval.request |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Configuration | `approvals.approvals_menu_config` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Configuration / Approval Categories | `approvals.approvals_category_menu_config` | EE | act_window: approval.category |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Configuration / Products | `approvals.approvals_menu_product` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Configuration / Products / Products | `approvals.approvals_menu_product_template` | EE | act_window: product.template |  | ❌ missing | Target: SAKA Prime. |
+| Approvals / Configuration / Products / Product Variants | `approvals.approvals_menu_product_variant` | EE | act_window: product.product |  | ❌ missing | Target: SAKA Prime. |
+
+### WhatsApp (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| WhatsApp | `whatsapp.whatsapp_menu_main` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| WhatsApp / Templates | `whatsapp.whatsapp_template_menu` | EE | act_window: whatsapp.template |  | ❌ missing | Target: SAKA Prime. |
+| WhatsApp / Messages | `whatsapp.whatsapp_message_menu` | EE | act_window: whatsapp.message |  | ❌ missing | Target: SAKA Prime. |
+| WhatsApp / Configuration | `whatsapp.whatsapp_configuration_menu` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| WhatsApp / Configuration / WhatsApp Business Accounts | `whatsapp.whatsapp_account_menu` | EE | act_window: whatsapp.account |  | ❌ missing | Target: SAKA Prime. |
+
+### Phone (EE → Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Phone | `voip.menu_voip_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Phone / Calls | `voip.menu_voip_call_view` | EE | act_window: voip.call |  | ❌ missing | Target: SAKA Prime. |
+| Phone / Configuration | `voip.menu_voip_call_configuration` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Phone / Configuration / Providers | `voip.voip_provider_view_inner_menu` | EE | act_window: voip.provider |  | ❌ missing | Target: SAKA Prime. |
+
+### Menu EE di app CE (→ Prime)
+
+| Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
+|---|---|---|---|---|---|---|
+| Calendar / Appointments | `appointment.appointment_menu_calendar` | EE | act_window: appointment.type |  | ❌ missing | Target: SAKA Prime. |
+| Calendar / Reporting | `appointment.reporting_menu_calendar` | EE | act_window: calendar.event |  | ❌ missing | Target: SAKA Prime. |
+| Point of Sale / Reporting / Preparation Time | `pos_enterprise.menu_report_preparation_time` | EE | act_window: preparation.time.report |  | ❌ missing | Target: SAKA Prime. |
+| Timesheets / To Validate | `timesheet_grid.menu_timesheet_grid_validate` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Timesheets / To Validate / Last Period | `timesheet_grid.menu_timesheet_grid_validate_previous_week` | EE | act_window: account.analytic.line |  | ❌ missing | Target: SAKA Prime. |
+| Timesheets / To Validate / All Timesheets | `timesheet_grid.menu_timesheet_grid_validate_all_timesheets` | EE | act_window: account.analytic.line |  | ❌ missing | Target: SAKA Prime. |
+| Website / Site / Content / Appointments | `website_appointment.menu_appointment_pages` | EE | act_window: appointment.type |  | ❌ missing | Target: SAKA Prime. |
+| Website / Configuration / Appointments | `website_appointment.website_appointment_type_menu` | EE | act_window: appointment.type |  | ❌ missing | Target: SAKA Prime. |
+| Inventory / Operations / Procurement / Master Production Schedule | `mrp_mps.stock_mrp_mps_report_menu` | EE | client: mrp_mps_client_action |  | ❌ missing | Target: SAKA Prime. |
+| Manufacturing / Overview | `mrp_workorder.menu_mrp_dashboard` | EE | act_window: mrp.workcenter | Manufacturing / Overview → `app:mrp` | 🟡 partial | Manufacturing Prime baru berisi Overview. |
+| Manufacturing / Planning / Work Orders | `mrp_workorder.mrp_workorder_menu_planning` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Manufacturing / Planning / Work Orders / Planning by Production | `mrp_workorder.menu_mrp_workorder_production` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Manufacturing / Planning / Work Orders / Planning by Workcenter | `mrp_workorder.menu_mrp_workorder_workcenter` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
+| Manufacturing / Planning / MPS | `mrp_mps.mrp_mps_menu_planning` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Manufacturing / Planning / MPS / Master Production Schedule | `mrp_mps.mrp_mps_report_menu` | EE | client: mrp_mps_client_action |  | ❌ missing | Target: SAKA Prime. |
+| Maintenance / Equipment / Work Centers | `mrp_maintenance.menu_workcenter_tree` | EE | act_window: mrp.workcenter |  | ❌ missing | Target: SAKA Prime. |
+| Maintenance / Equipment / Machines & Tools | `mrp_maintenance.menu_equipment_dashboard` | EE | act_window: maintenance.equipment |  | ❌ missing | Target: SAKA Prime. |
+| Recruitment / Reporting / Source Analysis | `hr_recruitment_reports.hr_applicant_report_source_menu` | EE | act_window: hr.recruitment.report |  | ❌ missing | Target: SAKA Prime. |
+| Recruitment / Reporting / Hiring Velocity | `hr_recruitment_reports.hr_applicant_stage_report_menu` | EE | act_window: hr.recruitment.stage.report |  | ❌ missing | Target: SAKA Prime. |
+| Recruitment / Reporting / Team Performance | `hr_recruitment_reports.hr_applicant_report_team_menu` | EE | act_window: hr.recruitment.report |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Phone / SMS / VoIP Providers | `voip.voip_provider_view_menu` | EE | act_window: voip.provider |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Spreadsheet | `spreadsheet_edition.menu_technical_spreadsheet` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Spreadsheet / Contributors | `documents_spreadsheet.menu_technical_spreadsheet_contributor` | EE | act_window: spreadsheet.contributor |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Spreadsheet / Revisions | `spreadsheet_edition.menu_technical_spreadsheet_revision` | EE | act_window: spreadsheet.revision |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / User Interface / Studio Approval Rules | `web_studio.menu_studio_approval_rule` | EE | act_window: studio.approval.rule |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / User Interface / Studio Approval Entries | `web_studio.menu_studio_approval_entry` | EE | act_window: studio.approval.entry |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Database Structure / Studio Export | `web_studio.menu_models_to_export` | EE | act_window: studio.export.model |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Knowledge | `knowledge.knowledge_menu_technical` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Knowledge / Templates | `knowledge.knowledge_article_template_menu` | EE | act_window: knowledge.article |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Knowledge / Template Categories | `knowledge.knowledge_article_template_category_menu` | EE | act_window: knowledge.article.template.category |  | ❌ missing | Target: SAKA Prime. |
+| Settings / Technical / Knowledge / Template Stages | `knowledge.knowledge_article_template_stage_menu` | EE | act_window: knowledge.article.stage |  | ❌ missing | Target: SAKA Prime. |
+
 ## Cara memperbarui laporan ini
 
 1. Jalankan instance referensi v19 CE (image resmi tag 19.0, pola compose seperti `~/Documents/yDoD/config/docker-compose.yml`) dengan Postgres terpisah dan instal modul di atas (`-i ... --stop-after-init`).
 2. Ekspor menu: query rekursif `ir_ui_menu` (path dari `name->>'en_US'`, xml id dari `ir_model_data`, action dari kolom `action`, grup dari `ir_ui_menu_group_rel`).
-3. Cocokkan xml id dengan `MenuCatalog.Defaults` (lihat tabel alias di atas untuk id yang berbeda).
+3. Untuk EE: pasang addon Enterprise (mount read-only dengan `--security-opt label=disable`, tambahkan ke `--addons-path`), ekspor ulang dengan kolom lisensi modul (`ir_module_module.license`, OEEL = Enterprise).
+4. Cocokkan xml id dengan `MenuCatalog.Defaults` (lihat tabel alias di atas untuk id yang berbeda).
