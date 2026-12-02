@@ -327,14 +327,7 @@ export interface AccessGroupDto {
 
 export interface AdminOverviewDto {
   isSuperAdmin: boolean;
-  companies: {
-    id: string;
-    code: string;
-    name: string;
-    taxId?: string;
-    baseCurrency: string;
-    edition: string;
-  }[];
+  companies: CompanyDto[];
   users: {
     id: string;
     companyId: string;
@@ -393,4 +386,26 @@ export interface AiChatMessage {
   timestamp: string;
   response?: AiChatResponse;
   error?: string;
+}
+
+export interface CompanyDto {
+  id: string;
+  code: string;
+  name: string;
+  taxId?: string | null;
+  baseCurrency: string;
+  edition: string;
+  street?: string | null;
+  street2?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
+  country?: string | null;
+  phone?: string | null;
+  mobile?: string | null;
+  email?: string | null;
+  website?: string | null;
+  companyRegistry?: string | null;
+  reportFooter?: string | null;
+  logo?: string | null;
 }

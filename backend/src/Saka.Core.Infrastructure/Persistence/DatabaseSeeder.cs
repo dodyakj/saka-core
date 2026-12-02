@@ -197,7 +197,15 @@ public static class DatabaseSeeder
             Name = customCompanyName ?? "PT Maju Jaya Nusantara",
             TaxId = "01.234.567.8-011.000",
             BaseCurrency = "IDR",
-            Edition = "CORE"
+            Edition = "CORE",
+            Street = "Jl. Jend. Sudirman Kav. 52-53",
+            City = "Jakarta Selatan",
+            State = "DKI Jakarta",
+            Zip = "12190",
+            Country = "Indonesia",
+            Phone = "+62 21 5555 0100",
+            Email = "info@majujaya.example",
+            Website = "https://majujaya.example"
         };
 
         var branch1 = new Branch

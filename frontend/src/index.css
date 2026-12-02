@@ -239,3 +239,45 @@
 .saka-crumb-current { font-weight: 700; color: #111C2D; }
 .dark .saka-crumb-link { color: #4fd1c5; }
 .dark .saka-crumb-current { color: #f1f5f9; }
+
+/* ---------- Settings (sidebar + sections, classic ERP settings page) ---------- */
+.saka-settings-tabs.ant-tabs { background: #fff; border: 1px solid #e5eaef; border-radius: 10px; overflow: hidden; min-height: 70vh; }
+.dark .saka-settings-tabs.ant-tabs { background: #1a2537; border-color: rgba(148, 163, 184, .2); }
+.saka-settings-tabs > .ant-tabs-nav { background: #f8fafc; min-width: 230px; padding: 8px 0; }
+.dark .saka-settings-tabs > .ant-tabs-nav { background: #111c2d; }
+.saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab { margin: 0 !important; padding: 10px 18px !important; font-size: 14px; color: #374151; }
+.dark .saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab { color: #cbd5e1; }
+.saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab:hover { background: #eef2f6; }
+.dark .saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab:hover { background: #1f2a3d; }
+.saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab-active { background: #e6f4f4; }
+.saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn { color: #017E84 !important; font-weight: 600; }
+.dark .saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab-active { background: #17343a; }
+.dark .saka-settings-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn { color: #4fd1c5 !important; }
+.saka-settings-tabs > .ant-tabs-nav .ant-tabs-ink-bar { background: #017E84; }
+.saka-settings-tabs > .ant-tabs-content-holder { border-left: 1px solid #e5eaef !important; }
+.dark .saka-settings-tabs > .ant-tabs-content-holder { border-left-color: rgba(148, 163, 184, .2) !important; }
+.saka-settings-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane { padding: 0 !important; }
+.saka-settings-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane:not(:has(> .saka-settings-page)) { padding: 16px 20px !important; }
+
+.saka-settings-section > h3 { margin: 0; padding: 10px 24px; background: #e9ecef; font-size: 15px; font-weight: 600; color: #374151; }
+.dark .saka-settings-section > h3 { background: #22304a; color: #e2e8f0; }
+.saka-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; padding: 18px 24px 22px; }
+.saka-setting { border-left: 1px solid #d8dadd; padding: 2px 0 4px 16px; }
+.dark .saka-setting { border-left-color: #334155; }
+.saka-setting-title { font-size: 14px; font-weight: 600; color: #1f2937; }
+.dark .saka-setting-title { color: #f1f5f9; }
+.saka-setting-help { font-size: 12px; color: #6b7280; }
+.saka-setting-link { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 2px 0; cursor: pointer; color: #017E84; font-size: 14px; }
+.saka-setting-link:hover { text-decoration: underline; }
+.dark .saka-setting-link { color: #4fd1c5; }
+
+/* Odoo-like record form rows (label left, underlined field right) */
+.saka-o-row { display: grid; grid-template-columns: 140px 1fr; gap: 12px; align-items: start; padding: 6px 0; }
+.saka-o-label { font-size: 14px; font-weight: 600; color: #374151; padding-top: 5px; }
+.dark .saka-o-label { color: #cbd5e1; }
+.saka-o-title.ant-input { font-size: 30px !important; font-weight: 500; padding-left: 0 !important; }
+.saka-logo-box { position: relative; width: 112px; height: 96px; flex: none; border: 1px solid #e5eaef; border-radius: 6px; background: #fff;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.saka-logo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.saka-logo-actions { position: absolute; inset: auto 0 4px 0; display: flex; justify-content: center; gap: 6px; opacity: 0; transition: opacity .15s; }
+.saka-logo-box:hover .saka-logo-actions, .saka-logo-box:focus-within .saka-logo-actions { opacity: 1; }

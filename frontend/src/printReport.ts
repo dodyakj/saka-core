@@ -34,13 +34,54 @@ export const fmtIDR = (n: number) => `Rp ${Math.round(n || 0).toLocaleString('id
 export const fmtDate = (d?: string | null) =>
   d ? new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
 
+/** Company shown in report headers; set by the app from the company profile. */
+export interface PrintCompany {
+  name: string;
+  logo?: string | null;
+  lines: string[];
+  footer?: string | null;
+}
+let printCompany: PrintCompany | null = null;
+export const setPrintCompany = (c: PrintCompany | null) => {
+  printCompany = c;
+};
+
+/** Report header lines from a company profile. */
+export const printCompanyFrom = (c: {
+  name: string; logo?: string | null; street?: string | null; street2?: string | null; city?: string | null; state?: string | null;
+  zip?: string | null; country?: string | null; phone?: string | null; email?: string | null; website?: string | null; taxId?: string | null;
+  reportFooter?: string | null;
+}): PrintCompany => ({
+  name: c.name,
+  logo: c.logo,
+  footer: c.reportFooter,
+  lines: [
+    c.street,
+    c.street2,
+    [c.city, c.state, c.zip].filter(Boolean).join(', '),
+    c.country,
+    [c.phone, c.email, c.website].filter(Boolean).join(' · '),
+    c.taxId ? `NPWP ${c.taxId}` : ''
+  ].filter((l): l is string => !!l && l.trim().length > 0)
+});
+
 const company = () => {
+  let user = '';
+  let fallback = { name: 'SAKA ERP', branch: '' };
   try {
     const s = JSON.parse(localStorage.getItem('saka_session') ?? 'null');
-    return { name: s?.user?.companyName ?? 'SAKA ERP', branch: s?.user?.branchName ?? '', user: s?.user?.fullName ?? '' };
+    user = s?.user?.fullName ?? '';
+    fallback = { name: s?.user?.companyName ?? 'SAKA ERP', branch: s?.user?.branchName ?? '' };
   } catch {
-    return { name: 'SAKA ERP', branch: '', user: '' };
+    /* ignore */
   }
+  return {
+    name: printCompany?.name ?? fallback.name,
+    lines: printCompany ? printCompany.lines : [fallback.branch].filter(Boolean),
+    logo: printCompany?.logo && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(printCompany.logo) ? printCompany.logo : null,
+    footer: printCompany?.footer ?? null,
+    user
+  };
 };
 
 const STYLE = `
@@ -99,13 +140,15 @@ table.lines tr.grp td { background: #EEF2F7; font-weight: 700; }
   .toolbar .ghost:hover { background: #3c4043; }
 }
 @media print { .toolbar { display: none !important; } }
+.logo-img { max-height: 56px; max-width: 160px; object-fit: contain; }
+.footer { margin-top: 28px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 10px; color: #6b7280; text-align: center; }
 `;
 
 const header = (title: string, number: string, status?: string) => {
   const c = company();
   return `<div class="hdr">
-    <div class="brand"><div class="logo">${esc(c.name.charAt(0))}</div>
-      <div><div class="co">${esc(c.name)}</div><div class="sub">${esc(c.branch)}</div></div></div>
+    <div class="brand">${c.logo ? `<img class="logo-img" src="${c.logo}" alt="">` : `<div class="logo">${esc(c.name.charAt(0))}</div>`}
+      <div><div class="co">${esc(c.name)}</div>${c.lines.map((l) => `<div class="sub">${esc(l)}</div>`).join('')}</div></div>
     <div class="title"><h1>${esc(title)}</h1><div class="num">${esc(number)}</div>${status ? `<div class="badge">${esc(status.replace(/_/g, ' '))}</div>` : ''}</div>
   </div>`;
 };
@@ -126,6 +169,7 @@ const renderDoc = (d: PrintDoc) => `
   ${d.totals?.length ? `<table class="totals">${d.totals.map(([k, v, strong]) => `<tr class="${strong ? 'strong' : ''}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}
   ${d.notes ? `<div class="notes">${esc(d.notes)}</div>` : ''}
   ${d.signatures?.length ? `<div class="sign">${d.signatures.map((s) => `<div><div class="line">${esc(s)}</div></div>`).join('')}</div>` : ''}
+  ${company().footer ? `<div class="footer">${esc(company().footer!)}</div>` : ''}
 </section>`;
 
 function buildHtml(title: string, body: string, pages: number) {

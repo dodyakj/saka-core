@@ -16,6 +16,22 @@ public sealed class Company
     public string BaseCurrency { get; set; } = "IDR";
     public string Edition { get; set; } = "CORE";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    // Company profile (Settings → Companies)
+    public string? Street { get; set; }
+    public string? Street2 { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Zip { get; set; }
+    public string? Country { get; set; } = "Indonesia";
+    public string? Phone { get; set; }
+    public string? Mobile { get; set; }
+    public string? Email { get; set; }
+    public string? Website { get; set; }
+    public string? CompanyRegistry { get; set; }
+    public string? ReportFooter { get; set; }
+    /// <summary>Logo as data URL (PNG / JPEG / WebP, max ~300 KB). SVG is not accepted.</summary>
+    public string? Logo { get; set; }
 }
 
 [SakaModel("res.branch", "Branch")]

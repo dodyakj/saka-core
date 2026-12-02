@@ -21,7 +21,13 @@ public sealed record MenuDef(
 /// </summary>
 public static class MenuCatalog
 {
-    private const string P = "technical:page:"; // not implemented yet → placeholder page
+    private const string P = "technical:page:";
+
+    /// <summary>Menus whose default action changed: (xml id, previous default).</summary>
+    private static readonly (string XmlId, string OldAction)[] MovedActions =
+    [
+        ("base.menu_action_res_company_form", "settings:superadmin")
+    ]; // not implemented yet → placeholder page
     private const string M = "technical:model:";
 
     public static readonly IReadOnlyList<MenuDef> Defaults =
@@ -29,13 +35,14 @@ public static class MenuCatalog
         // ======================= base (CE) — Settings =======================
         new("base.menu_administration", null, "Settings", 1000, "app:settings", "settings"),
         new("base.menu_general_settings", "base.menu_administration", "General Settings", 1, null, "settings"),
+        new("base.menu_settings_home", "base.menu_general_settings", "Settings", 0, "settings:home", "settings"),
         new("base.menu_settings_ai", "base.menu_general_settings", "SAKA-AI", 1, "settings:ai", "settings", Permission: "ai.chat.use"),
         new("base.menu_settings_storage", "base.menu_general_settings", "Storage (Lampiran)", 2, "settings:storage", "settings", Permission: "apps.manage"),
         new("base.menu_settings_developer", "base.menu_general_settings", "Developer Tools & License", 3, "settings:general", "settings"),
         new("base.menu_settings_security", "base.menu_general_settings", "Security Policy", 4, "settings:security", "settings"),
         new("base.menu_users", "base.menu_administration", "Users & Companies", 5, null, "settings"),
         new("base.menu_action_res_users", "base.menu_users", "Users", 1, "settings:superadmin", "settings"),
-        new("base.menu_action_res_company_form", "base.menu_users", "Companies", 2, "settings:superadmin", "settings"),
+        new("base.menu_action_res_company_form", "base.menu_users", "Companies", 2, "settings:companies", "settings"),
         new("base.menu_action_res_groups", "base.menu_users", "Groups", 3, "settings:groups", "settings"),
         new("base.menu_translation", "base.menu_administration", "Translations", 10, null, "settings"),
         new("base.menu_res_lang_act_window", "base.menu_translation", "Languages", 1, P + "languages", "settings"),
@@ -190,6 +197,16 @@ public static class MenuCatalog
                 m.Action = a;
                 inserted++;
             }
+        // default actions that moved (only when still at the old default — user changes are kept)
+        foreach (var (xmlId, oldAction) in MovedActions)
+        {
+            var m = await db.UiMenus.FirstOrDefaultAsync(x => x.XmlId == xmlId && x.Action == oldAction, ct);
+            if (m is not null && byXml.TryGetValue(xmlId, out var d2) && d2.Action != oldAction)
+            {
+                m.Action = d2.Action;
+                inserted++;
+            }
+        }
         // parents before children: keep looping while progress is made
         var pending = all.Where(d => !existing.ContainsKey(d.XmlId)).ToList();
         while (pending.Count > 0)

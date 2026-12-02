@@ -30,8 +30,13 @@ import {
   SwapOutlined,
   UserOutlined,
   RobotOutlined,
-  CloudServerOutlined
+  CloudServerOutlined,
+  SettingOutlined,
+  BankOutlined,
+  ArrowRightOutlined
 } from '@ant-design/icons';
+import { CompanyForm } from './CompanyForm';
+import { printCompanyFrom } from '../printReport';
 import { apiFetch } from '../api';
 import { AccessGroupDto, AdminOverviewDto, DebugLevel, ModelAccessRuleDto, SecurityPolicyDto } from '../types';
 import { DatabaseManagerView } from './DatabaseManagerView';
@@ -82,6 +87,10 @@ export const SettingsAdminView: React.FC<Props> = ({
   onDatabaseSwitched,
   onRefresh,
   onMessage, activeTab, onChangeTab, onOpenAppsStore, technicalTarget }) => {
+  const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
+  const currentCompany = adminOverview?.companies.find((c) => c.id === activeCompanyId) ?? null;
+  const canEditCompany = (id: string) => !!adminOverview && (isSuperAdmin || id === activeCompanyId);
+
   // Users CRUD state
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -314,22 +323,147 @@ export const SettingsAdminView: React.FC<Props> = ({
     }
   };
 
+  const editingCompany = adminOverview?.companies.find((c) => c.id === editingCompanyId) ?? null;
+  if (editingCompany) {
+    return (
+      <CompanyForm
+        token={token}
+        company={editingCompany}
+        canEdit={canEditCompany(editingCompany.id)}
+        onBack={() => setEditingCompanyId(null)}
+        onSaved={() => void onRefresh()}
+        onMessage={onMessage}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-700/30">
-        <div>
-          <span className="text-base font-bold">Settings, Access Rights &amp; SuperAdmin</span>
-          <span className="ml-3 text-xs text-slate-400">
-            Users &amp; Companies, System Groups (`ir.model.access`), Database Manager, Debug Mode, &amp; CVE Security
-          </span>
-        </div>
-        {isSuperAdmin && <Tag color="gold" icon={<CrownOutlined />}>SUPERADMIN ACCESS</Tag>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-lg font-semibold text-[#111C2D] dark:text-slate-100">Settings</span>
+        {isSuperAdmin && <Tag color="gold" icon={<CrownOutlined />} className="m-0">SUPERADMIN</Tag>}
       </div>
 
       <Tabs
         activeKey={activeTab}
         onChange={onChangeTab}
+        tabPlacement="start"
+        className="saka-settings-tabs"
         items={[
+          {
+            key: 'home',
+            label: (
+              <Space>
+                <SettingOutlined /> General Settings
+              </Space>
+            ),
+            children: (
+              <div className="saka-settings-page">
+                <SettingsSection title="Users">
+                  <SettingBlock
+                    title={`${adminOverview?.users.filter((u) => u.isActive).length ?? 0} Active Users`}
+                    help="User yang bisa login ke perusahaan ini"
+                  >
+                    <SettingLink onClick={() => onChangeTab?.('superadmin')}>Manage Users</SettingLink>
+                    {adminOverview && <SettingLink onClick={openNewUser}>Add User</SettingLink>}
+                  </SettingBlock>
+                  <SettingBlock title="Access Groups" help="Hak akses per grup (ir.model.access)">
+                    <SettingLink onClick={() => onChangeTab?.('groups')}>Manage Groups</SettingLink>
+                  </SettingBlock>
+                </SettingsSection>
+
+                <SettingsSection title="Companies">
+                  <SettingBlock title={currentCompany?.name ?? '—'}>
+                    <div className="flex items-start gap-3">
+                      {currentCompany?.logo ? (
+                        <img src={currentCompany.logo} alt="" className="h-12 max-w-[120px] object-contain rounded border border-[#E5EAEF] bg-white p-1" />
+                      ) : null}
+                      <div className="text-[13px] text-[#5A6A85] dark:text-slate-400 leading-relaxed">
+                        {currentCompany &&
+                          printCompanyFrom(currentCompany).lines.map((l) => <div key={l}>{l}</div>)}
+                        {currentCompany && printCompanyFrom(currentCompany).lines.length === 0 && <div className="italic">Alamat belum diisi.</div>}
+                      </div>
+                    </div>
+                    {currentCompany && <SettingLink onClick={() => setEditingCompanyId(currentCompany.id)}>Update Info</SettingLink>}
+                  </SettingBlock>
+                  <SettingBlock title={`${adminOverview?.companies.length ?? 0} Companies`} help="Multi-company: setiap perusahaan datanya terpisah">
+                    <SettingLink onClick={() => onChangeTab?.('companies')}>Manage Companies</SettingLink>
+                  </SettingBlock>
+                </SettingsSection>
+
+                <SettingsSection title="Integrations">
+                  <SettingBlock title="SAKA-AI" help="Model AI, API key, atau SAKA-AI bawaan tanpa model">
+                    <SettingLink onClick={() => onChangeTab?.('ai')}>Configure AI</SettingLink>
+                  </SettingBlock>
+                  <SettingBlock title="Storage (Lampiran)" help="Penyimpanan lampiran: lokal atau MinIO (add-on)">
+                    <SettingLink onClick={() => onChangeTab?.('storage')}>Configure Storage</SettingLink>
+                  </SettingBlock>
+                </SettingsSection>
+
+                <SettingsSection title="Developer Tools">
+                  <SettingBlock title={debugLevel === 'off' ? 'Developer mode nonaktif' : `Developer mode aktif (debug=${debugLevel})`}>
+                    {debugLevel === 'off' ? (
+                      <>
+                        <SettingLink onClick={() => onChangeDebugLevel('1')}>Activate the developer mode</SettingLink>
+                        <SettingLink onClick={() => onChangeDebugLevel('assets')}>Activate the developer mode (with assets)</SettingLink>
+                        <SettingLink onClick={() => onChangeDebugLevel('tests')}>Activate the developer mode (with tests assets)</SettingLink>
+                      </>
+                    ) : (
+                      <SettingLink onClick={() => onChangeDebugLevel('off')}>Deactivate the developer mode</SettingLink>
+                    )}
+                  </SettingBlock>
+                  <SettingBlock title={`Edition: ${edition}`} help="Lisensi SAKA Prime dan uji gate modul">
+                    <SettingLink onClick={() => onChangeTab?.('general')}>License &amp; Developer Tools</SettingLink>
+                  </SettingBlock>
+                </SettingsSection>
+              </div>
+            )
+          },
+          {
+            key: 'companies',
+            label: (
+              <Space>
+                <BankOutlined /> Companies ({adminOverview?.companies.length ?? 0})
+              </Space>
+            ),
+            children: adminOverview ? (
+              <div className="saka-settings-page">
+                <SettingsSection title="Companies">
+                  <div className="col-span-full divide-y divide-[#EEF2F6] dark:divide-slate-700/60">
+                    {adminOverview.companies.map((c) => (
+                      <div key={c.id} className="flex flex-wrap items-center gap-4 px-6 py-3 hover:bg-[#F6F9FC] dark:hover:bg-slate-800/40">
+                        <div className="w-14 h-14 rounded-lg border border-[#E5EAEF] dark:border-slate-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                          {c.logo ? <img src={c.logo} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-xl font-bold text-[#714B67]">{c.name.charAt(0)}</span>}
+                        </div>
+                        <button type="button" className="text-left flex-1 min-w-[200px]" onClick={() => setEditingCompanyId(c.id)}>
+                          <div className="font-semibold text-[15px] text-[#111C2D] dark:text-slate-100 hover:underline">{c.name}</div>
+                          <div className="text-[12px] text-[#5A6A85] dark:text-slate-400">
+                            <span className="font-mono">{c.code}</span>
+                            {c.city ? ` · ${c.city}` : ''}
+                            {c.taxId ? ` · NPWP ${c.taxId}` : ''} · {c.baseCurrency}
+                          </div>
+                        </button>
+                        <Space>
+                          {c.id === activeCompanyId ? (
+                            <Tag color="green" className="m-0">Active Workspace</Tag>
+                          ) : isSuperAdmin ? (
+                            <Button size="small" icon={<SwapOutlined />} onClick={() => onSwitchCompany(c.id)}>
+                              Switch Here
+                            </Button>
+                          ) : null}
+                          <Button size="small" icon={<EditOutlined />} onClick={() => setEditingCompanyId(c.id)}>
+                            {canEditCompany(c.id) ? 'Edit' : 'View'}
+                          </Button>
+                        </Space>
+                      </div>
+                    ))}
+                  </div>
+                </SettingsSection>
+              </div>
+            ) : (
+              <Card size="small">Login sebagai ADMIN atau SUPERADMIN untuk mengelola perusahaan.</Card>
+            )
+          },
           {
             key: 'ai',
             label: (
@@ -433,45 +567,13 @@ export const SettingsAdminView: React.FC<Props> = ({
             key: 'superadmin',
             label: (
               <Space>
-                <UserOutlined /> Users &amp; Companies ({adminOverview?.users.length ?? 0})
+                <UserOutlined /> Users ({adminOverview?.users.length ?? 0})
               </Space>
             ),
             children: (
               <div className="space-y-4">
                 {adminOverview ? (
                   <>
-                    <Card
-                      size="small"
-                      title="Companies (Multi-Tenant)"
-                      extra={isSuperAdmin && <Tag color="gold">SuperAdmin dapat berpindah tenant langsung</Tag>}
-                    >
-                      <Table
-                        size="small"
-                        pagination={false}
-                        rowKey="id"
-                        dataSource={adminOverview.companies}
-                        columns={[
-                          { title: 'Code', dataIndex: 'code', render: (v) => <span className="font-mono font-bold">{v}</span> },
-                          { title: 'Company Name', dataIndex: 'name' },
-                          { title: 'NPWP / Tax ID', dataIndex: 'taxId' },
-                          { title: 'Currency', dataIndex: 'baseCurrency' },
-                          {
-                            title: 'Action',
-                            render: (_, row) =>
-                              row.id === activeCompanyId ? (
-                                <Tag color="green">Active Workspace</Tag>
-                              ) : isSuperAdmin ? (
-                                <Button size="small" icon={<SwapOutlined />} onClick={() => onSwitchCompany(row.id)}>
-                                  Switch Here
-                                </Button>
-                              ) : (
-                                <Tag>Isolated</Tag>
-                              )
-                          }
-                        ]}
-                      />
-                    </Card>
-
                     <Card
                       size="small"
                       title="Users & Assigned Groups"
@@ -809,3 +911,25 @@ export const SettingsAdminView: React.FC<Props> = ({
     </div>
   );
 };
+
+/* ---------- settings page building blocks (section band + blocks + arrow links) ---------- */
+const SettingsSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <section className="saka-settings-section">
+    <h3>{title}</h3>
+    <div className="saka-settings-grid">{children}</div>
+  </section>
+);
+
+const SettingBlock: React.FC<{ title: React.ReactNode; help?: string; children?: React.ReactNode }> = ({ title, help, children }) => (
+  <div className="saka-setting">
+    <div className="saka-setting-title">{title}</div>
+    {help && <div className="saka-setting-help">{help}</div>}
+    <div className="mt-1.5 space-y-1">{children}</div>
+  </div>
+);
+
+const SettingLink: React.FC<{ onClick: () => void; children: React.ReactNode }> = ({ onClick, children }) => (
+  <button type="button" className="saka-setting-link" onClick={onClick}>
+    <ArrowRightOutlined /> {children}
+  </button>
+);

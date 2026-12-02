@@ -42,6 +42,7 @@ import {
   AdminOverviewDto,
   BalanceSheetDto,
   ChartOfAccount,
+  CompanyDto,
   DebugInfoDto,
   DebugLevel,
   ErpAppDescriptor,
@@ -57,6 +58,7 @@ import {
   StockLedgerRow,
   Warehouse
 } from './types';
+import { printCompanyFrom, setPrintCompany } from './printReport';
 import { LoginView } from './components/LoginView';
 import { CommandAction, CommandPalette } from './components/CommandPalette';
 import { AppLauncherView } from './components/AppLauncherView';
@@ -117,7 +119,7 @@ export function App() {
   const [activeApp, setActiveApp] = useState<ActiveApp>('home');
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
   const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(null);
-  const [settingsTab, setSettingsTab] = useState('ai');
+  const [settingsTab, setSettingsTab] = useState('home');
   const [menus, setMenus] = useState<UiMenu[]>([]);
   /** Technical / model action target: inside Settings, or inside another app (e.g. Contacts → Contact Tags). */
   const [technicalTarget, setTechnicalTarget] = useState<(TechnicalTarget & { app: string }) | null>(null);
@@ -304,6 +306,9 @@ export function App() {
       setBalanceSheet(bsRes);
       setAdminOverview(admRes);
       setAuditLogs(audRes);
+      const coRes = await safeGet<{ companies: CompanyDto[] } | null>('/api/identity/companies', null);
+      const current = coRes?.companies.find((c) => c.id === session?.user.companyId) ?? coRes?.companies[0];
+      setPrintCompany(current ? printCompanyFrom(current) : null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (msg.includes('401')) {
@@ -466,6 +471,7 @@ export function App() {
           {
             label: 'General Settings',
             items: [
+              { key: 'home', label: 'Settings', onClick: () => setSettingsTab('home') },
               { key: 'ai', label: 'SAKA-AI', onClick: () => setSettingsTab('ai') },
               { key: 'storage', label: 'Storage (Lampiran)', onClick: () => setSettingsTab('storage') },
               { key: 'general', label: 'Developer Tools & License', onClick: () => setSettingsTab('general') },
@@ -475,7 +481,8 @@ export function App() {
           {
             label: 'Users & Companies',
             items: [
-              { key: 'superadmin', label: 'Users & Companies', onClick: () => setSettingsTab('superadmin') },
+              { key: 'superadmin', label: 'Users', onClick: () => setSettingsTab('superadmin') },
+              { key: 'companies', label: 'Companies', onClick: () => setSettingsTab('companies') },
               { key: 'groups', label: 'Access Groups', onClick: () => setSettingsTab('groups') }
             ]
           },

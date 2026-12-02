@@ -220,6 +220,32 @@ public sealed class IdentityModule : ISakaModule
             return Results.Ok(new { companies, branches });
         });
 
+        identityGroup.MapPut("/companies/{id:guid}", async (Guid id, UpdateCompanyRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            bool isSuper = string.Equals(tenant.Role, "SUPERADMIN", StringComparison.OrdinalIgnoreCase);
+            bool isAdmin = isSuper || string.Equals(tenant.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            // admins edit their own company; only SuperAdmin edits other tenants
+            if (!isAdmin || (!isSuper && id != tenant.CompanyId)) return Results.Forbid();
+            var c = await db.Companies.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (c is null) return Results.NotFound();
+
+            var error = CompanyProfile.Validate(req);
+            if (error is not null) return Results.BadRequest(new { error });
+
+            static string? T(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+            c.Name = req.Name.Trim();
+            c.TaxId = T(req.TaxId);
+            c.BaseCurrency = string.IsNullOrWhiteSpace(req.BaseCurrency) ? c.BaseCurrency : req.BaseCurrency.Trim().ToUpperInvariant();
+            c.Street = T(req.Street); c.Street2 = T(req.Street2); c.City = T(req.City); c.State = T(req.State);
+            c.Zip = T(req.Zip); c.Country = T(req.Country); c.Phone = T(req.Phone); c.Mobile = T(req.Mobile);
+            c.Email = T(req.Email); c.Website = T(req.Website); c.CompanyRegistry = T(req.CompanyRegistry);
+            c.ReportFooter = T(req.ReportFooter);
+            if (req.Logo is not null) c.Logo = req.Logo.Length == 0 ? null : req.Logo; // "" removes the logo
+            db.AuditLogs.Add(new AuditLog { CompanyId = c.Id, UserId = tenant.UserId, Action = "COMPANY_UPDATED", EntityName = "res.company", EntityId = c.Id.ToString(), Detail = c.Name });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(c);
+        });
+
         identityGroup.MapGet("/audit-logs", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var logs = await db.AuditLogs
@@ -534,5 +560,38 @@ public sealed class IdentityModule : ISakaModule
                 ? Results.Ok(new { allowed = true, reason })
                 : Results.BadRequest(new { allowed = false, error = "UPLOAD_BLOCKED", reason });
         }).RequireAuthorization();
+    }
+}
+
+public sealed record UpdateCompanyRequest(
+    string Name, string? TaxId, string? BaseCurrency, string? Street, string? Street2, string? City, string? State, string? Zip,
+    string? Country, string? Phone, string? Mobile, string? Email, string? Website, string? CompanyRegistry, string? ReportFooter, string? Logo);
+
+public static class CompanyProfile
+{
+    public const int MaxLogoChars = 400_000; // ≈ 300 KB image as base64
+
+    private static readonly System.Text.RegularExpressions.Regex LogoRx =
+        new(@"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    public static string? Validate(UpdateCompanyRequest r)
+    {
+        if (string.IsNullOrWhiteSpace(r.Name)) return "Nama perusahaan wajib diisi.";
+        if (r.Name.Length > 200) return "Nama perusahaan terlalu panjang.";
+        foreach (var (label, v, max) in new[] { ("NPWP", r.TaxId, 40), ("Street", r.Street, 200), ("Street 2", r.Street2, 200), ("City", r.City, 100),
+                     ("State", r.State, 100), ("ZIP", r.Zip, 20), ("Country", r.Country, 100), ("Phone", r.Phone, 40), ("Mobile", r.Mobile, 40),
+                     ("Email", r.Email, 200), ("Website", r.Website, 200), ("Company ID", r.CompanyRegistry, 60), ("Report Footer", r.ReportFooter, 1000) })
+            if (v?.Length > max) return $"{label} terlalu panjang (maks {max}).";
+        if (!string.IsNullOrWhiteSpace(r.Email) && !System.Net.Mail.MailAddress.TryCreate(r.Email.Trim(), out _)) return "Format email tidak valid.";
+        if (!string.IsNullOrWhiteSpace(r.Website) && !(Uri.TryCreate(r.Website.Trim(), UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http")))
+            return "Website harus berupa URL http(s).";
+        if (!string.IsNullOrEmpty(r.Logo))
+        {
+            if (r.Logo.Length > MaxLogoChars) return "Logo terlalu besar (maks ±300 KB).";
+            if (!LogoRx.IsMatch(r.Logo)) return "Logo harus gambar PNG, JPEG, atau WebP.";
+        }
+        if (!string.IsNullOrWhiteSpace(r.BaseCurrency) && !System.Text.RegularExpressions.Regex.IsMatch(r.BaseCurrency.Trim(), "^[A-Za-z]{3}$"))
+            return "Currency harus kode 3 huruf, mis. IDR.";
+        return null;
     }
 }
