@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openReport } from '../reports';
 import {
   Button,
   Card,
@@ -21,7 +22,7 @@ import {
   UndoOutlined,
   FileTextOutlined as BillIcon
 } from '@ant-design/icons';
-import { printDocuments } from '../printReport';
+
 import { AttachmentsButton } from './AttachmentsButton';
 import { purchaseOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
@@ -440,6 +441,7 @@ export const PurchaseView: React.FC<Props> = ({
       <SakaListView<PurchaseOrderDto>
         viewId="purchase-orders"
         printDoc={purchaseOrderDoc}
+        printReport={{ model: 'purchase.order' }}
         title="Requests for Quotation"
         records={orders}
         rowKey={(o) => o.id}
@@ -550,7 +552,7 @@ export const PurchaseView: React.FC<Props> = ({
             />
           )}
           {inFormView && selected && (
-            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => printDocuments([purchaseOrderDoc(selected)])}>
+            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => void openReport('purchase.order', [selected.id])}>
               Print
             </Button>
           )}

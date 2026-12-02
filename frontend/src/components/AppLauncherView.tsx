@@ -30,7 +30,15 @@ interface Props {
   onSelectApp: (app: ErpAppDescriptor) => void;
   onOpenAppsStore: () => void;
   onOpenDocs?: () => void;
+  /** All menus (with their path) — shown as search results */
+  menus?: { id: string; label: string; path: string; onOpen: () => void }[];
 }
+
+/** every word of the query appears in the text */
+export const matchesWords = (text: string, q: string) => {
+  const t = text.toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => t.includes(w));
+};
 
 const APP_STYLES: Record<string, { icon: React.ReactNode; bg: string }> = {
   sales: { icon: <ShoppingBag className="w-6 h-6 text-white" />, bg: 'from-[#FF6692] to-rose-500' },
@@ -69,7 +77,8 @@ export const AppLauncherView: React.FC<Props> = ({
   debugLevel,
   onSelectApp,
   onOpenAppsStore,
-  onOpenDocs
+  onOpenDocs,
+  menus = []
 }) => {
   const [query, setQuery] = useState('');
   const [order, setOrder] = useState<string[]>(readOrder);
@@ -169,7 +178,7 @@ export const AppLauncherView: React.FC<Props> = ({
               size="middle"
               className="rounded-full"
               prefix={<Search className="w-4 h-4 text-[#5A6A85] mr-1" />}
-              placeholder="Search installed apps..."
+              placeholder="Cari aplikasi atau menu (mis. chart, payments)…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -250,6 +259,31 @@ export const AppLauncherView: React.FC<Props> = ({
             );
           })}
         </div>
+
+        {q && (
+          <div className="space-y-1">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85]">Menu</div>
+            {(() => {
+              const hits = menus.filter((m) => matchesWords(m.path, q)).slice(0, 30);
+              if (hits.length === 0) return <div className="text-[13px] text-[#9CA3AF] py-2">Tidak ada menu yang cocok dengan “{query}”.</div>;
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1">
+                  {hits.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={m.onOpen}
+                      className="text-left px-3 py-2 rounded-lg hover:bg-[#00A1FF]/8 border border-transparent hover:border-[#00A1FF]/30 transition"
+                    >
+                      <div className="text-[13px] font-semibold text-[#111C2D] dark:text-slate-100">{m.label}</div>
+                      <div className="text-[11px] text-[#5A6A85] truncate">{m.path}</div>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         <div className="pt-3 border-t border-[#E0E6EB] dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-3 text-xs">
           <button onClick={onOpenAppsStore} className="text-[#00A1FF] hover:underline font-semibold">

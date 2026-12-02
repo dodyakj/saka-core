@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openReport } from '../reports';
 import {
   Button,
   Drawer,
@@ -21,7 +22,7 @@ import {
   PrinterOutlined,
   UndoOutlined
 } from '@ant-design/icons';
-import { printDocuments } from '../printReport';
+
 import { AttachmentsButton } from './AttachmentsButton';
 import { invoiceDoc, journalDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
@@ -547,7 +548,7 @@ export const InvoicingView: React.FC<Props> = ({
             />
           )}
           {inFormView && selectedInvoice && (
-            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => printDocuments([invoiceDoc(selectedInvoice)])}>
+            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => void openReport('account.move', [selectedInvoice.id])}>
               Print
             </Button>
           )}
@@ -565,6 +566,7 @@ export const InvoicingView: React.FC<Props> = ({
           key={subTab}
           viewId={`invoicing-${subTab}`}
           printDoc={invoiceDoc}
+          printReport={{ model: 'account.move' }}
           title={TYPE_LIST[docTab]}
           records={invoices.filter((i) => i.invoiceType === docTab)}
           rowKey={(i) => i.id}

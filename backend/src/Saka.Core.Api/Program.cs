@@ -705,6 +705,8 @@ public sealed class Program
         app.MapGet("/web/database/manager", ServeSpaIndexAsync);
         app.MapGet("/saka", ServeSpaIndexAsync);
         app.MapGet("/saka/{**slug}", ServeSpaIndexAsync);
+        // PDF report URLs (/report/pdf/sale.report_saleorder/12) are rendered by the app
+        app.MapGet("/report/{**slug}", ServeSpaIndexAsync);
 
         app.MapFallback(context =>
         {

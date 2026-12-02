@@ -22,7 +22,8 @@ import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { RecordChatter } from './RecordChatter';
 import { RecordLink, M2O_SELECT_PROPS } from './Many2OneLink';
 import { PendingRecord, openRecord, useActiveRecord } from '../openRecord';
-import { fmtDate, printDocuments } from '../printReport';
+import { fmtDate } from '../printReport';
+import { openReport } from '../reports';
 
 export type TransferKind = 'in' | 'out' | 'internal';
 export type TransferSection = TransferKind | 'all';
@@ -66,7 +67,7 @@ export interface TransferRow {
   lineCount: number;
 }
 
-interface TransferLine {
+export interface TransferLine {
   id: string;
   itemId: string;
   sku: string;
@@ -77,7 +78,7 @@ interface TransferLine {
   available?: number | null;
 }
 
-interface TransferDetail extends TransferRow {
+export interface TransferDetail extends TransferRow {
   sourceNumber?: string | null;
   sourceWarehouseId?: string | null;
   destWarehouseId?: string | null;
@@ -470,30 +471,9 @@ const TransferForm: React.FC<{
   };
 
   const print = () => {
-    if (!doc) return;
-    printDocuments([
-      {
-        title: kind === 'out' ? 'Delivery Slip' : kind === 'in' ? 'Receipt' : 'Internal Transfer',
-        number: doc.number,
-        status: STATE_LABEL[doc.state],
-        partnerLabel: kind === 'out' ? 'Delivery Address' : kind === 'in' ? 'Vendor' : undefined,
-        partner: doc.partnerName ?? undefined,
-        meta: [
-          ['Order', doc.origin ?? '-'],
-          ['Scheduled Date', fmtDate(doc.scheduledDate)],
-          ['Effective Date', doc.doneAt ? fmtDate(doc.doneAt) : '-'],
-          ['From', doc.sourceLocation],
-          ['To', doc.destLocation]
-        ],
-        table: {
-          columns: [{ title: 'Product' }, { title: 'Demand', align: 'right' }, { title: 'Quantity', align: 'right' }],
-          rows: doc.lines.map((l) => [`[${l.sku}] ${l.name}`, `${qty(l.demand)} ${l.uom}`, `${qty(doc.state === 'done' ? l.qtyDone : l.qtyDone || 0)} ${l.uom}`])
-        },
-        notes: doc.notes ?? undefined,
-        signatures: kind === 'out' ? ['Pengirim', 'Penerima'] : ['Diserahkan', 'Diterima']
-      }
-    ]);
+    if (doc) void openReport(KIND_MODEL[kind], [doc.id]);
   };
+
 
   if (!isNew && !doc) return <div className="py-16 text-center"><Spin /></div>;
 

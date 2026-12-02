@@ -1,18 +1,25 @@
 import { ChartOfAccount, InvoiceDto, JournalEntryDto, PurchaseOrderDto, SalesOrderDto } from './types';
 import { fmtDate, fmtIDR, PrintDoc } from './printReport';
+import type { TransferDetail, TransferKind } from './components/TransfersView';
+
+const SO_STATE: Record<string, string> = { DRAFT: 'Quotation', SENT: 'Quotation Sent', CONFIRMED: 'Sales Order', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' };
+const PO_STATE: Record<string, string> = { DRAFT: 'RFQ', SENT: 'RFQ Sent', CONFIRMED: 'Purchase Order', RECEIVED: 'Received', CANCELLED: 'Cancelled' };
+const INV_STATUS: Record<string, string> = { TO_INVOICE: 'To Invoice', INVOICED: 'Fully Invoiced', NOTHING: 'Nothing to Invoice' };
+const PICK_STATE: Record<string, string> = { DRAFT: 'Ready', POSTED: 'Done', CANCELLED: 'Cancelled' };
+const INV_STATE: Record<string, string> = { DRAFT: 'Draft', POSTED: 'Posted', PAID: 'Paid', CANCELLED: 'Cancelled' };
 
 const qty = (n: number, uom?: string) => `${Number(n).toLocaleString('id-ID')} ${uom ?? ''}`.trim();
 
 export const salesOrderDoc = (o: SalesOrderDto): PrintDoc => ({
   title: o.status === 'DRAFT' || o.status === 'SENT' ? 'Quotation' : 'Sales Order',
   number: o.orderNumber,
-  status: o.status,
+  status: SO_STATE[o.status] ?? o.status,
   partnerLabel: 'Customer',
   partner: o.partnerName,
   meta: [
     ['Tanggal Order', fmtDate(o.orderDate)],
-    ['Status Invoice', o.linkedInvoice ? `Invoiced (${o.linkedInvoice.invoiceNumber})` : o.invoiceStatus ?? '-'],
-    ['Delivery', o.deliveryOrder ? `${o.deliveryOrder.number} · ${o.deliveryOrder.status}` : '-']
+    ['Status Invoice', INV_STATUS[o.invoiceStatus ?? ''] ?? '-'],
+    ['Delivery', o.deliveryOrder ? `${o.deliveryOrder.number} · ${PICK_STATE[o.deliveryOrder.status] ?? o.deliveryOrder.status}` : '-']
   ],
   table: {
     columns: [{ title: 'Kode' }, { title: 'Deskripsi' }, { title: 'Qty', align: 'right' }, { title: 'Harga Satuan', align: 'right' }, { title: 'Subtotal', align: 'right' }],
@@ -30,12 +37,12 @@ export const salesOrderDoc = (o: SalesOrderDto): PrintDoc => ({
 export const purchaseOrderDoc = (o: PurchaseOrderDto): PrintDoc => ({
   title: o.status === 'DRAFT' || o.status === 'SENT' ? 'Request for Quotation' : 'Purchase Order',
   number: o.orderNumber,
-  status: o.status,
+  status: PO_STATE[o.status] ?? o.status,
   partnerLabel: 'Vendor',
   partner: o.partnerName,
   meta: [
     ['Tanggal Order', fmtDate(o.orderDate)],
-    ['Goods Receipt', o.goodsReceipt ? `${o.goodsReceipt.number} · ${o.goodsReceipt.status}` : '-']
+    ['Goods Receipt', o.goodsReceipt ? `${o.goodsReceipt.number} · ${PICK_STATE[o.goodsReceipt.status] ?? o.goodsReceipt.status}` : '-']
   ],
   table: {
     columns: [{ title: 'Kode' }, { title: 'Deskripsi' }, { title: 'Qty', align: 'right' }, { title: 'Harga Satuan', align: 'right' }, { title: 'Subtotal', align: 'right' }],
@@ -50,17 +57,19 @@ export const purchaseOrderDoc = (o: PurchaseOrderDto): PrintDoc => ({
 });
 
 export const invoiceDoc = (i: InvoiceDto): PrintDoc => {
-  const vendor = i.invoiceType === 'IN_INVOICE';
+  const vendor = i.invoiceType.startsWith('IN_');
+  const refund = i.invoiceType.endsWith('REFUND');
   return {
-    title: vendor ? 'Vendor Bill' : 'Invoice',
+    title: refund ? (vendor ? 'Vendor Refund' : 'Credit Note') : vendor ? 'Vendor Bill' : 'Invoice',
     number: i.invoiceNumber,
-    status: i.status,
+    status: i.status === 'POSTED' && i.paymentState === 'partial' ? 'Partially Paid' : INV_STATE[i.status] ?? i.status,
     partnerLabel: vendor ? 'Vendor' : 'Customer',
     partner: i.partnerName,
     meta: [
       ['Tanggal Invoice', fmtDate(i.invoiceDate)],
       ['Jatuh Tempo', fmtDate(i.dueDate)],
-      ['Source Document', i.sourceDocument ?? '-']
+      ['Source Document', i.sourceDocument ?? '-'],
+      ...(i.ref ? ([['Reference', i.ref]] as [string, string][]) : [])
     ],
     table: {
       columns: [
@@ -85,10 +94,12 @@ export const invoiceDoc = (i: InvoiceDto): PrintDoc => {
       ['Untaxed Amount', fmtIDR(i.subtotal)],
       ['PPN', fmtIDR(i.taxAmount)],
       ['Total', fmtIDR(i.grandTotal), true],
-      ...(i.status === 'PAID' ? ([['Amount Due', fmtIDR(0)]] as [string, string][]) : ([['Amount Due', fmtIDR(i.grandTotal)]] as [string, string][]))
+      ...((i.payments ?? []).map((p) => [`Paid on ${fmtDate(p.paymentDate)}`, fmtIDR(p.amount)]) as [string, string][]),
+      ...((i.creditNotes ?? []).filter((c) => (c.applied ?? 0) > 0).map((c) => [`Reversed by ${c.invoiceNumber}`, fmtIDR(c.applied ?? 0)]) as [string, string][]),
+      ['Amount Due', fmtIDR(i.status === 'DRAFT' ? i.grandTotal : (i.amountResidual ?? (i.status === 'PAID' ? 0 : i.grandTotal)))]
     ],
-    notes: vendor ? undefined : `Mohon lakukan pembayaran sebelum ${fmtDate(i.dueDate)} dengan mencantumkan nomor ${i.invoiceNumber} sebagai referensi.`,
-    signatures: vendor ? undefined : ['Hormat kami']
+    notes: vendor || refund ? undefined : `Mohon lakukan pembayaran sebelum ${fmtDate(i.dueDate)} dengan mencantumkan nomor ${i.invoiceNumber} sebagai referensi.`,
+    signatures: vendor || refund ? undefined : ['Hormat kami']
   };
 };
 
@@ -115,5 +126,32 @@ export const journalDoc = (j: JournalEntryDto, accounts: ChartOfAccount[] = []):
       ['Total Credit', fmtIDR(j.totalCredit), true]
     ],
     signatures: ['Dibuat oleh', 'Diperiksa oleh', 'Disetujui oleh']
+  };
+};
+
+const STATE_LABEL: Record<string, string> = { draft: 'Draft', confirmed: 'Waiting', assigned: 'Ready', done: 'Done', cancel: 'Cancelled' };
+
+/** Delivery slip / receipt / internal transfer. */
+export const transferDoc = (d: TransferDetail, kind: TransferKind): PrintDoc => {
+  const n = (v: number | null | undefined) => (v ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 4 });
+  return {
+    title: kind === 'out' ? (d.returnOfId ? 'Return to Vendor' : 'Delivery Slip') : kind === 'in' ? (d.returnOfId ? 'Customer Return' : 'Receipt') : 'Internal Transfer',
+    number: d.number,
+    status: STATE_LABEL[d.state] ?? d.state,
+    partnerLabel: kind === 'out' ? 'Delivery Address' : kind === 'in' ? 'Vendor' : undefined,
+    partner: d.partnerName ?? undefined,
+    meta: [
+      ['Order', d.origin || '-'],
+      ['Scheduled Date', fmtDate(d.scheduledDate)],
+      ['Effective Date', d.doneAt ? fmtDate(d.doneAt) : '-'],
+      ['From', d.sourceLocation],
+      ['To', d.destLocation]
+    ],
+    table: {
+      columns: [{ title: 'Product' }, { title: 'Demand', align: 'right' }, { title: 'Quantity', align: 'right' }],
+      rows: d.lines.map((l) => [`[${l.sku}] ${l.name}`, `${n(l.demand)} ${l.uom}`, `${n(l.qtyDone)} ${l.uom}`])
+    },
+    notes: d.notes ?? undefined,
+    signatures: kind === 'out' ? ['Pengirim', 'Penerima'] : ['Diserahkan', 'Diterima']
   };
 };

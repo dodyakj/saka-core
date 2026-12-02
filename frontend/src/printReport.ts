@@ -65,7 +65,8 @@ export const printCompanyFrom = (c: {
   ].filter((l): l is string => !!l && l.trim().length > 0)
 });
 
-const company = () => {
+/** Company + user shown on reports (also used by the PDF renderer). */
+export const company = () => {
   let user = '';
   let fallback = { name: 'SAKA ERP', branch: '' };
   try {

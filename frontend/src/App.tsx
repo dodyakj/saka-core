@@ -541,9 +541,11 @@ export function App() {
   // ---- ir.ui.menu: data-driven submenu (falls back to legacyMenus when /api/menus is unavailable) ----
   const menuTree = useMemo(() => buildMenuTree(menus, debugLevel !== 'off'), [menus, debugLevel]);
   const runMenu = useCallback(
-    (node: MenuNode) => {
+    (node: MenuNode, fromApp?: string) => {
       const a = parseAction(node.action);
+      const ctxApp = fromApp ?? activeApp; // app the menu belongs to (search results run from anywhere)
       setTechnicalTarget(null);
+      if (fromApp && fromApp !== 'home') setActiveApp(fromApp as ActiveApp);
       switch (a.kind) {
         case 'app':
           setActiveApp(a.app as ActiveApp);
@@ -571,12 +573,12 @@ export function App() {
           break;
         case 'technical': {
           const t = { target: a.target, value: a.value, label: node.name, nonce: Date.now() };
-          if (activeApp === 'settings' || a.target !== 'model') {
+          if (ctxApp === 'settings' || ctxApp === 'home' || a.target !== 'model') {
             setActiveApp('settings');
             setSettingsTab('technical');
             setTechnicalTarget({ ...t, app: 'settings' });
           } else {
-            setTechnicalTarget({ ...t, app: activeApp });
+            setTechnicalTarget({ ...t, app: ctxApp });
           }
           break;
         }
@@ -587,6 +589,21 @@ export function App() {
     },
     [activeApp, openDbManager]
   );
+  /** Every menu with an action, with its path ("Invoicing / Configuration / Chart of Accounts"), for search. */
+  const menuEntries = useMemo(() => {
+    const out: { id: string; label: string; path: string; app: string; node: MenuNode }[] = [];
+    const walk = (n: MenuNode, trail: string[], app: string) => {
+      const path = [...trail, n.name];
+      if (n.action && n.children.length === 0) out.push({ id: n.id, label: n.name, path: path.join(' / '), app, node: n });
+      n.children.forEach((c) => walk(c, path, app));
+    };
+    menuTree.forEach((root) => {
+      const a = parseAction(root.action);
+      root.children.forEach((c) => walk(c, [root.name], a.kind === 'app' ? a.app : 'home'));
+    });
+    return out;
+  }, [menuTree]);
+
   const moduleMenus = useMemo(() => {
     const root = rootForApp(menuTree, activeApp);
     if (!root) return menus.length ? [] : legacyMenus;
@@ -1131,6 +1148,7 @@ export function App() {
               apps={apps}
               debugLevel={debugLevel}
               onSelectApp={openAppByDescriptor}
+              menus={menuEntries.map((m) => ({ id: m.id, label: m.label, path: m.path, onOpen: () => runMenu(m.node, m.app) }))}
               onOpenAppsStore={() => setActiveApp('addons')}
               onOpenDocs={openDocsPortal}
             />
@@ -1318,7 +1336,10 @@ export function App() {
         <CommandPalette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
-          actions={commandActions}
+          actions={[
+            ...commandActions,
+            ...menuEntries.map((m) => ({ id: `menu-${m.id}`, label: m.label, category: m.path, onSelect: () => runMenu(m.node, m.app) }))
+          ]}
           stocks={balances}
           onNavigateInventory={() => setActiveApp('inventory')}
         />

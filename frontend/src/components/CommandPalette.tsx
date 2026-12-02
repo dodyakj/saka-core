@@ -34,9 +34,12 @@ export const CommandPalette: React.FC<Props> = ({
   if (!open) return null;
 
   const q = query.trim().toLowerCase();
-  const filteredActions = actions.filter(
-    (a) => a.label.toLowerCase().includes(q) || a.category.toLowerCase().includes(q)
-  );
+  // menus (id menu-…) only appear when searching; every word must match the label or the menu path
+  const words = q.split(/\s+/).filter(Boolean);
+  const filteredActions = actions
+    .filter((a) => (a.id.startsWith('menu-') ? words.length > 0 : true))
+    .filter((a) => words.every((w) => `${a.label} ${a.category}`.toLowerCase().includes(w)))
+    .slice(0, 60);
   const filteredStocks = stocks
     .filter((s) => s.sku.toLowerCase().includes(q) || s.itemName.toLowerCase().includes(q))
     .slice(0, 4);

@@ -16,6 +16,7 @@ import {
   YAxis
 } from 'recharts';
 import { PrintDoc, printDocuments, printListReport } from '../printReport';
+import { openReport } from '../reports';
 import {
   AppstoreOutlined,
   PrinterOutlined,
@@ -124,6 +125,8 @@ export interface SakaListViewProps<T> {
   extraButtons?: React.ReactNode;
   /** Business-document template for Print action (report). */
   printDoc?: (r: T) => PrintDoc;
+  /** Print selected rows as a PDF report (/report/pdf/…) of this model; ids default to rowKey. */
+  printReport?: { model: string; id?: (r: T) => string };
   debugTag?: React.ReactNode;
   pageSize?: number;
   /** Disable row animation on very large lists. */
@@ -168,6 +171,7 @@ export function SakaListView<T>(props: SakaListViewProps<T>) {
     actions = [],
     extraButtons,
     printDoc,
+    printReport,
     debugTag,
     pageSize = 80,
     emptyText = 'Belum ada data. Klik New untuk membuat record pertama.'
@@ -376,6 +380,10 @@ export function SakaListView<T>(props: SakaListViewProps<T>) {
 
   // ---- selection ----
   const selectedRows = sorted.filter((r) => selected.has(rowKey(r)));
+  const printSelected = () => {
+    if (printReport) void openReport(printReport.model, selectedRows.map((r) => (printReport.id ?? rowKey)(r)));
+    else if (printDoc) printDocuments(selectedRows.map(printDoc));
+  };
   const allPageSelected = pageRows.length > 0 && pageRows.every((r) => selected.has(rowKey(r)));
   const toggleRow = (id: string) =>
     setSelected((s) => {
@@ -899,7 +907,7 @@ export function SakaListView<T>(props: SakaListViewProps<T>) {
                   items: [
                     { key: 'export', icon: <DownloadOutlined />, label: 'Export', onClick: () => exportCsv(selectedRows) },
                     ...(printDoc
-                      ? [{ key: 'print', icon: <PrinterOutlined />, label: `Print (${selectedRows.length})`, onClick: () => printDocuments(selectedRows.map(printDoc)) }]
+                      ? [{ key: 'print', icon: <PrinterOutlined />, label: `Print (${selectedRows.length})`, onClick: () => printSelected() }]
                       : []),
                     ...actions.map((a) => ({
                       key: a.key,
@@ -933,7 +941,7 @@ export function SakaListView<T>(props: SakaListViewProps<T>) {
               </Dropdown>
               {printDoc && (
                 <Tooltip title="Print dokumen terpilih">
-                  <Button size="small" icon={<PrinterOutlined />} onClick={() => printDocuments(selectedRows.map(printDoc))} />
+                  <Button size="small" icon={<PrinterOutlined />} onClick={() => printSelected()} />
                 </Tooltip>
               )}
               <Button size="small" type="text" onClick={() => setSelected(new Set())}>

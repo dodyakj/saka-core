@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openReport } from '../reports';
 import {
   Button,
   Input,
@@ -20,7 +21,7 @@ import {
   PrinterOutlined,
   UndoOutlined
 } from '@ant-design/icons';
-import { printDocuments } from '../printReport';
+
 import { AttachmentsButton } from './AttachmentsButton';
 import { salesOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
@@ -446,6 +447,7 @@ export const SalesView: React.FC<Props> = ({
         key={subTab}
         viewId="sales-orders"
         printDoc={salesOrderDoc}
+        printReport={{ model: 'sale.order' }}
         title={subTab === 'to-invoice' ? 'Orders to Invoice' : 'Quotations & Orders'}
         records={orders}
         rowKey={(o) => o.id}
@@ -565,7 +567,7 @@ export const SalesView: React.FC<Props> = ({
             />
           )}
           {inFormView && selected && (
-            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => printDocuments([salesOrderDoc(selected)])}>
+            <Button size="small" shape="round" icon={<PrinterOutlined />} onClick={() => void openReport('sale.order', [selected.id])}>
               Print
             </Button>
           )}
