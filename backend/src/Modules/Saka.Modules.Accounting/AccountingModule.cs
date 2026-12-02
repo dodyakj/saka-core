@@ -16,7 +16,9 @@ namespace Saka.Modules.Accounting;
 
 public sealed record CreateJournalLineDto(Guid AccountId, decimal Debit, decimal Credit, string? Description);
 public sealed record CreateJournalRequest(DateOnly PostingDate, string? ReferenceDoc, string? Description, List<CreateJournalLineDto> Lines, bool PostImmediately);
-public sealed record SaveInvoiceRequest(Guid PartnerId, string InvoiceType, DateOnly InvoiceDate, DateOnly DueDate, decimal Subtotal, decimal TaxRatePercent, string? SourceDocument);
+public sealed record SaveInvoiceRequest(Guid PartnerId, string InvoiceType, DateOnly InvoiceDate, DateOnly DueDate, decimal Subtotal, decimal TaxRatePercent, string? SourceDocument, List<InvoiceLineInput>? Lines = null);
+/// <summary>Editable invoice line (draft invoices). Lines replace the existing ones and drive the subtotal.</summary>
+public sealed record InvoiceLineInput(Guid? ItemId, string? Description, decimal Qty, decimal UnitPrice);
 
 public sealed class AccountingModule : ISakaModule
 {
@@ -80,12 +82,15 @@ public sealed class AccountingModule : ISakaModule
         {
             var partner = await db.Partners.FirstOrDefaultAsync(p => p.Id == req.PartnerId && p.CompanyId == tenant.CompanyId, ct);
             if (partner is null) return Results.BadRequest(new { error = "Partner tidak ditemukan." });
-            if (req.Subtotal <= 0) return Results.BadRequest(new { error = "Subtotal harus > 0." });
+            var (lineErr, built) = await BuildLinesAsync(req.Lines, tenant.CompanyId, db, ct);
+            if (lineErr is not null) return Results.BadRequest(new { error = lineErr });
+            var subtotal = built is { Count: > 0 } ? built.Sum(l => l.Subtotal) : req.Subtotal;
+            if (subtotal <= 0) return Results.BadRequest(new { error = "Subtotal harus > 0." });
 
             var type = req.InvoiceType == "IN_INVOICE" ? "IN_INVOICE" : "OUT_INVOICE";
             var invoiceNumber = await SequenceService.NextAsync(db, tenant.CompanyId, type == "OUT_INVOICE" ? "account.move.out" : "account.move.in", req.InvoiceDate,
                 n => db.Invoices.AnyAsync(i => i.CompanyId == tenant.CompanyId && i.InvoiceNumber == n, ct), ct);
-            decimal tax = Math.Round(req.Subtotal * (req.TaxRatePercent / 100m), 4);
+            decimal tax = Math.Round(subtotal * (req.TaxRatePercent / 100m), 4);
 
             var inv = new Invoice
             {
@@ -96,15 +101,16 @@ public sealed class AccountingModule : ISakaModule
                 InvoiceNumber = invoiceNumber,
                 InvoiceDate = req.InvoiceDate,
                 DueDate = req.DueDate < req.InvoiceDate ? req.InvoiceDate.AddDays(30) : req.DueDate,
-                Subtotal = req.Subtotal,
+                Subtotal = subtotal,
                 TaxAmount = tax,
-                GrandTotal = req.Subtotal + tax,
+                GrandTotal = subtotal + tax,
                 Status = "DRAFT",
                 SourceDocument = req.SourceDocument
             };
 
             db.Invoices.Add(inv);
-            await InvoiceLineService.AddLinesAsync(db, inv, ct);
+            if (built is { Count: > 0 }) InvoiceLineService.ReplaceLines(db, inv, built, []);
+            else await InvoiceLineService.AddLinesAsync(db, inv, ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/invoicing/invoices/{inv.Id}", inv);
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
@@ -116,14 +122,22 @@ public sealed class AccountingModule : ISakaModule
             if (inv.Status != "DRAFT")
                 return Results.BadRequest(new { error = "Hanya faktur berstatus DRAFT yang dapat diedit." });
 
+            var (lineErr, built) = await BuildLinesAsync(req.Lines, tenant.CompanyId, db, ct);
+            if (lineErr is not null) return Results.BadRequest(new { error = lineErr });
+            var subtotal = built is { Count: > 0 } ? built.Sum(l => l.Subtotal) : req.Subtotal;
+            if (subtotal <= 0) return Results.BadRequest(new { error = "Subtotal harus > 0." });
+
             inv.PartnerId = req.PartnerId;
             inv.InvoiceDate = req.InvoiceDate;
             inv.DueDate = req.DueDate;
-            inv.Subtotal = req.Subtotal;
-            inv.TaxAmount = Math.Round(req.Subtotal * (req.TaxRatePercent / 100m), 4);
+            inv.Subtotal = subtotal;
+            inv.TaxAmount = Math.Round(subtotal * (req.TaxRatePercent / 100m), 4);
             inv.GrandTotal = inv.Subtotal + inv.TaxAmount;
             inv.SourceDocument = req.SourceDocument;
-            await InvoiceLineService.SyncSummaryLineAsync(db, inv, ct);
+            if (built is { Count: > 0 })
+                InvoiceLineService.ReplaceLines(db, inv, built, await db.InvoiceLines.Where(l => l.InvoiceId == inv.Id).ToListAsync(ct));
+            else
+                await InvoiceLineService.SyncSummaryLineAsync(db, inv, ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(inv);
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
@@ -425,5 +439,31 @@ public sealed class AccountingModule : ISakaModule
                 totalLiabilitiesAndEquity = totalLiabilities + totalEquity
             });
         }).WithMetadata(new RequiresPermissionAttribute("accounting.journal.read"));
+    }
+
+    /// <summary>Validates editable lines; returns (error, lines) — lines null when the request has none.</summary>
+    private static async Task<(string? Error, List<InvoiceLine>? Lines)> BuildLinesAsync(List<InvoiceLineInput>? input, Guid companyId, SakaDbContext db, CancellationToken ct)
+    {
+        if (input is null || input.Count == 0) return (null, null);
+        if (input.Count > 500) return ("Maksimal 500 baris per faktur.", null);
+        var ids = input.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToList();
+        var items = await db.Items.AsNoTracking().Where(i => i.CompanyId == companyId && ids.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+        var lines = new List<InvoiceLine>();
+        foreach (var (l, n) in input.Select((l, n) => (l, n + 1)))
+        {
+            Item? item = null;
+            if (l.ItemId is Guid id && !items.TryGetValue(id, out item)) return ($"Baris {n}: produk tidak ditemukan.", null);
+            var desc = string.IsNullOrWhiteSpace(l.Description) ? item is null ? null : $"[{item.Sku}] {item.Name}" : l.Description.Trim();
+            if (desc is null) return ($"Baris {n}: isi produk atau label.", null);
+            if (desc.Length > 500) return ($"Baris {n}: label terlalu panjang.", null);
+            if (l.Qty <= 0) return ($"Baris {n}: quantity harus > 0.", null);
+            if (l.UnitPrice < 0) return ($"Baris {n}: harga tidak boleh negatif.", null);
+            lines.Add(new InvoiceLine
+            {
+                ItemId = item?.Id, Description = desc, Qty = l.Qty, Uom = item?.Uom,
+                UnitPrice = l.UnitPrice, Subtotal = Math.Round(l.Qty * l.UnitPrice, 2)
+            });
+        }
+        return (null, lines);
     }
 }

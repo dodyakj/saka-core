@@ -22,10 +22,11 @@ import { printDocuments } from '../printReport';
 import { AttachmentsButton } from './AttachmentsButton';
 import { invoiceDoc, journalDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
-import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
+import { ChartOfAccount, DebugLevel, InvoiceDto, Item, JournalEntryDto, Partner } from '../types';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
-import { Many2OneField, Many2OneValue, ReferenceLink } from './Many2OneLink';
+import { Many2OneField, ReferenceLink } from './Many2OneLink';
+import { EditLine, InvoiceLinesEditor, lineTotal } from './InvoiceLinesEditor';
 import { modelFromReference } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
 import {
@@ -47,6 +48,7 @@ interface Props {
   onChangeSubTab: (t: InvoicingSubTab) => void;
   invoices: InvoiceDto[];
   partners: Partner[];
+  items: Item[];
   accounts: ChartOfAccount[];
   journals: JournalEntryDto[];
   debugLevel: DebugLevel;
@@ -60,6 +62,7 @@ export const InvoicingView: React.FC<Props> = ({
   subTab,
   invoices,
   partners,
+  items,
   accounts,
   journals,
   debugLevel,
@@ -85,6 +88,8 @@ export const InvoicingView: React.FC<Props> = ({
   const [subtotal, setSubtotal] = useState(10_000_000);
   const [taxRate, setTaxRate] = useState(11);
   const [sourceDocument, setSourceDocument] = useState('');
+  const [lines, setLines] = useState<EditLine[]>([]);
+  const effectiveSubtotal = lines.length ? lines.reduce((a, l) => a + lineTotal(l), 0) : subtotal;
 
   const [saveStatus, setSaveStatus] = useState<AutosaveStatus>('idle');
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -103,7 +108,7 @@ export const InvoicingView: React.FC<Props> = ({
   const isEditable = isCreatingNew || selectedInvoice?.status === 'DRAFT';
 
   const makeSnapshot = useCallback(
-    (pId: string, iType: string, iDate: string, dDate: string, sub: number, rate: number, src: string) =>
+    (pId: string, iType: string, iDate: string, dDate: string, sub: number, rate: number, src: string, ls: EditLine[]) =>
       JSON.stringify({
         partnerId: pId,
         invoiceType: iType,
@@ -111,7 +116,8 @@ export const InvoicingView: React.FC<Props> = ({
         dueDate: dDate,
         subtotal: sub,
         taxRatePercent: rate,
-        sourceDocument: src
+        sourceDocument: src,
+        lines: ls.map(({ itemId, description, qty, unitPrice }) => ({ itemId: itemId || null, description, qty, unitPrice }))
       }),
     []
   );
@@ -134,6 +140,8 @@ export const InvoicingView: React.FC<Props> = ({
       setSubtotal(selectedInvoice.subtotal);
       setTaxRate(derivedRate);
       setSourceDocument(selectedInvoice.sourceDocument ?? '');
+      const loadedLines = (selectedInvoice.lines ?? []).map((l) => ({ key: l.id, itemId: l.itemId, description: l.description, qty: l.qty, uom: l.uom, unitPrice: l.unitPrice }));
+      setLines(loadedLines);
       loadedFormKeyRef.current = key;
       lastPersistedSnapshotRef.current = makeSnapshot(
         selectedInvoice.partnerId,
@@ -142,7 +150,8 @@ export const InvoicingView: React.FC<Props> = ({
         selectedInvoice.dueDate,
         selectedInvoice.subtotal,
         derivedRate,
-        selectedInvoice.sourceDocument ?? ''
+        selectedInvoice.sourceDocument ?? '',
+        loadedLines
       );
       if (dirtyVersion === 0 && saveStatus !== 'saved') {
         setSaveStatus('idle');
@@ -161,21 +170,13 @@ export const InvoicingView: React.FC<Props> = ({
     async (silent = true): Promise<string | null> => {
       clearPendingTimer();
       if (!isEditable) return selectedInvoice?.id ?? null;
-      if (!partnerId || subtotal <= 0) {
+      if (!partnerId || effectiveSubtotal <= 0) {
         if (!silent) onMessage('Pilih partner dan masukkan subtotal > 0.', true);
         return selectedInvoice?.id ?? null;
       }
 
-      const payloadObj = {
-        partnerId,
-        invoiceType,
-        invoiceDate,
-        dueDate,
-        subtotal,
-        taxRatePercent: taxRate,
-        sourceDocument
-      };
-      const snapshot = JSON.stringify(payloadObj);
+      const snapshot = makeSnapshot(partnerId, invoiceType, invoiceDate, dueDate, effectiveSubtotal, taxRate, sourceDocument, lines);
+      const payloadObj = JSON.parse(snapshot);
       if (!isCreatingNew && selectedInvoice && snapshot === lastPersistedSnapshotRef.current) {
         setDirtyVersion(0);
         setSaveStatus('saved');
@@ -219,7 +220,9 @@ export const InvoicingView: React.FC<Props> = ({
     [
       isEditable,
       partnerId,
-      subtotal,
+      effectiveSubtotal,
+      lines,
+      makeSnapshot,
       invoiceType,
       invoiceDate,
       dueDate,
@@ -271,6 +274,7 @@ export const InvoicingView: React.FC<Props> = ({
     setInvoiceDate(new Date().toISOString().slice(0, 10));
     setDueDate(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
     setSubtotal(10_000_000);
+    setLines([]);
     setTaxRate(11);
     setSourceDocument('');
     setDirtyVersion(0);
@@ -307,6 +311,7 @@ export const InvoicingView: React.FC<Props> = ({
       setSubtotal(selectedInvoice.subtotal);
       setTaxRate(derivedRate);
       setSourceDocument(selectedInvoice.sourceDocument ?? '');
+      setLines((selectedInvoice.lines ?? []).map((l) => ({ key: l.id, itemId: l.itemId, description: l.description, qty: l.qty, uom: l.uom, unitPrice: l.unitPrice })));
       setDirtyVersion(0);
       setSaveStatus('idle');
     }
@@ -377,8 +382,8 @@ export const InvoicingView: React.FC<Props> = ({
     }
   };
 
-  const liveTaxAmount = Math.round(subtotal * (taxRate / 100));
-  const liveGrandTotal = subtotal + liveTaxAmount;
+  const liveTaxAmount = Math.round(effectiveSubtotal * (taxRate / 100));
+  const liveGrandTotal = effectiveSubtotal + liveTaxAmount;
   const activeStatus = selectedInvoice?.status ?? 'DRAFT';
 
   return (
@@ -626,8 +631,9 @@ export const InvoicingView: React.FC<Props> = ({
                   <InputNumber
                     className="w-full font-mono"
                     min={1}
-                    disabled={!isEditable}
-                    value={subtotal}
+                    disabled={!isEditable || lines.length > 0}
+                    title={lines.length > 0 ? 'Dihitung dari Invoice Lines' : undefined}
+                    value={effectiveSubtotal}
                     formatter={(val) => `${val ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
                     parser={(val) => Number((val ?? '').replace(/\./g, '').replace(/[^\d-]/g, '') || 0)}
                     onChange={(v) => {
@@ -743,45 +749,24 @@ export const InvoicingView: React.FC<Props> = ({
               </div>
             </div>
 
-            {selectedInvoice && (selectedInvoice.lines?.length ?? 0) > 0 && (
-              <div>
-                <div className="text-[13px] font-semibold text-[#00A1FF] border-b-2 border-[#00A1FF] inline-block pb-1 mb-2">
-                  Invoice Lines{debugLevel !== 'off' && <span className="ml-1 font-mono text-[10px]">(invoice_line_ids)</span>}
-                </div>
-                <div className="overflow-x-auto rounded-lg border border-[#E0E6EB] dark:border-slate-700">
-                  <table className="w-full text-[13px]">
-                    <thead className="bg-[#F6F9FC] dark:bg-slate-800/60 text-[#5A6A85] dark:text-slate-400">
-                      <tr>
-                        <th className="text-left font-semibold px-3 py-2">Product / Label</th>
-                        <th className="text-right font-semibold px-3 py-2">Quantity</th>
-                        <th className="text-right font-semibold px-3 py-2">Unit Price</th>
-                        <th className="text-right font-semibold px-3 py-2">Taxes</th>
-                        <th className="text-right font-semibold px-3 py-2">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedInvoice.lines!.map((l) => (
-                        <tr key={l.id} className="border-t border-[#EEF2F6] dark:border-slate-700/60">
-                          <td className="px-3 py-2">
-                            {l.itemId ? <Many2OneValue model="product.product" id={l.itemId}>{l.description}</Many2OneValue> : l.description}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono">{Number(l.qty).toLocaleString('id-ID')} {l.uom ?? ''}</td>
-                          <td className="px-3 py-2 text-right font-mono">Rp {formatIDR(l.unitPrice)}</td>
-                          <td className="px-3 py-2 text-right">{l.taxRate ? <Tag className="m-0">PPN {Number(l.taxRate.toFixed(2))}%</Tag> : '-'}</td>
-                          <td className="px-3 py-2 text-right font-mono font-semibold">Rp {formatIDR(l.subtotal)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
+            <InvoiceLinesEditor
+              lines={lines}
+              items={items}
+              editable={isEditable}
+              vendor={invoiceType === 'IN_INVOICE'}
+              taxRate={taxRate}
+              debug={debugLevel !== 'off'}
+              onChange={(ls) => {
+                setLines(ls);
+                markDirty();
+              }}
+            />
 
             <div className="flex justify-end">
               <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">
                 <div className="flex justify-between items-center">
                   <SakaFieldLabel label="Untaxed Amount:" model="account.move" field="amount_untaxed" type="monetary" readonly debugLevel={debugLevel} />
-                  <span>Rp {formatIDR(subtotal)}</span>
+                  <span>Rp {formatIDR(effectiveSubtotal)}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <SakaFieldLabel label={`PPN (${taxRate}%):`} model="account.move" field="amount_tax" type="monetary" dbTable="commercial.invoices" dbColumn="tax_amount" readonly debugLevel={debugLevel} />

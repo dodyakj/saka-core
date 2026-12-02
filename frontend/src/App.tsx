@@ -1034,6 +1034,7 @@ export function App() {
               onChangeSubTab={setInvoicingTab}
               invoices={invoices}
               partners={partners}
+              items={items}
               accounts={accounts}
               journals={journals}
               debugLevel={debugLevel}

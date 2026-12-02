@@ -80,6 +80,20 @@ public static class InvoiceLineService
         Qty = 1m, UnitPrice = inv.Subtotal, TaxRate = taxRate, Subtotal = inv.Subtotal
     };
 
+    /// <summary>Replaces an invoice's lines with edited ones (draft invoices); tax rate comes from the invoice.</summary>
+    public static void ReplaceLines(SakaDbContext db, Invoice inv, List<InvoiceLine> lines, List<InvoiceLine> existing)
+    {
+        var taxRate = inv.Subtotal > 0 ? Math.Round(inv.TaxAmount / inv.Subtotal * 100m, 2) : 0m;
+        db.InvoiceLines.RemoveRange(existing);
+        for (var n = 0; n < lines.Count; n++)
+        {
+            lines[n].InvoiceId = inv.Id;
+            lines[n].Sequence = (n + 1) * 10;
+            lines[n].TaxRate = taxRate;
+        }
+        db.InvoiceLines.AddRange(lines);
+    }
+
     /// <summary>Draft invoice edited by amount: keep a lone summary line in sync (product lines are left alone).</summary>
     public static async Task SyncSummaryLineAsync(SakaDbContext db, Invoice inv, CancellationToken ct = default)
     {
