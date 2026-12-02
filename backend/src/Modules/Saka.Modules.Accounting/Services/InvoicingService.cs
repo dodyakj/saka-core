@@ -143,7 +143,7 @@ public sealed class InvoicingService(SakaDbContext db)
     // ================================================================== create from order
 
     /// <summary>"Create Invoice" on a sales order: a draft invoice (or credit note when more was returned than invoiced).</summary>
-    public async Task<Invoice> CreateFromSaleAsync(Guid companyId, Guid branchId, Guid orderId, CancellationToken ct)
+    public async Task<Invoice> CreateFromSaleAsync(Guid companyId, Guid branchId, Guid orderId, CancellationToken ct, DateOnly? date = null)
     {
         var so = await db.SalesOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId && o.CompanyId == companyId, ct)
                  ?? throw new KeyNotFoundException("Sales Order tidak ditemukan.");
@@ -156,11 +156,11 @@ public sealed class InvoicingService(SakaDbContext db)
         var items = await db.Items.Where(i => i.CompanyId == companyId).ToDictionaryAsync(i => i.Id, ct);
         var prices = so.Lines.ToDictionary(l => l.Id, l => l.UnitPrice);
         return await BuildFromOrderAsync(companyId, so.BranchId == Guid.Empty ? branchId : so.BranchId, so.PartnerId, customer: true, so.OrderNumber, so.Id, null,
-            todo.Select(l => (l, prices[l.LineId])).ToList(), items, taxRate, ct);
+            todo.Select(l => (l, prices[l.LineId])).ToList(), items, taxRate, date ?? Today, ct);
     }
 
     /// <summary>"Create Bill" on a purchase order.</summary>
-    public async Task<Invoice> CreateFromPurchaseAsync(Guid companyId, Guid branchId, Guid orderId, CancellationToken ct)
+    public async Task<Invoice> CreateFromPurchaseAsync(Guid companyId, Guid branchId, Guid orderId, CancellationToken ct, DateOnly? date = null)
     {
         var po = await db.PurchaseOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId && o.CompanyId == companyId, ct)
                  ?? throw new KeyNotFoundException("Purchase Order tidak ditemukan.");
@@ -172,11 +172,11 @@ public sealed class InvoicingService(SakaDbContext db)
         var items = await db.Items.Where(i => i.CompanyId == companyId).ToDictionaryAsync(i => i.Id, ct);
         var prices = po.Lines.ToDictionary(l => l.Id, l => l.UnitCost);
         return await BuildFromOrderAsync(companyId, po.BranchId == Guid.Empty ? branchId : po.BranchId, po.PartnerId, customer: false, po.OrderNumber, null, po.Id,
-            todo.Select(l => (l, prices[l.LineId])).ToList(), items, taxRate, ct);
+            todo.Select(l => (l, prices[l.LineId])).ToList(), items, taxRate, date ?? Today, ct);
     }
 
     private async Task<Invoice> BuildFromOrderAsync(Guid companyId, Guid branchId, Guid partnerId, bool customer, string origin, Guid? soId, Guid? poId,
-        List<(OrderLineStatus L, decimal Price)> todo, Dictionary<Guid, Item> items, decimal taxRate, CancellationToken ct)
+        List<(OrderLineStatus L, decimal Price)> todo, Dictionary<Guid, Item> items, decimal taxRate, DateOnly date, CancellationToken ct)
     {
         var net = todo.Sum(t => t.L.ToInvoice * t.Price);
         bool refund = net < 0;
@@ -189,9 +189,9 @@ public sealed class InvoicingService(SakaDbContext db)
         };
         var inv = new Invoice
         {
-            CompanyId = companyId, BranchId = branchId, PartnerId = partnerId, InvoiceType = type, InvoiceDate = Today,
-            DueDate = Today.AddDays((int)await CompanySettings.GetDecimalAsync(db, companyId, customer ? CompanySettings.CustomerTerms : CompanySettings.VendorTerms, ct)), Status = "DRAFT", SourceDocument = origin, SalesOrderId = soId, PurchaseOrderId = poId,
-            InvoiceNumber = await NextNumberAsync(companyId, type, Today, ct)
+            CompanyId = companyId, BranchId = branchId, PartnerId = partnerId, InvoiceType = type, InvoiceDate = date,
+            DueDate = date.AddDays((int)await CompanySettings.GetDecimalAsync(db, companyId, customer ? CompanySettings.CustomerTerms : CompanySettings.VendorTerms, ct)), Status = "DRAFT", SourceDocument = origin, SalesOrderId = soId, PurchaseOrderId = poId,
+            InvoiceNumber = await NextNumberAsync(companyId, type, date, ct)
         };
         var seq = 10;
         foreach (var (l, price) in todo)

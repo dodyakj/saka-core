@@ -35,6 +35,8 @@ public sealed class AccountingModule : ISakaModule
         services.AddScoped<ReceiptPostingService>();
         services.AddScoped<TransferService>();
         services.AddScoped<InvoicingService>();
+        // new demo databases get a full year of business
+        DatabaseSeeder.DemoExtender = (db, ct) => DemoYearGenerator.GenerateAsync(db, DatabaseSeeder.DefaultCompanyId, ct);
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

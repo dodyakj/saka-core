@@ -264,4 +264,40 @@ public sealed class AccountingAndDeliveryTests
         await InvoiceBackfill.RunAsync(db, company);
         Assert.Single(await db.Payments.Where(p => p.InvoiceId == inv.Id).ToListAsync());
     }
+
+    [Fact]
+    public async Task DemoYear_BooksBalance_StockMatchesLedger_AndReceivablesMatchInvoices()
+    {
+        using var db = CreateSqliteDb(out var conn);
+        await using var _ = conn;
+        await DatabaseSeeder.SeedAsync(db);
+        var company = DatabaseSeeder.DefaultCompanyId;
+        await DemoYearGenerator.GenerateAsync(db, company);
+        await DemoYearGenerator.GenerateAsync(db, company); // idempotent
+
+        Assert.True(await db.ChartOfAccounts.CountAsync(a => a.CompanyId == company) >= 40);
+        Assert.Equal(4, await db.Warehouses.CountAsync(w => w.CompanyId == company));
+        Assert.True(await db.SalesOrders.CountAsync() > 50);
+        Assert.True(await db.Payments.CountAsync() > 30);
+        Assert.True(await db.InternalTransfers.CountAsync(t => t.Status == "POSTED") > 10);
+        Assert.True(await db.Invoices.AnyAsync(i => i.InvoiceType == "OUT_REFUND" && i.Status != "DRAFT"));
+        var months = (await db.JournalEntries.Select(j => j.PostingDate).ToListAsync()).Select(d => d.ToString("yyyy-MM")).Distinct().Count();
+        Assert.True(months >= 12);
+
+        var posted = db.JournalEntries.Include(j => j.Lines).AsEnumerable().Where(j => j.Status == JournalStatus.Posted).SelectMany(j => j.Lines).ToList();
+        Assert.Equal(posted.Sum(l => l.Debit), posted.Sum(l => l.Credit));
+
+        var accounts = await db.ChartOfAccounts.Where(a => a.CompanyId == company).ToDictionaryAsync(a => a.Id, a => a.Code);
+        decimal Bal(string code) => posted.Where(l => accounts.GetValueOrDefault(l.AccountId) == code).Sum(l => l.Debit - l.Credit);
+
+        // inventory account = stock valuation (all warehouses)
+        var stockValue = db.StockBalances.AsEnumerable().Where(s => s.CompanyId == company).Sum(s => s.QtyOnHand * s.AverageCost);
+        Assert.InRange(Bal("1104-01") - stockValue, -5_000m, 5_000m);
+        // no negative stock anywhere
+        Assert.DoesNotContain(db.StockBalances.AsEnumerable(), s => s.QtyOnHand < 0);
+        // receivables account = open customer invoices − open credit notes (the seeded demo invoice included)
+        var open = db.Invoices.AsEnumerable().Where(i => i.CompanyId == company && i.Status == "POSTED" && i.InvoiceType.StartsWith("OUT"))
+            .Sum(i => i.InvoiceType == "OUT_REFUND" ? -i.AmountResidual : i.AmountResidual);
+        Assert.InRange(Bal("1103-01") - open, -1m, 1m);
+    }
 }

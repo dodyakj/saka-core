@@ -23,6 +23,9 @@ public static class DatabaseSeeder
         "settings"
     ];
 
+    /// <summary>Extra demo data generator, registered by the accounting module (runs once, on new demo databases).</summary>
+    public static Func<SakaDbContext, CancellationToken, Task>? DemoExtender { get; set; }
+
     public static Task SeedAsync(SakaDbContext db, CancellationToken ct = default) =>
         SeedDatabaseAsync(db, loadDemoData: true, ct: ct);
 
@@ -62,6 +65,8 @@ public static class DatabaseSeeder
         {
             await SeedBootstrapAndOptionalDemoAsync(
                 db, loadDemoData, customCompanyName, customAdminEmail, customAdminPassword, ct);
+            // a full year of demo business (set by the accounting module); only for a brand-new demo database
+            if (loadDemoData && DemoExtender is not null) await DemoExtender(db, ct);
         }
 
         // Idempotent ensure AccessGroups & InstalledModules
@@ -380,8 +385,8 @@ public static class DatabaseSeeder
         db.JournalEntries.AddRange(openingJournal, arSeedJournal);
 
         db.Invoices.AddRange(
-            new Invoice { CompanyId = company1.Id, BranchId = branch1.Id, PartnerId = custNusantara.Id, InvoiceType = "OUT_INVOICE", InvoiceNumber = "INV/2026/11/0098", InvoiceDate = new DateOnly(2026, 11, 25), DueDate = new DateOnly(2026, 12, 25), Subtotal = 45_000_000m, TaxAmount = 4_950_000m, GrandTotal = 49_950_000m, Status = "POSTED", SourceDocument = "SO/2026/11/0098", JournalEntryId = arSeedJournal.Id },
-            new Invoice { CompanyId = company1.Id, BranchId = branch1.Id, PartnerId = custGaruda.Id, InvoiceType = "OUT_INVOICE", InvoiceNumber = "INV/2026/11/0099", InvoiceDate = new DateOnly(2026, 11, 20), DueDate = new DateOnly(2026, 12, 4), Subtotal = 15_000_000m, TaxAmount = 1_650_000m, GrandTotal = 16_650_000m, Status = "PAID", SourceDocument = "SO/2026/11/0099" },
+            new Invoice { CompanyId = company1.Id, BranchId = branch1.Id, PartnerId = custNusantara.Id, InvoiceType = "OUT_INVOICE", InvoiceNumber = "INV/2026/11/0098", InvoiceDate = new DateOnly(2026, 11, 25), DueDate = new DateOnly(2026, 12, 25), Subtotal = 45_000_000m, TaxAmount = 4_950_000m, GrandTotal = 49_950_000m, Status = "POSTED", SourceDocument = "SO/2026/11/0098", JournalEntryId = arSeedJournal.Id, AmountResidual = 49_950_000m },
+            new Invoice { CompanyId = company1.Id, BranchId = branch1.Id, PartnerId = custGaruda.Id, InvoiceType = "OUT_INVOICE", InvoiceNumber = "INV/2026/11/0099", InvoiceDate = new DateOnly(2026, 11, 20), DueDate = new DateOnly(2026, 12, 4), Subtotal = 15_000_000m, TaxAmount = 1_650_000m, GrandTotal = 16_650_000m, Status = "PAID", SourceDocument = "SO/2026/11/0099", PaymentState = "paid" },
             new Invoice { CompanyId = company1.Id, BranchId = branch1.Id, PartnerId = suppBintang.Id, InvoiceType = "IN_INVOICE", InvoiceNumber = "BILL/2026/11/0041", InvoiceDate = new DateOnly(2026, 11, 28), DueDate = new DateOnly(2026, 12, 12), Subtotal = 18_000_000m, TaxAmount = 1_980_000m, GrandTotal = 19_980_000m, Status = "DRAFT", SourceDocument = "PO/2026/11/0041" }
         );
 
