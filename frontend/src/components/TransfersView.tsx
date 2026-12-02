@@ -17,7 +17,7 @@ import dayjs from 'dayjs';
 import { apiFetch } from '../api';
 import { Warehouse } from '../types';
 import { SakaListView } from './SakaViewEngine';
-import { SakaSmartButton, SakaStatusbar } from './SakaFormKit';
+import { SakaFieldLabel, SakaSmartButton, SakaStatusbar } from './SakaFormKit';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { RecordChatter } from './RecordChatter';
 import { RecordLink, M2O_SELECT_PROPS } from './Many2OneLink';
@@ -490,9 +490,29 @@ const TransferForm: React.FC<{
   const canReturn = kind !== 'internal' && state === 'done' && (doc?.returnable?.length ?? 0) > 0;
   const showAvailable = kind !== 'in' && state !== 'done' && state !== 'cancel';
 
+  const debug = ['1', 'assets', 'tests'].includes(new URLSearchParams(window.location.search).get('debug') ?? '');
+  /** label → technical field (name, type, relation) for the developer-mode inspector */
+  const TECH: Record<string, [string, string, string?]> = {
+    'Delivery Address': ['partner_id', 'many2one', 'res.partner'],
+    'Receive From': ['partner_id', 'many2one', 'res.partner'],
+    'Source Location': ['location_id', 'many2one', 'stock.warehouse'],
+    'Destination Location': ['location_dest_id', 'many2one', 'stock.warehouse'],
+    'Back Order of': ['backorder_id', 'many2one', KIND_MODEL[kind]],
+    'Return of': ['return_id', 'many2one', KIND_MODEL[kind]],
+    'Scheduled Date': ['scheduled_date', 'date'],
+    'Effective Date': ['date_done', 'datetime'],
+    'Source Document': ['origin', 'char'],
+    Status: ['state', 'selection']
+  };
   const field = (label: string, control: React.ReactNode) => (
-    <div className="grid grid-cols-[150px_1fr] items-center gap-3 min-h-[32px]">
-      <span className="text-[13px] font-semibold text-[#374151] dark:text-slate-300">{label}</span>
+    <div className={`grid ${debug ? 'grid-cols-[200px_minmax(0,1fr)]' : 'grid-cols-[150px_1fr]'} items-center gap-3 min-h-[32px]`}>
+      {debug && TECH[label] ? (
+        <span className="min-w-0 [&>span]:flex-wrap">
+          <SakaFieldLabel label={label} model={KIND_MODEL[kind]} field={TECH[label][0]} type={TECH[label][1]} relation={TECH[label][2]} readonly={!linesEditable} debugLevel="1" />
+        </span>
+      ) : (
+        <span className="text-[13px] font-semibold text-[#374151] dark:text-slate-300">{label}</span>
+      )}
       <div className="text-[14px] min-w-0">{control}</div>
     </div>
   );

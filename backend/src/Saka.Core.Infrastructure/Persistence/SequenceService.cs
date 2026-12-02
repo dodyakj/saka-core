@@ -25,7 +25,9 @@ public static class SequenceService
         ["account.move.in_refund"] = new("Vendor Refund", "RBILL/{yyyy}/{MM}/"),
         ["account.payment.in"] = new("Customer Payment", "PBNK/{yyyy}/{MM}/"),
         ["account.payment.out"] = new("Vendor Payment", "PBNK/OUT/{yyyy}/{MM}/"),
-        ["account.journal.entry"] = new("Journal Entry", "JRN/{yyyy}/{MM}/")
+        ["account.journal.entry"] = new("Journal Entry", "JRN/{yyyy}/{MM}/"),
+        ["mrp.production"] = new("Manufacturing Order", "MO/{yyyy}/{MM}/"),
+        ["mrp.unbuild"] = new("Unbuild Order", "UB/{yyyy}/{MM}/")
     };
 
     public static string Format(string pattern, DateOnly date) => pattern

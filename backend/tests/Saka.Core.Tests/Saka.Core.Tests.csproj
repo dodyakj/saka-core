@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\Modules\Saka.Modules.Commercial\Saka.Modules.Commercial.csproj" />
     <ProjectReference Include="..\..\src\Modules\Saka.Modules.AiChat\Saka.Modules.AiChat.csproj" />
     <ProjectReference Include="..\..\src\Modules\Saka.Modules.Base\Saka.Modules.Base.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Saka.Modules.Manufacturing\Saka.Modules.Manufacturing.csproj" />
     <ProjectReference Include="..\..\src\Saka.Core.Api\Saka.Core.Api.csproj" />
   </ItemGroup>
 </Project>

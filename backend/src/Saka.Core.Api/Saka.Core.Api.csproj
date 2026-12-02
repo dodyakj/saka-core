@@ -24,6 +24,7 @@
     <ProjectReference Include="..\Modules\Saka.Modules.AiChat\Saka.Modules.AiChat.csproj" />
     <ProjectReference Include="..\Modules\Saka.Modules.Attachments\Saka.Modules.Attachments.csproj" />
     <ProjectReference Include="..\Modules\Saka.Modules.Base\Saka.Modules.Base.csproj" />
+    <ProjectReference Include="..\Modules\Saka.Modules.Manufacturing\Saka.Modules.Manufacturing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

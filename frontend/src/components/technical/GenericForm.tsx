@@ -16,6 +16,7 @@ import { canOpenModel, openRecord } from '../../openRecord';
 import { MailTemplatePreview } from './MailTemplatePreview';
 import { M2O_SELECT_PROPS, Many2OneArrow, RecordLink, SearchMoreModal, searchMoreFooter } from '../Many2OneLink';
 import { displayValue, FieldDef, Fields, orm, OrmRecord } from '../../orm';
+import { SakaFieldLabel } from '../SakaFormKit';
 
 type Values = Record<string, unknown>;
 
@@ -32,6 +33,20 @@ const serverButton = (key: string, label: string, url: (id: string) => string) =
 });
 
 const MODEL_BUTTONS: Record<string, { key: string; label: string; icon: React.ReactNode; run: (token: string, id: string) => Promise<string> }[]> = {
+  'mrp.production': [
+    serverButton('confirm', 'Confirm', (id) => `/api/mrp/productions/${id}/confirm`),
+    serverButton('check', 'Check Availability', (id) => `/api/mrp/productions/${id}/check`),
+    serverButton('done', 'Mark as Done', (id) => `/api/mrp/productions/${id}/done`),
+    serverButton('cancel', 'Cancel', (id) => `/api/mrp/productions/${id}/cancel`)
+  ],
+  'mrp.workorder': [
+    serverButton('start', 'Start', (id) => `/api/mrp/workorders/${id}/start`),
+    serverButton('pause', 'Pause', (id) => `/api/mrp/workorders/${id}/pause`),
+    serverButton('done', 'Done', (id) => `/api/mrp/workorders/${id}/done`)
+  ],
+  'mrp.unbuild': [serverButton('unbuild', 'Unbuild', (id) => `/api/mrp/unbuilds/${id}/validate`)],
+  'mrp.bom': [serverButton('price', 'Compute Price from BoM', (id) => `/api/mrp/boms/${id}/compute-price`)],
+  'mrp.workcenter': [serverButton('unblock', 'Unblock', (id) => `/api/mrp/workcenters/${id}/unblock`)],
   'account.asset': [
     serverButton('confirm', 'Confirm', (id) => `/api/accounting/assets/${id}/confirm`),
     serverButton('depreciate', 'Post Depreciation', (id) => `/api/accounting/assets/${id}/depreciate`)
@@ -49,6 +64,33 @@ const MODEL_BUTTONS: Record<string, { key: string; label: string; icon: React.Re
     }
   ]
 };
+
+/** Developer mode (?debug=1 / assets / tests): the URL always mirrors the debug level. */
+const debugOn = () => {
+  const d = new URLSearchParams(window.location.search).get('debug');
+  return d === '1' || d === 'assets' || d === 'tests';
+};
+
+/** Field label; in developer mode it shows the technical name with the field inspector tooltip (as on the dedicated forms). */
+const FieldLabel: React.FC<{ model: string; name: string; def: FieldDef; readonly?: boolean; size?: 'sm' | 'md' }> = ({ model, name, def, readonly, size = 'md' }) =>
+  debugOn() ? (
+    <SakaFieldLabel
+      label={def.string}
+      model={model}
+      field={name}
+      type={def.type}
+      relation={def.relation ?? undefined}
+      required={def.required}
+      readonly={readonly ?? (def.readonly || !def.store)}
+      help={def.help ?? undefined}
+      debugLevel="1"
+    />
+  ) : (
+    <span className={size === 'sm' ? 'text-xs font-semibold text-[#5A6A85]' : undefined}>
+      {def.string}
+      {def.required && <span className="text-rose-500">*</span>}
+    </span>
+  );
 
 interface WidgetProps {
   token: string;
@@ -301,7 +343,7 @@ const One2ManyEditor: React.FC<{
         columns={[
           ...columns.map(([n, f]) => ({
             key: n,
-            title: f.string,
+            title: def.relation ? <FieldLabel model={def.relation} name={n} def={f} /> : f.string,
             align: (['monetary', 'float', 'integer'].includes(f.type) ? 'right' : 'left') as 'left' | 'right',
             render: (_: unknown, l: O2MLine) => displayValue(f, l.values[n])
           })),
@@ -343,10 +385,7 @@ const One2ManyEditor: React.FC<{
         <div className="grid grid-cols-1 gap-3 pt-2">
           {editable.map(([n, f]) => (
             <label key={n} className="space-y-1 block">
-              <span className="text-xs font-semibold text-[#5A6A85]">
-                {f.string}
-                {f.required && <span className="text-rose-500">*</span>}
-              </span>
+              <FieldLabel model={def.relation ?? ''} name={n} def={f} size="sm" />
               <FieldWidget token={token} name={n} def={f} value={draft[n]} readonly={false} onChange={(v) => setDraft((d) => ({ ...d, [n]: v }))} />
             </label>
           ))}
@@ -444,10 +483,9 @@ export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writ
   const isArchived = record && 'active' in fields && record.active === false;
 
   const renderField = ([n, f]: [string, FieldDef]) => (
-    <div key={n} className="grid grid-cols-[150px_1fr] items-center gap-3 py-1">
-      <span className="text-[13px] font-semibold text-[#2A3547] dark:text-slate-200">
-        {f.string}
-        {f.required && <span className="text-rose-500">*</span>}
+    <div key={n} className={`grid ${debugOn() ? 'grid-cols-[200px_minmax(0,1fr)]' : 'grid-cols-[150px_minmax(0,1fr)]'} items-center gap-3 py-1`}>
+      <span className="text-[13px] font-semibold text-[#2A3547] dark:text-slate-200 min-w-0 [&>span]:flex-wrap">
+        <FieldLabel model={model} name={n} def={f} readonly={readonlyForm || f.readonly || !f.store} />
         {f.help && <span className="block text-[10px] font-normal text-[#5A6A85]">{f.help}</span>}
       </span>
       <FieldWidget
@@ -586,7 +624,9 @@ export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writ
         </div>
         {x2many.map(([n, f]) => (
           <div key={n} className="space-y-2">
-            <div className="text-sm font-semibold border-b border-[#EEF2F6] dark:border-slate-700 pb-1">{f.string}</div>
+            <div className="text-sm font-semibold border-b border-[#EEF2F6] dark:border-slate-700 pb-1">
+              <FieldLabel model={model} name={n} def={f} />
+            </div>
             {f.type === 'one2many' ? (
               <One2ManyEditor
                 token={token}

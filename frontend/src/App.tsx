@@ -83,6 +83,7 @@ import { buildMenuTree, MenuNode, parseAction, rootForApp, UiMenu } from './menu
 import { TechnicalModelsView, TechnicalTarget } from './components/technical/TechnicalModelsView';
 import { DocsPortalView, SAKA_VERSION } from './components/DocsPortalView';
 import { PrimeWorkspaceView } from './components/PrimeWorkspaceView';
+import { MpsView, MrpOverview, MrpPlanning, MrpSettingsView, OeeView, ShopFloorView } from './components/ManufacturingViews';
 import { DatabaseManagerView } from './components/DatabaseManagerView';
 
 const DB_MANAGER_PATH = '/web/database/manager';
@@ -106,7 +107,8 @@ type ActiveApp =
   | 'studio'
   | 'insight'
   | 'indonesia-pack'
-  | 'helpdesk-sign';
+  | 'helpdesk-sign'
+  | 'shop-floor';
 
 function readInitialDebugLevel(): DebugLevel {
   const param = new URLSearchParams(window.location.search).get('debug');
@@ -152,6 +154,7 @@ export function App() {
   const [purchaseTab, setPurchaseTab] = useState<PurchaseSubTab>('rfq');
   const [invoicingTab, setInvoicingTab] = useState<InvoicingSubTab>('customer');
   const [accountingTab, setAccountingTab] = useState<AccountingSubTab>('dashboard');
+  const [mrpTab, setMrpTab] = useState('overview');
   const [inventorySection, setInventorySection] = useState<InventorySection>('overview');
   const [inventoryQuick, setInventoryQuick] = useState<string | null>(null);
   const [debugLevel, setDebugLevel] = useState<DebugLevel>(readInitialDebugLevel);
@@ -555,6 +558,11 @@ export function App() {
       switch (a.kind) {
         case 'app':
           setActiveApp(a.app as ActiveApp);
+          if (a.app === 'mrp') setMrpTab('overview');
+          break;
+        case 'mrp':
+          setActiveApp('mrp');
+          setMrpTab(a.tab || 'overview');
           break;
         case 'sales':
           setActiveApp('sales');
@@ -598,6 +606,12 @@ export function App() {
       }
     },
     [activeApp, openDbManager]
+  );
+  /** Run an action key from a custom screen (Manufacturing overview, shop floor…) as if it were a menu. */
+  const runAction = useCallback(
+    (action: string, label: string) =>
+      runMenu({ action, name: label, id: action, xmlId: action, sequence: 0, module: 'mrp', edition: 'PRIME', debugOnly: false, children: [] }, 'mrp'),
+    [runMenu]
   );
   /** Every menu with an action, with its path ("Invoicing / Configuration / Chart of Accounts"), for search. */
   const menuEntries = useMemo(() => {
@@ -808,7 +822,8 @@ export function App() {
     studio: 'SAKA Studio',
     insight: 'SAKA Insight BI',
     'indonesia-pack': 'Coretax Indonesia',
-    'helpdesk-sign': 'Helpdesk & Sign'
+    'helpdesk-sign': 'Helpdesk & Sign',
+    'shop-floor': 'Shop Floor'
   };
 
   const primaryNavDefs: { id: ActiveApp; label: string; icon: React.ReactNode; show?: boolean }[] = [
@@ -1149,7 +1164,7 @@ export function App() {
           )}
 
           <main className="flex-1 p-5 min-w-0">
-          <div key={`${activeApp}-${salesTab}-${purchaseTab}-${invoicingTab}-${accountingTab}-${technicalTarget?.app === activeApp && activeApp !== 'settings' ? technicalTarget.nonce : ''}`} className="saka-page">
+          <div key={`${activeApp}-${salesTab}-${purchaseTab}-${invoicingTab}-${accountingTab}-${mrpTab}-${technicalTarget?.app === activeApp && activeApp !== 'settings' ? technicalTarget.nonce : ''}`} className="saka-page">
           {technicalTarget && technicalTarget.app === activeApp && activeApp !== 'settings' ? (
             <TechnicalModelsView token={token} target={technicalTarget} embedded onMessage={showMessage} />
           ) : (<>
@@ -1332,8 +1347,20 @@ export function App() {
             />
           )}
 
-          {(activeApp === 'mrp' ||
-            activeApp === 'consolidation' ||
+          {activeApp === 'mrp' && !(technicalTarget && technicalTarget.app === 'mrp') && (
+            <>
+              {mrpTab === 'overview' && <MrpOverview token={token} onMessage={showMessage} onAction={runAction} />}
+              {mrpTab.startsWith('planning/') && (
+                <MrpPlanning token={token} mode={mrpTab === 'planning/workcenter' ? 'workcenter' : 'production'} onMessage={showMessage} onAction={runAction} />
+              )}
+              {mrpTab === 'mps' && <MpsView token={token} items={items} warehouses={warehouses} onMessage={showMessage} onAction={runAction} />}
+              {mrpTab === 'oee' && <OeeView token={token} onMessage={showMessage} onAction={runAction} />}
+              {mrpTab === 'settings' && <MrpSettingsView token={token} onMessage={showMessage} onAction={runAction} />}
+            </>
+          )}
+          {activeApp === 'shop-floor' && <ShopFloorView token={token} onMessage={showMessage} onAction={runAction} />}
+
+          {(activeApp === 'consolidation' ||
             activeApp === 'studio' ||
             activeApp === 'insight' ||
             activeApp === 'indonesia-pack' ||

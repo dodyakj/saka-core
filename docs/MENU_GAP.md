@@ -14,7 +14,7 @@ Bagian pertama membandingkan edisi **Community (CE)**; bagian **Enterprise (EE) 
 |---|---:|---:|---:|---:|
 | Sales **(inti)** | 42 | 20 | 20 | 2 |
 | Purchase **(inti)** | 18 | 13 | 5 | 0 |
-| Inventory **(inti)** | 49 | 23 | 20 | 6 |
+| Inventory **(inti)** | 49 | 24 | 20 | 5 |
 | Invoicing **(inti)** | 58 | 30 | 17 | 11 |
 | Apps | 9 | 3 | 0 | 6 |
 | Attendances | 13 | 0 | 0 | 13 |
@@ -29,7 +29,7 @@ Bagian pertama membandingkan edisi **Community (CE)**; bagian **Enterprise (EE) 
 | Fleet | 21 | 0 | 0 | 21 |
 | Link Tracker | 6 | 0 | 0 | 6 |
 | Maintenance | 17 | 0 | 0 | 17 |
-| Manufacturing | 20 | 1 | 0 | 19 |
+| Manufacturing | 20 | 19 | 0 | 1 |
 | Point of Sale | 31 | 0 | 0 | 31 |
 | Project | 19 | 0 | 0 | 19 |
 | Recruitment | 28 | 0 | 0 | 28 |
@@ -42,7 +42,7 @@ Bagian pertama membandingkan edisi **Community (CE)**; bagian **Enterprise (EE) 
 | To-do | 1 | 0 | 0 | 1 |
 | Website | 52 | 0 | 0 | 52 |
 
-Empat app inti (Sales, Purchase, Inventory, Invoicing) sudah diselaraskan strukturnya; menu yang masih ❌ di app inti adalah yang membutuhkan modul yang belum ada (Manufacturing, Expenses, dropship, payment online) atau menu debug-only — dicantumkan alasannya. App lain (CRM, Project, HR, POS, dst.) baru dipetakan; implementasinya tahap berikutnya.
+Empat app inti (Sales, Purchase, Inventory, Invoicing) sudah diselaraskan strukturnya; menu yang masih ❌ di app inti adalah yang membutuhkan modul yang belum ada (Expenses, dropship, payment online) atau menu debug-only — dicantumkan alasannya. Manufacturing kini app Prime penuh (lihat bagian EE). App lain (CRM, Project, HR, POS, dst.) baru dipetakan; implementasinya tahap berikutnya.
 
 ### Catatan implementasi SAKA
 
@@ -133,7 +133,7 @@ Empat app inti (Sales, Purchase, Inventory, Invoicing) sudah diselaraskan strukt
 | Inventory / Operations / Transfers / Receipts | `stock.in_picking` | server:  | stock.group_stock_manager stock.group_stock_user | Inventory / Operations / Transfers / Receipts → `inventory:in` | ✅ exists |  |
 | Inventory / Operations / Transfers / Deliveries | `stock.out_picking` | server:  | stock.group_stock_manager stock.group_stock_user | Inventory / Operations / Transfers / Deliveries → `inventory:out` | ✅ exists |  |
 | Inventory / Operations / Transfers / Internal | `stock.int_picking` | server:  | stock.group_stock_multi_locations | Inventory / Operations / Transfers / Internal → `inventory:internal` | ✅ exists |  |
-| Inventory / Operations / Transfers / Manufacturings | `mrp.mrp_operation_picking` | act_window: mrp.production | stock.group_stock_manager stock.group_stock_user |  | ❌ missing | Butuh modul Manufacturing (SAKA Prime) dengan MO nyata. |
+| Inventory / Operations / Transfers / Manufacturings | `mrp.mrp_operation_picking` | act_window: mrp.production | stock.group_stock_manager stock.group_stock_user | Inventory / Operations / Transfers / Manufacturings → `technical:model:mrp.production` | ✅ exists |  |
 | Inventory / Operations / Transfers / Dropships | `stock_dropshipping.dropship_picking` | act_window: stock.picking | stock.group_stock_manager stock.group_stock_user |  | ❌ missing | SAKA belum punya alur dropship (SO→PO langsung ke customer). |
 | Inventory / Operations / Jobs | `stock_picking_batch.menu_stock_jobs` | folder |  | Inventory / Operations / Jobs → `folder` | ✅ exists |  |
 | Inventory / Operations / Jobs / Batch Transfers | `stock_picking_batch.stock_picking_batch_menu` | act_window: stock.picking.batch |  | Inventory / Operations / Jobs / Batch Transfers → `technical:model:stock.picking.batch?is_wave=false` | 🟡 partial | Dokumen batch (nomor transfer sebagai teks); belum memproses transfer massal. |
@@ -493,25 +493,25 @@ Empat app inti (Sales, Purchase, Inventory, Invoicing) sudah diselaraskan strukt
 | Menu referensi | xml id | Action referensi | Grup | Padanan SAKA | Status | Catatan |
 |---|---|---|---|---|---|---|
 | Manufacturing | `mrp.menu_mrp_root` | folder | mrp.group_mrp_user mrp.group_mrp_manager | Manufacturing → `app:mrp` | ✅ exists |  |
-| Manufacturing / Operations | `mrp.menu_mrp_manufacturing` | folder |  |  | ❌ missing |  |
-| Manufacturing / Operations / Manufacturing Orders | `mrp.menu_mrp_production_action` | act_window: mrp.production |  |  | ❌ missing |  |
-| Manufacturing / Operations / Work Orders | `mrp.menu_mrp_workorder_todo` | act_window: mrp.workorder | mrp.group_mrp_routings |  | ❌ missing |  |
-| Manufacturing / Operations / Unbuild Orders | `mrp.menu_mrp_unbuild` | act_window: mrp.unbuild |  |  | ❌ missing |  |
-| Manufacturing / Operations / Scrap | `mrp.menu_mrp_scrap` | act_window: stock.scrap |  |  | ❌ missing |  |
-| Manufacturing / Planning | `mrp.mrp_planning_menu_root` | folder |  |  | ❌ missing |  |
-| Manufacturing / Planning / Procurement: run scheduler | `mrp.menu_procurement_compute_mrp` | server:  | debug |  | ❌ missing |  |
-| Manufacturing / Products | `mrp.menu_mrp_bom` | folder |  |  | ❌ missing |  |
-| Manufacturing / Products / Products | `mrp.menu_mrp_product_form` | act_window: product.template |  |  | ❌ missing |  |
-| Manufacturing / Products / Product Variants | `mrp.product_variant_mrp` | act_window: product.product | product.group_product_variant |  | ❌ missing |  |
-| Manufacturing / Products / Bills of Materials | `mrp.menu_mrp_bom_form_action` | act_window: mrp.bom |  |  | ❌ missing |  |
-| Manufacturing / Products / Lots/Serial Numbers | `mrp.menu_mrp_traceability` | act_window: stock.lot | stock.group_production_lot |  | ❌ missing |  |
-| Manufacturing / Reporting | `mrp.menu_mrp_reporting` | folder |  |  | ❌ missing |  |
-| Manufacturing / Reporting / Work Orders | `mrp.menu_mrp_work_order_report` | act_window: mrp.workorder | mrp.group_mrp_routings |  | ❌ missing |  |
-| Manufacturing / Reporting / Overall Equipment Effectiveness | `mrp.menu_mrp_workcenter_productivity_report` | act_window: mrp.workcenter.productivity | mrp.group_mrp_routings |  | ❌ missing |  |
-| Manufacturing / Configuration | `mrp.menu_mrp_configuration` | folder | mrp.group_mrp_manager |  | ❌ missing |  |
-| Manufacturing / Configuration / Settings | `mrp.menu_mrp_config` | act_window: res.config.settings | base.group_system |  | ❌ missing |  |
-| Manufacturing / Configuration / Work Centers | `mrp.menu_view_resource_search_mrp` | act_window: mrp.workcenter | mrp.group_mrp_routings |  | ❌ missing |  |
-| Manufacturing / Configuration / Operations | `mrp.menu_mrp_routing_action` | act_window: mrp.routing.workcenter | mrp.group_mrp_routings |  | ❌ missing |  |
+| Manufacturing / Operations | `mrp.menu_mrp_manufacturing` | folder |  | Manufacturing / Operations → `folder` | ✅ exists |  |
+| Manufacturing / Operations / Manufacturing Orders | `mrp.menu_mrp_production_action` | act_window: mrp.production |  | Manufacturing / Operations / Manufacturing Orders → `technical:model:mrp.production` | ✅ exists |  |
+| Manufacturing / Operations / Work Orders | `mrp.menu_mrp_workorder_todo` | act_window: mrp.workorder | mrp.group_mrp_routings | Manufacturing / Operations / Work Orders → `technical:model:mrp.workorder` | ✅ exists |  |
+| Manufacturing / Operations / Unbuild Orders | `mrp.menu_mrp_unbuild` | act_window: mrp.unbuild |  | Manufacturing / Operations / Unbuild Orders → `technical:model:mrp.unbuild` | ✅ exists |  |
+| Manufacturing / Operations / Scrap | `mrp.menu_mrp_scrap` | act_window: stock.scrap |  | Manufacturing / Operations / Scrap → `technical:model:stock.scrap` | ✅ exists |  |
+| Manufacturing / Planning | `mrp.mrp_planning_menu_root` | folder |  | Manufacturing / Planning → `folder` | ✅ exists |  |
+| Manufacturing / Planning / Procurement: run scheduler | `mrp.menu_procurement_compute_mrp` | server:  | debug |  | ❌ missing | Debug-only; SAKA belum punya scheduler procurement — kebutuhan produksi diisi lewat MPS (Replenish). |
+| Manufacturing / Products | `mrp.menu_mrp_bom` | folder |  | Manufacturing / Products → `folder` | ✅ exists |  |
+| Manufacturing / Products / Products | `mrp.menu_mrp_product_form` | act_window: product.template |  | Manufacturing / Products / Products → `inventory:products` | ✅ exists |  |
+| Manufacturing / Products / Product Variants | `mrp.product_variant_mrp` | act_window: product.product | product.group_product_variant | Manufacturing / Products / Product Variants → `technical:model:product.product` | ✅ exists |  |
+| Manufacturing / Products / Bills of Materials | `mrp.menu_mrp_bom_form_action` | act_window: mrp.bom |  | Manufacturing / Products / Bills of Materials → `technical:model:mrp.bom` | ✅ exists |  |
+| Manufacturing / Products / Lots/Serial Numbers | `mrp.menu_mrp_traceability` | act_window: stock.lot | stock.group_production_lot | Manufacturing / Products / Lots/Serial Numbers → `technical:model:stock.lot` | ✅ exists |  |
+| Manufacturing / Reporting | `mrp.menu_mrp_reporting` | folder |  | Manufacturing / Reporting → `folder` | ✅ exists |  |
+| Manufacturing / Reporting / Work Orders | `mrp.menu_mrp_work_order_report` | act_window: mrp.workorder | mrp.group_mrp_routings | Manufacturing / Reporting / Work Orders → `technical:model:mrp.workorder?state=DONE` | ✅ exists |  |
+| Manufacturing / Reporting / Overall Equipment Effectiveness | `mrp.menu_mrp_workcenter_productivity_report` | act_window: mrp.workcenter.productivity | mrp.group_mrp_routings | Manufacturing / Reporting / Overall Equipment Effectiveness → `mrp:oee` | ✅ exists |  |
+| Manufacturing / Configuration | `mrp.menu_mrp_configuration` | folder | mrp.group_mrp_manager | Manufacturing / Configuration → `folder` | ✅ exists |  |
+| Manufacturing / Configuration / Settings | `mrp.menu_mrp_config` | act_window: res.config.settings | base.group_system | Manufacturing / Configuration / Settings → `mrp:settings` | ✅ exists |  |
+| Manufacturing / Configuration / Work Centers | `mrp.menu_view_resource_search_mrp` | act_window: mrp.workcenter | mrp.group_mrp_routings | Manufacturing / Configuration / Work Centers → `technical:model:mrp.workcenter` | ✅ exists |  |
+| Manufacturing / Configuration / Operations | `mrp.menu_mrp_routing_action` | act_window: mrp.routing.workcenter | mrp.group_mrp_routings | Manufacturing / Configuration / Operations → `technical:model:mrp.routing.workcenter` | ✅ exists |  |
 
 ## Point of Sale
 
@@ -869,7 +869,7 @@ Kebijakan: **semua modul Enterprise referensi menjadi modul SAKA Prime** (`Editi
 
 Catatan penting: di edisi EE, app **Invoicing berganti menjadi Accounting** — root `accountant.menu_accounting` mengambil alih seluruh menu Invoicing (CE) lalu menambah menu EE. SAKA memisahkannya: **Invoicing (CORE)** tetap ada untuk semua edisi, dan **Accounting (Prime)** berisi fitur akuntansi lanjutan.
 
-App Prime yang sudah ada di SAKA saat ini: Accounting (struktur penuh: Customers/Vendors, Transactions, Assets, Closing & Lock Dates, Review, 16 laporan keuangan, konfigurasi), Manufacturing (Overview), Consolidation, Studio, SAKA Insight (dashboards), Coretax & Bank H2H, Helpdesk & Sign (Overview). Studio di referensi tidak punya menu (mode edit di toolbar), Consolidation tidak tersedia di folder Enterprise lokal.
+App Prime yang sudah ada di SAKA saat ini: Accounting (struktur penuh: Customers/Vendors, Transactions, Assets, Closing & Lock Dates, Review, 16 laporan keuangan, konfigurasi), Manufacturing (MO dengan jurnal biaya produksi, Work Orders, Unbuild, BoM bertingkat/kit & by-product, Planning Gantt, MPS, OEE, Settings) + Shop Floor, Consolidation, Studio, SAKA Insight (dashboards), Coretax & Bank H2H, Helpdesk & Sign (Overview). Studio di referensi tidak punya menu (mode edit di toolbar), Consolidation tidak tersedia di folder Enterprise lokal.
 
 ### Ringkasan EE
 
@@ -885,7 +885,7 @@ App Prime yang sudah ada di SAKA saat ini: Accounting (struktur penuh: Customers
 | Planning | 17 | 0 | 0 | 17 | 0 |
 | Helpdesk | 16 | 0 | 1 | 15 | 0 |
 | Marketing Automation | 8 | 0 | 0 | 8 | 0 |
-| Shop Floor | 2 | 0 | 0 | 2 | 0 |
+| Shop Floor | 2 | 1 | 1 | 0 | 0 |
 | Quality | 18 | 0 | 0 | 18 | 0 |
 | Barcode | 1 | 0 | 0 | 1 | 0 |
 | PLM | 14 | 0 | 0 | 14 | 0 |
@@ -896,7 +896,7 @@ App Prime yang sudah ada di SAKA saat ini: Accounting (struktur penuh: Customers
 | Approvals | 12 | 0 | 0 | 12 | 0 |
 | WhatsApp | 5 | 0 | 0 | 5 | 0 |
 | Phone | 4 | 0 | 0 | 4 | 0 |
-| *Menu EE di app CE* | 31 | 0 | 1 | 30 | 0 |
+| *Menu EE di app CE* | 31 | 3 | 4 | 24 | 0 |
 
 Untuk Accounting, baris "Menu CE" adalah menu Invoicing yang ikut pindah ke app Accounting; statusnya mengikuti padanan di SAKA Invoicing. Menu yang benar-benar baru di EE (lisensi OEEL) semuanya target Prime.
 
@@ -1189,8 +1189,8 @@ Untuk Accounting, baris "Menu CE" adalah menu Invoicing yang ikut pindah ke app 
 
 | Menu referensi | xml id | Edisi | Action referensi | Padanan SAKA | Status | Catatan |
 |---|---|---|---|---|---|---|
-| Shop Floor | `mrp_workorder.menu_mrp_workorder_root` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
-| Shop Floor / Shop Floor | `mrp_workorder.menu_shop_floor` | EE | client: mrp_display |  | ❌ missing | Target: SAKA Prime. |
+| Shop Floor | `mrp_workorder.menu_mrp_workorder_root` | EE | folder | Shop Floor → `app:shop-floor` | ✅ exists |  |
+| Shop Floor / Shop Floor | `mrp_workorder.menu_shop_floor` | EE | client: mrp_display | Shop Floor / Shop Floor → `app:shop-floor` | 🟡 partial | Kartu work order per work center: Start / Pause / Done dengan timer, instruksi & komponen, blokir work center (OEE), Mark as Done MO; belum ada langkah quality check & login operator per PIN. |
 
 ### Quality (EE → Prime)
 
@@ -1382,13 +1382,13 @@ Untuk Accounting, baris "Menu CE" adalah menu Invoicing yang ikut pindah ke app 
 | Timesheets / To Validate / All Timesheets | `timesheet_grid.menu_timesheet_grid_validate_all_timesheets` | EE | act_window: account.analytic.line |  | ❌ missing | Target: SAKA Prime. |
 | Website / Site / Content / Appointments | `website_appointment.menu_appointment_pages` | EE | act_window: appointment.type |  | ❌ missing | Target: SAKA Prime. |
 | Website / Configuration / Appointments | `website_appointment.website_appointment_type_menu` | EE | act_window: appointment.type |  | ❌ missing | Target: SAKA Prime. |
-| Inventory / Operations / Procurement / Master Production Schedule | `mrp_mps.stock_mrp_mps_report_menu` | EE | client: mrp_mps_client_action |  | ❌ missing | Target: SAKA Prime. |
-| Manufacturing / Overview | `mrp_workorder.menu_mrp_dashboard` | EE | act_window: mrp.workcenter | Manufacturing / Overview → `app:mrp` | 🟡 partial | Manufacturing Prime baru berisi Overview. |
-| Manufacturing / Planning / Work Orders | `mrp_workorder.mrp_workorder_menu_planning` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
-| Manufacturing / Planning / Work Orders / Planning by Production | `mrp_workorder.menu_mrp_workorder_production` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
-| Manufacturing / Planning / Work Orders / Planning by Workcenter | `mrp_workorder.menu_mrp_workorder_workcenter` | EE | server:  |  | ❌ missing | Target: SAKA Prime. |
-| Manufacturing / Planning / MPS | `mrp_mps.mrp_mps_menu_planning` | EE | folder |  | ❌ missing | Target: SAKA Prime. |
-| Manufacturing / Planning / MPS / Master Production Schedule | `mrp_mps.mrp_mps_report_menu` | EE | client: mrp_mps_client_action |  | ❌ missing | Target: SAKA Prime. |
+| Inventory / Operations / Procurement / Master Production Schedule | `mrp_mps.stock_mrp_mps_report_menu` | EE | client: mrp_mps_client_action | Inventory / Operations / Procurement / Master Production Schedule → `mrp:mps` | 🟡 partial | Layar MPS yang sama (lihat Manufacturing). |
+| Manufacturing / Overview | `mrp_workorder.menu_mrp_dashboard` | EE | act_window: mrp.workcenter | Manufacturing / Overview → `mrp:overview` | ✅ exists |  |
+| Manufacturing / Planning / Work Orders | `mrp_workorder.mrp_workorder_menu_planning` | EE | folder | Manufacturing / Planning / Work Orders → `folder` | ✅ exists |  |
+| Manufacturing / Planning / Work Orders / Planning by Production | `mrp_workorder.menu_mrp_workorder_production` | EE | server:  | Manufacturing / Planning / Work Orders / Planning by Production → `mrp:planning/production` | 🟡 partial | Gantt 14 hari per MO, geser bar untuk menjadwal ulang; belum memperhitungkan kapasitas & jam kerja work center. |
+| Manufacturing / Planning / Work Orders / Planning by Workcenter | `mrp_workorder.menu_mrp_workorder_workcenter` | EE | server:  | Manufacturing / Planning / Work Orders / Planning by Workcenter → `mrp:planning/workcenter` | 🟡 partial | Gantt 14 hari per work center, geser bar ke hari / work center lain; belum memperhitungkan kapasitas & jam kerja. |
+| Manufacturing / Planning / MPS | `mrp_mps.mrp_mps_menu_planning` | EE | folder | Manufacturing / Planning / MPS → `folder` | ✅ exists |  |
+| Manufacturing / Planning / MPS / Master Production Schedule | `mrp_mps.mrp_mps_report_menu` | EE | client: mrp_mps_client_action | Manufacturing / Planning / MPS / Master Production Schedule → `mrp:mps` | 🟡 partial | Forecast manual per minggu, incoming dari MO, saran & Replenish membuat MO; belum memasukkan permintaan SO aktual dan kebutuhan komponen (indirect demand), produk tanpa BoM belum membuat RFQ. |
 | Maintenance / Equipment / Work Centers | `mrp_maintenance.menu_workcenter_tree` | EE | act_window: mrp.workcenter |  | ❌ missing | Target: SAKA Prime. |
 | Maintenance / Equipment / Machines & Tools | `mrp_maintenance.menu_equipment_dashboard` | EE | act_window: maintenance.equipment |  | ❌ missing | Target: SAKA Prime. |
 | Recruitment / Reporting / Source Analysis | `hr_recruitment_reports.hr_applicant_report_source_menu` | EE | act_window: hr.recruitment.report |  | ❌ missing | Target: SAKA Prime. |

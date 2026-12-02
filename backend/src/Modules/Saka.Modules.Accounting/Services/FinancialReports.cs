@@ -432,7 +432,7 @@ public sealed class FinancialReports(SakaDbContext db)
         {
             ["INV"] = "Customer Invoices", ["RINV"] = "Customer Credit Notes", ["BILL"] = "Vendor Bills", ["RBILL"] = "Vendor Refunds",
             ["PAY"] = "Payments", ["PBNK"] = "Payments", ["DO"] = "Deliveries (COGS)", ["OUT"] = "Deliveries (COGS)", ["GR"] = "Receipts (Stock)",
-            ["IN"] = "Receipts (Stock)", ["INT"] = "Internal Transfers", ["JRN"] = "Miscellaneous Operations", ["MISC"] = "Miscellaneous Operations", ["INIT"] = "Opening Balances"
+            ["IN"] = "Receipts (Stock)", ["INT"] = "Internal Transfers", ["JRN"] = "Miscellaneous Operations", ["MISC"] = "Miscellaneous Operations", ["INIT"] = "Opening Balances", ["MO"] = "Manufacturing", ["UB"] = "Unbuild Orders"
         };
         foreach (var g in _items.Where(i => i.Date >= from && i.Date <= to).GroupBy(Prefix).OrderBy(g => g.Key))
         {

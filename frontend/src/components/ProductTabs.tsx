@@ -4,6 +4,7 @@ import { CheckCircleOutlined, QuestionCircleOutlined, SyncOutlined } from '@ant-
 import { FieldDef, Fields, orm, OrmRecord } from '../orm';
 import { FieldWidget } from './technical/GenericForm';
 import { DebugLevel } from '../types';
+import { SakaFieldLabel } from './SakaFormKit';
 
 const MODEL = 'product.product';
 
@@ -138,15 +139,21 @@ export const ProductTabs: React.FC<{
     const wide = def.type === 'text';
     return (
       <div key={n} className={wide ? 'space-y-1 py-1.5' : 'grid grid-cols-[170px_1fr] items-center gap-3 py-1.5'}>
-        <label className="text-[13px] font-semibold text-[#2A3547] dark:text-slate-200 flex items-center gap-1">
-          {def.string}
-          {def.help && (
-            <Tooltip title={def.help}>
-              <QuestionCircleOutlined className="text-[10px] text-amber-500" />
-            </Tooltip>
-          )}
-          {debugLevel !== 'off' && <span className="ml-1 font-mono text-[10px] text-[#B45309] bg-amber-50 dark:bg-amber-500/10 px-1 rounded">{n}</span>}
-        </label>
+        {debugLevel !== 'off' ? (
+          <label>
+            <SakaFieldLabel label={def.string} model="product.product" field={n} type={def.type} relation={def.relation ?? undefined}
+              required={def.required} readonly={!!readonly || def.readonly} help={def.help ?? undefined} debugLevel={debugLevel} />
+          </label>
+        ) : (
+          <label className="text-[13px] font-semibold text-[#2A3547] dark:text-slate-200 flex items-center gap-1">
+            {def.string}
+            {def.help && (
+              <Tooltip title={def.help}>
+                <QuestionCircleOutlined className="text-[10px] text-amber-500" />
+              </Tooltip>
+            )}
+          </label>
+        )}
         <FieldWidget token={token} name={n} def={def} value={value(n)} readonly={!!readonly || def.readonly} onChange={(v) => set(n, v)} />
       </div>
     );

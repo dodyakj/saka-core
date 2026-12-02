@@ -55,7 +55,7 @@ public sealed class BaseOrmModule : ISakaModule
             store = f.Stored,
             help = f.Help,
             relation = f.Relation,
-            relation_field = f.InverseName,
+            relation_field = f.InverseName is { } inv ? ModelRegistry.SnakeCase(inv) : null,
             tracking = f.Tracking,
             selection = f.Selection?.Select(s => new[] { s.Key, s.Label })
         });

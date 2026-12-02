@@ -69,6 +69,7 @@ public sealed class SakaDbContext : DbContext
     {
         AssignRecIds();
         CheckLockDates();
+        FillBomNames();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
@@ -76,6 +77,7 @@ public sealed class SakaDbContext : DbContext
     {
         AssignRecIds();
         CheckLockDates();
+        FillBomNames();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -83,6 +85,19 @@ public sealed class SakaDbContext : DbContext
     /// Lock dates: posting a journal entry, or posting / cancelling / resetting an invoice dated on or before a lock date is refused.
     /// Payments (POSTED ⇄ PAID) and marking an entry reversed stay possible; their own entries carry today's date.
     /// </summary>
+    /// <summary>display name of a bill of materials: "Code: Product" (kept in sync on save).</summary>
+    private void FillBomNames()
+    {
+        foreach (var e in ChangeTracker.Entries<Bom>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            var b = e.Entity;
+            var product = Items.Local.FirstOrDefault(i => i.Id == b.ProductId)?.Name
+                          ?? Items.AsNoTracking().Where(i => i.Id == b.ProductId).Select(i => i.Name).FirstOrDefault() ?? "?";
+            var name = string.IsNullOrWhiteSpace(b.Code) ? product : $"{b.Code.Trim()}: {product}";
+            if (b.Name != name) b.Name = name;
+        }
+    }
+
     private void CheckLockDates()
     {
         var checks = new List<(Guid Company, DateOnly Date, string Kind, bool Taxed, string What)>();
@@ -338,6 +353,7 @@ public sealed class SakaDbContext : DbContext
 
         ConfigModels.Map(modelBuilder, s => Schema(s));
         AccountingPrimeModels.Map(modelBuilder, s => Schema(s));
+        ManufacturingModels.Map(modelBuilder, s => Schema(s));
 
         modelBuilder.Entity<MailMessage>(b =>
         {
