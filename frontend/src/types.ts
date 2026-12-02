@@ -177,6 +177,8 @@ export interface SalesOrderDto {
   orderDate: string;
   partnerId: string;
   partnerName: string;
+  userId?: string | null;
+  salespersonName?: string | null;
   warehouseId: string;
   status: string;
   subtotal: number;

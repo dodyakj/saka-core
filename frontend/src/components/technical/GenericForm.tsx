@@ -349,13 +349,15 @@ interface FormProps {
   modelName: string;
   writable: boolean;
   id: string | null;
+  /** Default values for a new record (menu action context). */
+  defaults?: Record<string, unknown>;
   onBack: () => void;
   onSaved: (id: string) => void;
   onOpenRelated: (model: string, id: string) => void;
   onMessage: (m: string, isError?: boolean) => void;
 }
 
-export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writable, id, onBack, onSaved, onOpenRelated, onMessage }) => {
+export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writable, id, defaults, onBack, onSaved, onOpenRelated, onMessage }) => {
   const api = useMemo(() => orm(token), [token]);
   const [fields, setFields] = useState<Fields | null>(null);
   const [record, setRecord] = useState<OrmRecord | null>(null);
@@ -382,7 +384,7 @@ export const GenericForm: React.FC<FormProps> = ({ token, model, modelName, writ
         } else {
           setRecord(null);
         }
-        setEdits({});
+        setEdits(!id && defaults ? Object.fromEntries(Object.entries(defaults).filter(([n]) => n in f)) : {});
         setO2mCmds({});
       } catch (e) {
         onMessage(e instanceof Error ? e.message : 'Gagal memuat record.', true);

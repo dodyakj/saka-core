@@ -28,7 +28,7 @@ import {
   SakaSmartButton
 } from './SakaFormKit';
 
-export type InventorySection = 'overview' | TransferSection | 'products' | 'moves';
+export type InventorySection = 'overview' | TransferSection | 'products' | 'moves' | 'physical' | 'locations' | 'moves-analysis';
 
 interface Props {
   token: string;
@@ -75,7 +75,7 @@ const ProductsStockView: React.FC<Props> = ({
   onMessage,
   openRecord
 }) => {
-  const tab: 'balances' | 'ledgers' = section === 'moves' ? 'ledgers' : 'balances';
+  const tab: 'balances' | 'ledgers' = section === 'moves' || section === 'moves-analysis' ? 'ledgers' : 'balances';
   const setTab = (t: 'balances' | 'ledgers') => onSection(t === 'ledgers' ? 'moves' : 'products');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -370,8 +370,10 @@ const ProductsStockView: React.FC<Props> = ({
 
       {tab === 'balances' && !inFormView && (
         <SakaListView<StockBalanceRow>
-          viewId="inventory-products"
-          title="Products"
+          key={section}
+          viewId={section === 'products' ? 'inventory-products' : `inventory-${section}`}
+          title={section === 'physical' ? 'Physical Inventory' : section === 'locations' ? 'Locations' : 'Products'}
+          defaultGroupBy={section === 'locations' ? ['warehouse'] : undefined}
           records={balances}
           rowKey={(b) => b.id}
           onNew={openNewInline}
@@ -388,7 +390,7 @@ const ProductsStockView: React.FC<Props> = ({
             { key: 'warehouse', label: 'Warehouse', value: (b) => b.warehouseName }
           ]}
           filters={[
-            { key: 'storable', label: 'Storable', group: 'type', predicate: (b) => b.itemType === 'STORABLE' },
+            { key: 'storable', label: 'Storable', group: 'type', predicate: (b) => b.itemType === 'STORABLE', defaultOn: section === 'physical' || section === 'locations' },
             { key: 'consumable', label: 'Consumable', group: 'type', predicate: (b) => b.itemType === 'CONSUMABLE' },
             { key: 'service', label: 'Service', group: 'type', predicate: (b) => b.itemType === 'SERVICE' },
             { key: 'in_stock', label: 'In Stock', group: 'stock', predicate: (b) => b.qtyOnHand > 0 },
@@ -618,8 +620,11 @@ const ProductsStockView: React.FC<Props> = ({
 
       {tab === 'ledgers' && (
         <SakaListView<StockLedgerRow>
-          viewId="inventory-moves"
-          title="Moves History"
+          key={section}
+          viewId={section === 'moves-analysis' ? 'inventory-moves-analysis' : 'inventory-moves'}
+          title={section === 'moves-analysis' ? 'Moves Analysis' : 'Moves History'}
+          defaultView={section === 'moves-analysis' ? 'graph' : 'list'}
+          defaultGroupBy={section === 'moves-analysis' ? ['type'] : undefined}
           records={ledgers}
           rowKey={(l) => l.id}
           extraButtons={tabSwitcher}

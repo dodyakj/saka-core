@@ -66,7 +66,7 @@ import { LoginView } from './components/LoginView';
 import { CommandAction, CommandPalette } from './components/CommandPalette';
 import { AppLauncherView } from './components/AppLauncherView';
 import { SalesSubTab, SalesView } from './components/SalesView';
-import { PurchaseView } from './components/PurchaseView';
+import { PurchaseSubTab, PurchaseView } from './components/PurchaseView';
 import { InventorySection, InventoryView } from './components/InventoryView';
 import { MODEL_KIND } from './components/TransfersView';
 import { InvoicingSubTab, InvoicingView, TYPE_TAB } from './components/InvoicingView';
@@ -147,6 +147,7 @@ export function App() {
   /** Technical / model action target: inside Settings, or inside another app (e.g. Contacts → Contact Tags). */
   const [technicalTarget, setTechnicalTarget] = useState<(TechnicalTarget & { app: string }) | null>(null);
   const [salesTab, setSalesTab] = useState<SalesSubTab>('orders');
+  const [purchaseTab, setPurchaseTab] = useState<PurchaseSubTab>('rfq');
   const [invoicingTab, setInvoicingTab] = useState<InvoicingSubTab>('customer');
   const [accountingTab, setAccountingTab] = useState<AccountingSubTab>('dashboard');
   const [inventorySection, setInventorySection] = useState<InventorySection>('overview');
@@ -158,7 +159,8 @@ export function App() {
       const { model, id } = (e as CustomEvent<OpenRecordDetail>).detail ?? {};
       const app = model ? MODEL_APP[model] : undefined;
       if (!app || id === undefined) return; // id '' = back to the list
-      if (model === 'sale.order') setSalesTab('orders');
+      if (model === 'sale.order') setSalesTab((t) => (t.startsWith('report') ? 'orders' : t));
+      if (model === 'purchase.order') setPurchaseTab((t) => (t === 'report' ? 'rfq' : t));
       if (model === 'product.product') setInventorySection((s) => (s === 'moves' ? s : 'products'));
       if (MODEL_KIND[model]) setInventorySection((s) => (s === 'all' || s === MODEL_KIND[model] ? s : MODEL_KIND[model]));
       if (model === 'account.move') {
@@ -555,6 +557,10 @@ export function App() {
         case 'sales':
           setActiveApp('sales');
           setSalesTab(a.tab as SalesSubTab);
+          break;
+        case 'purchase':
+          setActiveApp('purchase');
+          setPurchaseTab((a.tab || 'rfq') as PurchaseSubTab);
           break;
         case 'invoicing':
           setActiveApp('invoicing');
@@ -1141,7 +1147,7 @@ export function App() {
           )}
 
           <main className="flex-1 p-5 min-w-0">
-          <div key={`${activeApp}-${salesTab}-${invoicingTab}-${accountingTab}-${technicalTarget?.app === activeApp && activeApp !== 'settings' ? technicalTarget.nonce : ''}`} className="saka-page">
+          <div key={`${activeApp}-${salesTab}-${purchaseTab}-${invoicingTab}-${accountingTab}-${technicalTarget?.app === activeApp && activeApp !== 'settings' ? technicalTarget.nonce : ''}`} className="saka-page">
           {technicalTarget && technicalTarget.app === activeApp && activeApp !== 'settings' ? (
             <TechnicalModelsView token={token} target={technicalTarget} embedded onMessage={showMessage} />
           ) : (<>
@@ -1211,6 +1217,7 @@ export function App() {
           {activeApp === 'purchase' && (
             <PurchaseView
               token={token}
+              subTab={purchaseTab}
               openRecord={pendingRecord?.model === 'purchase.order' ? pendingRecord : null}
               orders={purchaseOrders}
               partners={partners}

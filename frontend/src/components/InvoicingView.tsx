@@ -34,6 +34,7 @@ import { Many2OneField, RecordLink, ReferenceLink } from './Many2OneLink';
 import { EditLine, InvoiceLinesEditor, lineTotal } from './InvoiceLinesEditor';
 import { modelFromReference } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
+import { InvoiceAnalysisView, InvoicingDashboard, JournalItemsView } from './ReportsViews';
 import {
   AutosaveStatus,
   SakaAutosaveControls,
@@ -42,7 +43,18 @@ import {
   SakaStatusbar
 } from './SakaFormKit';
 
-export type InvoicingSubTab = 'customer' | 'customer_refund' | 'vendor' | 'vendor_refund' | 'payments_in' | 'payments_out' | 'journals' | 'coa';
+export type InvoicingSubTab =
+  | 'dashboard'
+  | 'customer'
+  | 'customer_refund'
+  | 'vendor'
+  | 'vendor_refund'
+  | 'payments_in'
+  | 'payments_out'
+  | 'journals'
+  | 'journal_items'
+  | 'analysis'
+  | 'coa';
 export type MoveType = 'OUT_INVOICE' | 'IN_INVOICE' | 'OUT_REFUND' | 'IN_REFUND';
 /** list (menu) → document type */
 export const TAB_TYPE: Partial<Record<InvoicingSubTab, MoveType>> = {
@@ -97,6 +109,7 @@ export const InvoicingView: React.FC<Props> = ({
   token,
   openRecord: openRecordReq,
   subTab,
+  onChangeSubTab,
   invoices,
   partners,
   items,
@@ -1114,6 +1127,10 @@ export const InvoicingView: React.FC<Props> = ({
           </div>
         </div>
       </Modal>
+
+      {subTab === 'dashboard' && !inFormView && <InvoicingDashboard invoices={invoices} onOpenTab={(t) => onChangeSubTab(t as InvoicingSubTab)} />}
+      {subTab === 'analysis' && !inFormView && <InvoiceAnalysisView invoices={invoices} onOpen={(i) => goToRecord('account.move', i.id)} />}
+      {subTab === 'journal_items' && <JournalItemsView journals={journals} accounts={accounts} />}
 
       {subTab === 'journals' && (
         <SakaListView<JournalEntryDto>

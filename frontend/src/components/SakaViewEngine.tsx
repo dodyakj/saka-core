@@ -118,6 +118,8 @@ export interface SakaListViewProps<T> {
   /** Group-by key used for kanban columns when no group by is active. */
   kanbanGroupBy?: string;
   defaultView?: ViewMode;
+  /** Group-by keys active when the view opens (e.g. a report menu grouped by product). */
+  defaultGroupBy?: string[];
   onOpen?: (r: T) => void;
   onNew?: () => void;
   newLabel?: string;
@@ -165,6 +167,7 @@ export function SakaListView<T>(props: SakaListViewProps<T>) {
     kanbanCard,
     kanbanGroupBy,
     defaultView = 'list',
+    defaultGroupBy,
     onOpen,
     onNew,
     newLabel = 'New',
@@ -194,10 +197,12 @@ export function SakaListView<T>(props: SakaListViewProps<T>) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [facets, setFacets] = useState<Facet[]>(() => {
     const defaults = filters.filter((f) => f.defaultOn);
-    if (!defaults.length) return [];
     const byGroup = new Map<string, string[]>();
     defaults.forEach((f) => byGroup.set(f.group ?? f.key, [...(byGroup.get(f.group ?? f.key) ?? []), f.key]));
-    return [...byGroup.entries()].map(([group, keys]) => ({ type: 'filter' as const, group, keys }));
+    const out: Facet[] = [...byGroup.entries()].map(([group, keys]) => ({ type: 'filter' as const, group, keys }));
+    const gb = (defaultGroupBy ?? []).filter((k) => groupBys.some((g) => g.key === k));
+    if (gb.length) out.push({ type: 'groupby', keys: gb });
+    return out;
   });
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());

@@ -424,6 +424,7 @@ public sealed class Program
             await Saka.Modules.Base.CronService.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await Saka.Modules.Base.MailTemplateRenderer.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await Saka.Modules.Base.ProductCategoryHooks.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
+            await ConfigModels.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await InvoiceLineService.BackfillAsync(db, tenant.CompanyId, ct);
             await TransferBackfill.RunAsync(db, tenant.CompanyId, ct);
             await InvoiceBackfill.RunAsync(db, tenant.CompanyId, ct);

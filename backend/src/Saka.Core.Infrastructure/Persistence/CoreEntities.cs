@@ -446,6 +446,10 @@ public sealed class SalesOrder : IHasRecId
     public Guid WarehouseId { get; set; }
     [Many2One("res.partner", "Customer", Required = true, Tracking = true)]
     public Guid PartnerId { get; set; }
+    [Many2One("res.users", "Salesperson", OnDelete = "set null", Tracking = true)]
+    public Guid? UserId { get; set; }
+    [Many2One("crm.team", "Sales Team", OnDelete = "set null")]
+    public Guid? TeamId { get; set; }
     [Char("Order Reference", Readonly = true)]
     public string OrderNumber { get; set; } = string.Empty;
     [Date("Order Date", Required = true, Tracking = true)]

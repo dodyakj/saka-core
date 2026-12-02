@@ -326,6 +326,82 @@ public sealed class OrmTests : IAsyncLifetime
     }
 
     [Fact]
+    public void MenuCatalog_ModelActions_PointToRegisteredModelsAndFields()
+    {
+        foreach (var d in MenuCatalog.Defaults.Where(d => d.Action?.StartsWith("technical:model:") == true))
+        {
+            var spec = d.Action!["technical:model:".Length..];
+            var model = spec.Split('?')[0];
+            var info = Registry.Get(model);
+            Assert.True(info is not null, $"{d.XmlId}: model {model} is not registered");
+            if (spec.Contains('?'))
+                foreach (var part in spec.Split('?')[1].Split('&'))
+                    Assert.True(info!.Fields.ContainsKey(part.Split('=')[0]), $"{d.XmlId}: field {part} not on {model}");
+        }
+        // every leaf of the four core apps opens something (no empty folders, no placeholder pages)
+        var core = new[] { "sales", "purchase", "inventory", "invoicing" };
+        var defs = MenuCatalog.Defaults.Where(d => core.Contains(d.Module)).ToList();
+        foreach (var d in defs.Where(d => d.Action is null))
+            Assert.True(defs.Any(c => c.Parent == d.XmlId), $"{d.XmlId} is an empty folder");
+        Assert.DoesNotContain(defs, d => d.Action?.StartsWith("technical:page:") == true);
+    }
+
+    [Fact]
+    public async Task MenuCatalog_RestructuresOldTree_ButKeepsUserEdits()
+    {
+        var defs = MenuCatalog.Defaults;
+        await MenuCatalog.SyncAsync(_db, defs);
+        async Task<UiMenu> Get(string x) => await _db.UiMenus.SingleAsync(m => m.XmlId == x);
+        // simulate a database created with the previous catalogue
+        var ops = await Get("stock.menu_stock_warehouse_mgmt");
+        (await Get("stock.menu_receipts")).ParentId = ops.Id;
+        var quotations = await Get("sale.menu_sale_quotations");
+        quotations.Name = "Quotations & Orders";
+        quotations.Action = "sales:orders";
+        var wh = await Get("stock.menu_warehouse_config");
+        wh.Name = "Warehouses";
+        wh.Action = "technical:model:stock.warehouse";
+        var deliveries = await Get("stock.menu_delivery");
+        deliveries.ParentId = ops.Id;
+        deliveries.Name = "Pengiriman"; // user rename: kept, but still moved (parent was the old default)
+        var receiptsUser = await Get("stock.int_picking");
+        receiptsUser.ParentId = (await Get("stock.menu_stock_root")).Id; // user moved it elsewhere: kept
+        await _db.SaveChangesAsync();
+
+        Assert.True(await MenuCatalog.SyncAsync(_db, defs) > 0);
+        _db.ChangeTracker.Clear();
+        var transfers = await Get("stock.menu_stock_transfers");
+        Assert.Equal(transfers.Id, (await Get("stock.menu_receipts")).ParentId);
+        Assert.Equal(transfers.Id, (await Get("stock.menu_delivery")).ParentId);
+        Assert.Equal("Pengiriman", (await Get("stock.menu_delivery")).Name);
+        Assert.Equal((await Get("stock.menu_stock_root")).Id, (await Get("stock.int_picking")).ParentId);
+        Assert.Equal(("Quotations", "sales:quotations"), ((await Get("sale.menu_sale_quotations")).Name, (await Get("sale.menu_sale_quotations")).Action));
+        Assert.Equal(("Warehouse Management", (string?)null), ((await Get("stock.menu_warehouse_config")).Name, (await Get("stock.menu_warehouse_config")).Action));
+        Assert.Equal(0, await MenuCatalog.SyncAsync(_db, defs)); // idempotent
+    }
+
+    [Fact]
+    public async Task ConfigModels_DefaultsSeededOnce_AndEditableThroughOrm()
+    {
+        var company = DatabaseSeeder.DefaultCompanyId;
+        await ConfigModels.EnsureDefaultsAsync(_db, company);
+        var taxes = await _db.Set<Tax>().CountAsync(t => t.CompanyId == company);
+        Assert.True(taxes >= 3);
+        Assert.Contains(await _db.Set<AccountJournal>().Select(j => j.Code).ToListAsync(), c => c == "INV");
+        Assert.True(await _db.Set<OperationType>().AnyAsync(o => o.Code == "INCOMING"));
+        await ConfigModels.EnsureDefaultsAsync(_db, company);
+        Assert.Equal(taxes, await _db.Set<Tax>().CountAsync(t => t.CompanyId == company));
+
+        // menu action domain (?program_type=GIFT_CARD) works through the generic ORM
+        var orm = Orm([.. AllPerms]);
+        var m = orm.Model("loyalty.program", write: true);
+        await orm.CreateAsync(m, V("""{"name":"Gift Card 100K","program_type":"GIFT_CARD"}"""), default);
+        await orm.CreateAsync(m, V("""{"name":"Promo Akhir Tahun","program_type":"PROMOTION","discount":10}"""), default);
+        var gifts = await orm.SearchAsync(m, D("""[["program_type","in",["GIFT_CARD","EWALLET"]]]"""), 50, 0, null, false, default);
+        Assert.Equal(["Gift Card 100K"], gifts.Cast<LoyaltyProgram>().Select(p => p.Name).ToList());
+    }
+
+    [Fact]
     public async Task SequenceService_NumbersAreUnique_SkipExisting_AndResetMonthly()
     {
         var company = DatabaseSeeder.DefaultCompanyId;

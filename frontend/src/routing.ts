@@ -26,7 +26,10 @@ export const INVENTORY_SECTION_SLUG: Record<string, string> = {
   internal: 'internal',
   all: 'transfers',
   products: 'products',
-  moves: 'moves'
+  moves: 'moves',
+  physical: 'physical-inventory',
+  locations: 'locations',
+  'moves-analysis': 'moves-analysis'
 };
 export const TRANSFER_URL_PREFIX: Record<string, string> = {
   'stock.picking.out': 'out',

@@ -33,6 +33,7 @@ import { RecordChatter } from './RecordChatter';
 import { Many2OneField, Many2OneValue } from './Many2OneLink';
 import { openRecord as goToRecord } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
+import { SalesAnalysisView, SalesReportMode } from './ReportsViews';
 import {
   AutosaveStatus,
   SakaAutosaveControls,
@@ -42,7 +43,22 @@ import {
   SakaStatusbar
 } from './SakaFormKit';
 
-export type SalesSubTab = 'orders' | 'to-invoice';
+export type SalesSubTab =
+  | 'quotations'
+  | 'orders'
+  | 'to-invoice'
+  | 'upsell'
+  | 'report'
+  | 'report-salesperson'
+  | 'report-product'
+  | 'report-customer';
+
+const SALES_TITLES: Partial<Record<SalesSubTab, string>> = {
+  quotations: 'Quotations',
+  orders: 'Sales Orders',
+  'to-invoice': 'Orders to Invoice',
+  upsell: 'Orders to Upsell'
+};
 
 interface Props {
   token: string;
@@ -443,6 +459,13 @@ export const SalesView: React.FC<Props> = ({
   const INVOICE_STATUS: Record<string, string> = { TO_INVOICE: 'To Invoice', INVOICED: 'Fully Invoiced', NOTHING: 'Nothing to Invoice' };
   const monthOf = (d: string) => new Date(d).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 
+  const isUpsell = (o: SalesOrderDto) =>
+    (o.status === 'CONFIRMED' || o.status === 'DELIVERED') && o.lines.some((l) => (l.qtyDelivered ?? 0) > l.qty);
+
+  if (!inFormView && subTab.startsWith('report')) {
+    return <SalesAnalysisView orders={orders} mode={subTab as SalesReportMode} onOpenOrder={(id) => goToRecord('sale.order', id)} />;
+  }
+
   if (!inFormView) {
     return (
       <SakaListView<SalesOrderDto>
@@ -450,7 +473,7 @@ export const SalesView: React.FC<Props> = ({
         viewId="sales-orders"
         printDoc={salesOrderDoc}
         printReport={{ model: 'sale.order' }}
-        title={subTab === 'to-invoice' ? 'Orders to Invoice' : 'Quotations & Orders'}
+        title={SALES_TITLES[subTab] ?? 'Quotations & Orders'}
         records={orders}
         rowKey={(o) => o.id}
         onNew={openNewInline}
@@ -463,16 +486,18 @@ export const SalesView: React.FC<Props> = ({
           { key: 'product', label: 'Product', value: (o) => o.lines.map((l) => `${l.sku} ${l.itemName}`).join(' ') }
         ]}
         filters={[
-          { key: 'quotations', label: 'Quotations', group: 'state', predicate: (o) => o.status === 'DRAFT' },
-          { key: 'orders', label: 'Sales Orders', group: 'state', predicate: (o) => o.status === 'CONFIRMED' || o.status === 'DELIVERED' },
+          { key: 'quotations', label: 'Quotations', group: 'state', predicate: (o) => o.status === 'DRAFT' || o.status === 'SENT', defaultOn: subTab === 'quotations' },
+          { key: 'orders', label: 'Sales Orders', group: 'state', predicate: (o) => o.status === 'CONFIRMED' || o.status === 'DELIVERED', defaultOn: subTab === 'orders' },
           { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (o) => o.status === 'CANCELLED' },
           { key: 'to_invoice', label: 'To Invoice', group: 'invoice', predicate: isToInvoice, defaultOn: subTab === 'to-invoice' },
           { key: 'invoiced', label: 'Fully Invoiced', group: 'invoice', predicate: (o) => o.invoiceStatus === 'INVOICED' },
+          { key: 'upselling', label: 'Upselling Opportunity', group: 'invoice', predicate: isUpsell, defaultOn: subTab === 'upsell' },
           { key: 'this_month', label: 'Bulan ini', group: 'date', predicate: (o) => o.orderDate.slice(0, 7) === new Date().toISOString().slice(0, 7) }
         ]}
         groupBys={[
           { key: 'stage', label: 'Status', value: stageLabel },
           { key: 'customer', label: 'Customer', value: (o) => o.partnerName },
+          { key: 'salesperson', label: 'Salesperson', value: (o) => o.salespersonName ?? '—' },
           { key: 'month', label: 'Order Date: Bulan', value: (o) => monthOf(o.orderDate) },
           { key: 'invoice', label: 'Invoice Status', value: (o) => INVOICE_STATUS[o.invoiceStatus ?? 'NOTHING'] ?? 'Nothing to Invoice' }
         ]}

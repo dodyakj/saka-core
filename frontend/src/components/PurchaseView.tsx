@@ -33,6 +33,7 @@ import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { RecordChatter } from './RecordChatter';
 import { Many2OneField, Many2OneValue } from './Many2OneLink';
 import { SakaListView } from './SakaViewEngine';
+import { PurchaseAnalysisView } from './ReportsViews';
 import {
   AutosaveStatus,
   SakaAutosaveControls,
@@ -42,8 +43,11 @@ import {
   SakaStatusbar
 } from './SakaFormKit';
 
+export type PurchaseSubTab = 'rfq' | 'orders' | 'report';
+
 interface Props {
   token: string;
+  subTab?: PurchaseSubTab;
   /** Open this record's form (from openRecord / many2one links). */
   openRecord?: PendingRecord | null;
   orders: PurchaseOrderDto[];
@@ -71,6 +75,7 @@ interface DraftLine {
 
 export const PurchaseView: React.FC<Props> = ({
   token,
+  subTab = 'rfq',
   openRecord: openRecordReq,
   orders,
   partners,
@@ -438,13 +443,16 @@ export const PurchaseView: React.FC<Props> = ({
     o.status === 'DRAFT' ? 'RFQ' : o.status === 'CONFIRMED' ? 'Purchase Order' : o.status === 'RECEIVED' ? 'Received' : o.status === 'CANCELLED' ? 'Cancelled' : o.status;
   const monthOf = (d: string) => new Date(d).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 
+  if (!inFormView && subTab === 'report') return <PurchaseAnalysisView orders={orders} onOpenOrder={(id) => goToRecord('purchase.order', id)} />;
+
   if (!inFormView) {
     return (
       <SakaListView<PurchaseOrderDto>
+        key={subTab}
         viewId="purchase-orders"
         printDoc={purchaseOrderDoc}
         printReport={{ model: 'purchase.order' }}
-        title="Requests for Quotation"
+        title={subTab === 'orders' ? 'Purchase Orders' : 'Requests for Quotation'}
         records={orders}
         rowKey={(o) => o.id}
         onNew={openNewInline}
@@ -457,8 +465,8 @@ export const PurchaseView: React.FC<Props> = ({
           { key: 'product', label: 'Product', value: (o) => o.lines.map((l) => `${l.sku} ${l.itemName}`).join(' ') }
         ]}
         filters={[
-          { key: 'rfq', label: 'RFQs', group: 'state', predicate: (o) => o.status === 'DRAFT' },
-          { key: 'po', label: 'Purchase Orders', group: 'state', predicate: (o) => o.status === 'CONFIRMED' || o.status === 'RECEIVED' },
+          { key: 'rfq', label: 'RFQs', group: 'state', predicate: (o) => o.status === 'DRAFT' || o.status === 'SENT' },
+          { key: 'po', label: 'Purchase Orders', group: 'state', predicate: (o) => o.status === 'CONFIRMED' || o.status === 'RECEIVED', defaultOn: subTab === 'orders' },
           { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (o) => o.status === 'CANCELLED' },
           { key: 'to_receive', label: 'Waiting Receipt', group: 'receipt', predicate: (o) => o.status === 'CONFIRMED' && o.goodsReceipt?.status !== 'POSTED' },
           { key: 'received', label: 'Received', group: 'receipt', predicate: (o) => o.goodsReceipt?.status === 'POSTED' },

@@ -44,7 +44,7 @@ export const rootForApp = (tree: MenuNode[], app: string) => tree.find((r) => r.
 
 export type MenuAction =
   | { kind: 'app'; app: string }
-  | { kind: 'sales' | 'invoicing' | 'accounting' | 'inventory'; tab: string }
+  | { kind: 'sales' | 'purchase' | 'invoicing' | 'accounting' | 'inventory'; tab: string }
   | { kind: 'settings'; tab: string }
   | { kind: 'technical'; target: 'models' | 'model' | 'page'; value?: string }
   | { kind: 'dbmanager' }
@@ -60,6 +60,7 @@ export function parseAction(action?: string | null): MenuAction {
     case 'app':
       return { kind: 'app', app: value };
     case 'sales':
+    case 'purchase':
     case 'invoicing':
     case 'accounting':
     case 'inventory':

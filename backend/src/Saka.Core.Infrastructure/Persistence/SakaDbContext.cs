@@ -290,6 +290,8 @@ public sealed class SakaDbContext : DbContext
             b.HasOne<ProductCategory>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        ConfigModels.Map(modelBuilder, s => Schema(s));
+
         modelBuilder.Entity<MailMessage>(b =>
         {
             b.ToTable("mail_messages", Schema("identity"));

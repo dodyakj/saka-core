@@ -120,6 +120,7 @@ public sealed class CommercialModule : ISakaModule
                 .ToListAsync(ct);
 
             var partners = await db.Partners.Where(p => p.CompanyId == tenant.CompanyId).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+            var users = await db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
             var items = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, i => new { i.Sku, i.Name, i.Uom }, ct);
             var deliveries = await db.DeliveryOrders.Where(d => d.CompanyId == tenant.CompanyId).ToListAsync(ct);
             var invoices = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId && i.SalesOrderId != null).ToDictionaryAsync(i => i.Id, ct);
@@ -139,6 +140,8 @@ public sealed class CommercialModule : ISakaModule
                     o.OrderDate,
                     o.PartnerId,
                     partnerName = partners.GetValueOrDefault(o.PartnerId, "-"),
+                    o.UserId,
+                    salespersonName = o.UserId is { } uid ? users.GetValueOrDefault(uid) : null,
                     o.WarehouseId,
                     o.Status,
                     o.Subtotal,
@@ -216,6 +219,7 @@ public sealed class CommercialModule : ISakaModule
                 BranchId = tenant.BranchId,
                 WarehouseId = wh.Id,
                 PartnerId = partner.Id,
+                UserId = tenant.UserId == Guid.Empty ? null : tenant.UserId,
                 OrderNumber = soNumber,
                 OrderDate = req.OrderDate,
                 Status = "DRAFT",

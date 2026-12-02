@@ -58,15 +58,33 @@ const TYPE_COLOR: Record<string, string> = {
   datetime: 'orange'
 };
 
+/** Menu action `technical:model:<model>?field=a,b` → model + domain (+ defaults for new records). */
+export function parseModelAction(value?: string): { model: string; domain: unknown[]; defaults: Record<string, unknown> } {
+  const [model, query = ''] = (value ?? '').split('?');
+  const domain: unknown[] = [];
+  const defaults: Record<string, unknown> = {};
+  const conv = (v: string): unknown => (v === 'true' ? true : v === 'false' ? false : v);
+  new URLSearchParams(query).forEach((raw, field) => {
+    const vals = raw.split(',').filter(Boolean).map(conv);
+    if (!vals.length) return;
+    domain.push(vals.length === 1 ? [field, '=', vals[0]] : [field, 'in', vals]);
+    defaults[field] = vals[0];
+  });
+  return { model, domain, defaults };
+}
+
 /** Generic list for any model, built from fields_get (default list/kanban). */
 const GenericList: React.FC<{
   token: string;
   model: ModelSummary;
   fields: Fields;
+  /** Action domain (menu `?field=value`), always applied. */
+  domain?: unknown[];
+  title?: string;
   onOpen: (id: string) => void;
   onNew: () => void;
   onMessage: Props['onMessage'];
-}> = ({ token, model, fields, onOpen, onNew, onMessage }) => {
+}> = ({ token, model, fields, domain: actionDomain, title, onOpen, onNew, onMessage }) => {
   const api = useMemo(() => orm(token), [token]);
   const [rows, setRows] = useState<OrmRecord[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -81,13 +99,14 @@ const GenericList: React.FC<{
   const load = useCallback(async () => {
     setRows(null);
     try {
-      const domain = hasActive && showArchived ? [['active', 'in', [true, false]]] : [];
+      const domain = [...(actionDomain ?? []), ...(hasActive && showArchived ? [['active', 'in', [true, false]]] : [])];
       setRows(await api.searchRead(model.model, domain, [...listFields.map(([n]) => n), ...(hasActive ? ['active'] : [])], 500));
     } catch (e) {
       onMessage(e instanceof Error ? e.message : 'Gagal memuat data.', true);
       setRows([]);
     }
-  }, [api, model.model, listFields, hasActive, showArchived, onMessage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, model.model, listFields, hasActive, showArchived, onMessage, JSON.stringify(actionDomain ?? [])]);
 
   useEffect(() => {
     void load();
@@ -126,7 +145,7 @@ const GenericList: React.FC<{
     <SakaListView<OrmRecord>
       key={`${model.model}-${showArchived}`}
       viewId={`technical-${model.model}`}
-      title={model.name}
+      title={title ?? model.name}
       records={rows}
       rowKey={(r) => r.id}
       columns={columns}
@@ -187,12 +206,14 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, 
   const [tab, setTab] = useState<'records' | 'fields'>('records');
   const [recordId, setRecordId] = useState<string | null | undefined>(undefined); // undefined = list, null = new
   const [page, setPage] = useState<{ key: string; label?: string } | null>(null);
+  const [action, setAction] = useState<{ domain: unknown[]; defaults: Record<string, unknown>; label?: string } | null>(null);
 
   useEffect(() => {
     api.models().then(setModels).catch((e) => onMessage(e instanceof Error ? e.message : 'Gagal memuat model.', true));
   }, [api, onMessage]);
 
-  const openModel = async (m: ModelSummary, id?: string) => {
+  const openModel = async (m: ModelSummary, id?: string, act: typeof action = null) => {
+    setAction(act);
     setCurrent(m);
     setFields(null);
     setRecordId(id);
@@ -218,9 +239,10 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, 
       setRecordId(undefined);
       return;
     }
-    const m = models.find((x) => x.model === target.value);
-    if (m) void openModel(m);
-    else onMessage(`Model ${target.value} tidak tersedia / tidak ada akses.`, true);
+    const act = parseModelAction(target.value);
+    const m = models.find((x) => x.model === act.model);
+    if (m) void openModel(m, undefined, { domain: act.domain, defaults: act.defaults, label: target.label });
+    else onMessage(`Model ${act.model} tidak tersedia / tidak ada akses.`, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.nonce, models]);
 
@@ -311,6 +333,7 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, 
           modelName={current.name}
           writable={current.writable}
           id={recordId}
+          defaults={recordId === null ? action?.defaults : undefined}
           onBack={() => setRecordId(undefined)}
           onSaved={(id) => setRecordId(id)}
           onOpenRelated={openRelated}
@@ -354,7 +377,7 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, 
           />
         </div>
       ) : (
-        <GenericList token={token} model={current} fields={fields} onOpen={(id) => setRecordId(id)} onNew={() => setRecordId(null)} onMessage={onMessage} />
+        <GenericList token={token} model={current} fields={fields} domain={action?.domain} title={action?.label} onOpen={(id) => setRecordId(id)} onNew={() => setRecordId(null)} onMessage={onMessage} />
       )}
     </div>
   );
