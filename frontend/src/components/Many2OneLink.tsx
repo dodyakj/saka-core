@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Spin } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Input, Modal, Spin, Tooltip } from 'antd';
+import { ArrowRightOutlined } from '@ant-design/icons';
 import { apiFetch } from '../api';
 import { canOpenModel, modelFromReference, openRecord } from '../openRecord';
 
@@ -37,17 +38,104 @@ export const RecordLink: React.FC<{ onOpen: () => void; title?: string; children
   </span>
 );
 
+type Opt = { value: unknown; label: React.ReactNode };
 type SelectLike = React.ReactElement<{
   disabled?: boolean;
   value?: unknown;
-  options?: { value: unknown; label: React.ReactNode }[];
-  labelRender?: (p: { label: React.ReactNode; value: unknown }) => React.ReactNode;
+  options?: Opt[];
+  className?: string;
+  onChange?: (v: unknown, o?: unknown) => void;
+  popupRender?: (menu: React.ReactElement) => React.ReactNode;
+  classNames?: Record<string, unknown>;
+  variant?: string;
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
 }>;
 
+/** Internal-link arrow (→) shown next to an editable many2one. */
+export const Many2OneArrow: React.FC<{ onOpen: () => void; title?: string }> = ({ onOpen, title }) => (
+  <Tooltip title={title ?? 'Buka record'} mouseEnterDelay={0.4}>
+    <button type="button" className="saka-m2o-arrow" aria-label={title ?? 'Buka record'} onClick={onOpen}>
+      <ArrowRightOutlined />
+    </button>
+  </Tooltip>
+);
+
+/** "Search More..." dialog: searchable list of all records of a many2one. */
+export const SearchMoreModal: React.FC<{
+  open: boolean;
+  title: string;
+  fetch: (q: string) => Promise<{ value: unknown; label: React.ReactNode; text: string }[]>;
+  onPick: (value: unknown) => void;
+  onClose: () => void;
+}> = ({ open, title, fetch, onPick, onClose }) => {
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState<{ value: unknown; label: React.ReactNode; text: string }[]>([]);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setLoading(true);
+    const t = window.setTimeout(() => {
+      fetch(q)
+        .then((r) => alive && setRows(r))
+        .finally(() => alive && setLoading(false));
+    }, 200);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, q]);
+  return (
+    <Modal open={open} onCancel={onClose} footer={null} title={`Search: ${title}`} width={640} destroyOnHidden>
+      <Input.Search allowClear autoFocus placeholder="Cari..." value={q} onChange={(e) => setQ(e.target.value)} className="mb-3" />
+      <Spin spinning={loading}>
+        <div className="saka-searchmore">
+          {rows.length === 0 && !loading && <div className="py-6 text-center text-[#5A6A85]">Tidak ada data.</div>}
+          {rows.map((r) => (
+            <button
+              key={String(r.value)}
+              type="button"
+              onClick={() => {
+                onPick(r.value);
+                onClose();
+              }}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </Spin>
+    </Modal>
+  );
+};
+
+/** Dropdown footer link, like the "Search More..." entry of a many2one. */
+export const searchMoreFooter = (menu: React.ReactElement, onMore: () => void) => (
+  <>
+    {menu}
+    <button
+      type="button"
+      className="saka-m2o-more"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onMore}
+    >
+      Search More...
+    </button>
+  </>
+);
+
+/** Classes that give a select the many2one look (underlined input + compact dropdown). */
+export const M2O_SELECT_PROPS = {
+  variant: 'underlined' as const,
+  classNames: { popup: { root: 'saka-m2o-dropdown' } }
+};
+
 /**
- * many2one field: the selected record's name is the link — click it to open the record.
- * Editable: the name inside the select is clickable (click elsewhere/type to change).
- * Read-only: rendered as plain link text.
+ * many2one field, laid out like a classic ERP form:
+ * - editable: underlined select + → arrow (internal link) + "Search More..." in the dropdown
+ * - read-only: the record name is a link
  */
 export const Many2OneField: React.FC<{ model: string; id?: string | null; label?: string; children: React.ReactNode }> = ({
   model,
@@ -55,27 +143,53 @@ export const Many2OneField: React.FC<{ model: string; id?: string | null; label?
   label,
   children
 }) => {
-  if (!id || !canOpenModel(model) || !React.isValidElement(children)) return <>{children}</>;
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  if (!React.isValidElement(children)) return <>{children}</>;
   const el = children as SelectLike;
-  const open = () => openRecord(model, id);
+  const openable = !!id && canOpenModel(model);
+  const go = () => id && openRecord(model, id);
   const title = label ? `Buka ${label}` : 'Buka record';
+  const options = el.props.options ?? [];
+
   if (el.props.disabled) {
-    const text = el.props.options?.find((o) => o.value === el.props.value)?.label ?? label ?? 'Buka';
+    const text = options.find((o) => o.value === el.props.value)?.label;
     return (
       <div className="saka-m2o-readonly">
-        <RecordLink onOpen={open} title={title}>
-          {text}
-        </RecordLink>
+        {text === undefined ? <span className="text-[#5A6A85]">—</span> : openable ? <RecordLink onOpen={go} title={title}>{text}</RecordLink> : text}
       </div>
     );
   }
-  return React.cloneElement(el, {
-    labelRender: (p) => (
-      <RecordLink onOpen={open} title={title}>
-        {p.label}
-      </RecordLink>
-    )
+
+  const select = React.cloneElement(el, {
+    ...M2O_SELECT_PROPS,
+    className: `${el.props.className ?? ''} flex-1 min-w-0`,
+    open,
+    onOpenChange: setOpen,
+    popupRender: (menu: React.ReactElement) =>
+      searchMoreFooter(menu, () => {
+        setOpen(false);
+        setMore(true);
+      })
   });
+  const textOf = (l: React.ReactNode) => (typeof l === 'string' || typeof l === 'number' ? String(l) : '');
+  return (
+    <div className="saka-m2o">
+      {select}
+      {openable && <Many2OneArrow onOpen={go} title={title} />}
+      <SearchMoreModal
+        open={more}
+        title={label ?? model}
+        onClose={() => setMore(false)}
+        fetch={async (q) =>
+          options
+            .map((o) => ({ ...o, text: textOf(o.label) }))
+            .filter((o) => !q || o.text.toLowerCase().includes(q.toLowerCase()))
+        }
+        onPick={(v) => el.props.onChange?.(v, options.find((o) => o.value === v))}
+      />
+    </div>
+  );
 };
 
 /** Read-only many2one value rendered as a clickable link. */

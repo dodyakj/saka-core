@@ -25,7 +25,7 @@ import { salesOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
 import { PendingRecord } from '../openRecord';
-import { Many2OneField } from './Many2OneLink';
+import { Many2OneField, Many2OneValue } from './Many2OneLink';
 import { openRecord as goToRecord } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
 import {
@@ -833,24 +833,26 @@ export const SalesView: React.FC<Props> = ({
                             ),
                             render: (_, r, idx) =>
                               isEditable ? (
-                                <Select
-                                  showSearch
-                                  optionFilterProp="label"
-                                  className="w-full min-w-[220px]"
-                                  value={r.itemId}
-                                  onChange={(val) => {
-                                    const item = items.find((i) => i.id === val);
-                                    setGridLines((prev) =>
-                                      prev.map((row, i) =>
-                                        i === idx ? { ...row, itemId: val, unitAmount: item?.salesPrice ?? 0 } : row
-                                      )
-                                    );
-                                    markDirty();
-                                  }}
-                                  options={items.map((it) => ({ value: it.id, label: `${it.sku} — ${it.name}` }))}
-                                />
+                                <Many2OneField model="product.product" id={r.itemId} label="Product">
+                                  <Select
+                                    showSearch
+                                    optionFilterProp="label"
+                                    className="w-full min-w-[220px]"
+                                    value={r.itemId}
+                                    onChange={(val) => {
+                                      const item = items.find((i) => i.id === val);
+                                      setGridLines((prev) =>
+                                        prev.map((row, i) =>
+                                          i === idx ? { ...row, itemId: val, unitAmount: item?.salesPrice ?? 0 } : row
+                                        )
+                                      );
+                                      markDirty();
+                                    }}
+                                    options={items.map((it) => ({ value: it.id, label: `${it.sku} — ${it.name}` }))}
+                                  />
+                                </Many2OneField>
                               ) : (
-                                <span>{items.find((i) => i.id === r.itemId)?.name ?? r.itemId}</span>
+                                <Many2OneValue model="product.product" id={r.itemId}>{items.find((i) => i.id === r.itemId)?.name ?? r.itemId}</Many2OneValue>
                               )
                           },
                           {

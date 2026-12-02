@@ -1100,6 +1100,7 @@ export function App() {
               debugLevel={debugLevel}
               onRefresh={loadAll}
               onMessage={showMessage}
+              openRecord={pendingRecord?.model === 'product.product' ? pendingRecord : null}
             />
           )}
 

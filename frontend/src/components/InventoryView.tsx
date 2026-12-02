@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { DeleteOutlined, HistoryOutlined, InboxOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { ProductTabs } from './ProductTabs';
+import { PendingRecord } from '../openRecord';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, StockBalanceRow, StockLedgerRow, Warehouse } from '../types';
 import { SakaListView } from './SakaViewEngine';
@@ -31,6 +32,7 @@ interface Props {
   debugLevel: DebugLevel;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
+  openRecord?: PendingRecord | null;
 }
 
 export const InventoryView: React.FC<Props> = ({
@@ -40,7 +42,8 @@ export const InventoryView: React.FC<Props> = ({
   warehouses,
   debugLevel,
   onRefresh,
-  onMessage
+  onMessage,
+  openRecord
 }) => {
   const [tab, setTab] = useState<'balances' | 'ledgers'>('balances');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -71,6 +74,15 @@ export const InventoryView: React.FC<Props> = ({
     [balances, selectedItemId]
   );
   const inFormView = tab === 'balances' && (isCreatingNew || selectedBalance !== null);
+
+  // internal link from another document (e.g. Product on a sales order line)
+  useEffect(() => {
+    if (!openRecord || openRecord.model !== 'product.product') return;
+    setTab('balances');
+    setIsCreatingNew(false);
+    setSelectedItemId(openRecord.id);
+    setDirtyVersion(0);
+  }, [openRecord]);
 
   useEffect(() => {
     if (isCreatingNew) return;

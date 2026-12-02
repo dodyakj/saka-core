@@ -21,7 +21,8 @@ export const MODEL_APP: Record<string, string> = {
   'res.partner': 'crm',
   'sale.order': 'sales',
   'purchase.order': 'purchase',
-  'account.move': 'invoicing'
+  'account.move': 'invoicing',
+  'product.product': 'inventory'
 };
 
 export const canOpenModel = (model: string) => model in MODEL_APP;

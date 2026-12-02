@@ -179,11 +179,52 @@
 .saka-app-placeholder .saka-app-label { opacity: 0 !important; }
 
 /* many2one internal link (o_external_button) */
-/* many2one: the record name itself is the link (no arrow button) */
-.saka-m2o-value { color: #00A1FF; cursor: pointer; font-weight: 500; border-radius: 3px; }
-.saka-m2o-value:hover { text-decoration: underline; color: #0081cc; }
-.saka-m2o-value:focus-visible { outline: 2px solid #00A1FF55; }
-.saka-m2o-readonly { min-height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 14px; border-bottom: 1px dashed transparent; }
+/* ---------- many2one (classic ERP look) ---------- */
+/* read-only: record name is the link */
+.saka-m2o-value { color: #017E84; cursor: pointer; font-weight: 500; }
+.saka-m2o-value:hover { text-decoration: underline; color: #01585c; }
+.saka-m2o-value:focus-visible { outline: 2px solid #017E8455; border-radius: 3px; }
+.dark .saka-m2o-value { color: #4fd1c5; }
+.saka-m2o-readonly { min-height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 14px; }
+
+/* editable: underlined select + → internal link */
+.saka-m2o { display: flex; align-items: center; gap: 2px; width: 100%; }
+.saka-m2o .ant-select-underlined { --ant-select-border-color: #d8dadd; }
+.saka-m2o .ant-select-underlined:hover { --ant-select-border-color: #9aa3ad; }
+.saka-m2o .ant-select-underlined.ant-select-focused,
+.saka-m2o .ant-select-underlined.ant-select-open { --ant-select-border-color: #017E84; }
+.saka-m2o-arrow {
+  flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; border-radius: 4px; color: #5A6A85; cursor: pointer; font-size: 13px;
+  transition: color .15s, background-color .15s, transform .15s;
+}
+.saka-m2o-arrow:hover { color: #017E84; background: #017E8414; transform: translateX(1px); }
+.dark .saka-m2o-arrow { color: #94a3b8; }
+.dark .saka-m2o-arrow:hover { color: #4fd1c5; background: #4fd1c51a; }
+
+/* dropdown: flat list, grey hover/selection, "Search More..." footer */
+.saka-m2o-dropdown { padding: 4px 0 !important; border-radius: 4px !important; box-shadow: 0 8px 20px rgba(17, 28, 45, .14) !important; }
+.saka-m2o-dropdown .ant-select-item { border-radius: 0 !important; padding: 6px 16px !important; min-height: 30px; font-size: 14px; color: #374151; }
+.saka-m2o-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) { background: #e9ecef !important; }
+.saka-m2o-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) { background: #e9ecef !important; font-weight: 500 !important; color: #111827; }
+.saka-m2o-more {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer;
+  padding: 6px 16px 6px 30px; font-size: 14px; color: #017E84;
+}
+.saka-m2o-more:hover { background: #e9ecef; }
+.dark .saka-m2o-dropdown .ant-select-item { color: #e2e8f0; }
+.dark .saka-m2o-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled),
+.dark .saka-m2o-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled),
+.dark .saka-m2o-more:hover { background: #2a3a55 !important; color: #fff; }
+.dark .saka-m2o-more { color: #4fd1c5; }
+
+/* Search More dialog list */
+.saka-searchmore { max-height: 420px; overflow: auto; border: 1px solid #e5eaef; border-radius: 6px; }
+.saka-searchmore > button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0f2f5; background: transparent; padding: 8px 14px; cursor: pointer; font-size: 14px; }
+.saka-searchmore > button:hover { background: #e9ecef; }
+.dark .saka-searchmore { border-color: #334155; }
+.dark .saka-searchmore > button { border-color: #1f2a3d; color: #e2e8f0; }
+.dark .saka-searchmore > button:hover { background: #2a3a55; }
 
 /* ir.ui.menu dropdown sections (grouped submenus) */
 .saka-menu-dropdown .ant-dropdown-menu-item-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #714B67; padding-top: 8px; }

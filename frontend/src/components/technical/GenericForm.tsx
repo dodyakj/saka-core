@@ -14,7 +14,7 @@ import {
 import { apiFetch } from '../../api';
 import { canOpenModel, openRecord } from '../../openRecord';
 import { MailTemplatePreview } from './MailTemplatePreview';
-import { RecordLink } from '../Many2OneLink';
+import { M2O_SELECT_PROPS, Many2OneArrow, RecordLink, SearchMoreModal, searchMoreFooter } from '../Many2OneLink';
 import { displayValue, FieldDef, Fields, orm, OrmRecord } from '../../orm';
 
 type Values = Record<string, unknown>;
@@ -52,6 +52,8 @@ const Many2OneWidget: React.FC<WidgetProps> = ({ token, def, value, readonly, on
   const current = Array.isArray(value) ? (value as [string, string]) : null;
   const [opts, setOpts] = useState<{ value: string; label: string }[]>([]);
   const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const search = useCallback(
     async (q: string) => {
       if (!def.relation) return;
@@ -75,21 +77,34 @@ const Many2OneWidget: React.FC<WidgetProps> = ({ token, def, value, readonly, on
       <div className="saka-m2o-readonly text-[#5A6A85]">—</div>
     );
   }
+  const canOpen = !!current && !!def.relation && (canOpenModel(def.relation) || !!onOpenRelated);
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="saka-m2o">
       <Select
+        {...M2O_SELECT_PROPS}
         className="flex-1 min-w-0"
         showSearch
         allowClear={!def.required}
-        disabled={readonly}
         value={current?.[0]}
         filterOption={false}
+        open={open}
+        onOpenChange={setOpen}
         onSearch={(q) => void search(q)}
         onFocus={() => !opts.length && void search('')}
         notFoundContent={loading ? <Spin size="small" /> : undefined}
         options={options}
-        labelRender={(p) => (current && def.relation && p.value === current[0] ? <RecordLink onOpen={openCurrent}>{p.label}</RecordLink> : p.label)}
+        popupRender={(menu) => searchMoreFooter(menu, () => { setOpen(false); setMore(true); })}
         onChange={(id, opt) => onChange(id ? [id, (opt as { label: string }).label] : false)}
+      />
+      {canOpen && <Many2OneArrow onOpen={openCurrent} />}
+      <SearchMoreModal
+        open={more}
+        title={def.string}
+        onClose={() => setMore(false)}
+        fetch={async (q) => (await orm(token).nameSearch(def.relation!, q, 80)).map((r) => ({ value: r.id, label: r.display_name, text: r.display_name }))}
+        onPick={(v) => {
+          void orm(token).nameGet(def.relation!, [String(v)]).then((n) => onChange([String(v), n[0]?.display_name ?? String(v)]));
+        }}
       />
     </div>
   );
