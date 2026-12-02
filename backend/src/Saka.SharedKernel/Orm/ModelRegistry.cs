@@ -18,6 +18,7 @@ public sealed record FieldInfo(
     /// <summary>Stored in DB (has a setter). Non-stored = computed getter: not searchable/sortable/writable.</summary>
     public bool Stored => Property.SetMethod is not null;
     public bool Copy => Property.GetCustomAttribute<FieldAttribute>()?.Copy ?? true;
+    public bool Tracking => Property.GetCustomAttribute<FieldAttribute>()?.Tracking ?? false;
 }
 
 public sealed class ModelInfo
@@ -51,6 +52,9 @@ public sealed class ModelRegistry
     public IReadOnlyCollection<ModelInfo> Models => _models.Values;
 
     public ModelInfo? Get(string name) => _models.GetValueOrDefault(name);
+
+    /// <summary>Model of an entity CLR type (null when the type is not a [SakaModel]).</summary>
+    public ModelInfo? ForType(Type clr) => _models.Values.FirstOrDefault(m => m.ClrType == clr);
 
     public ModelRegistry Scan(params Assembly[] assemblies)
     {

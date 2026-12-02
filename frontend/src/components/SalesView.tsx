@@ -26,13 +26,13 @@ import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
+import { RecordChatter } from './RecordChatter';
 import { Many2OneField, Many2OneValue } from './Many2OneLink';
 import { openRecord as goToRecord } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
   SakaAutosaveControls,
-  SakaChatterStrip,
   SakaDebugWrap,
   SakaFieldLabel,
   SakaSmartButton,
@@ -1076,10 +1076,7 @@ export const SalesView: React.FC<Props> = ({
             />
           </div>
 
-          <SakaChatterStrip
-            docNumber={selected?.orderNumber ?? 'New Quotation'}
-            subtitle={`Document status: ${activeStatus} · Autosave active on Draft`}
-          />
+          <RecordChatter token={token} model="sale.order" resId={selected?.id} reloadKey={selected} />
         </div>
       )}
     </div>

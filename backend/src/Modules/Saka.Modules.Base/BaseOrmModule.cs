@@ -56,6 +56,7 @@ public sealed class BaseOrmModule : ISakaModule
             help = f.Help,
             relation = f.Relation,
             relation_field = f.InverseName,
+            tracking = f.Tracking,
             selection = f.Selection?.Select(s => new[] { s.Key, s.Label })
         });
 
@@ -94,6 +95,42 @@ public sealed class BaseOrmModule : ISakaModule
             var (ok, message) = await svc.RunAsync(db, c, manual: true, ct);
             return Results.Ok(new { ok, message, lastCall = c.LastCall });
         });
+
+        // ---- Chatter (mail.message): tracking + notes ----
+        var chatter = endpoints.MapGroup("/api/mail/messages").RequireAuthorization().WithTags("Chatter");
+
+        chatter.MapGet("/", (string model, Guid resId, OrmService orm, SakaDbContext db, CancellationToken ct) => Run(async () =>
+        {
+            var m = orm.Model(model); // read permission on the document model
+            if ((await orm.ByIdsAsync(m, [resId], ct)).Count == 0) return Results.NotFound(); // also enforces the company scope
+            var msgs = await db.MailMessages.AsNoTracking().Include(x => x.TrackingValues)
+                .Where(x => x.Model == m.Name && x.ResId == resId)
+                .OrderByDescending(x => x.CreatedAt).Take(200).ToListAsync(ct);
+            var authorIds = msgs.Where(x => x.AuthorId != null).Select(x => x.AuthorId!.Value).Distinct().ToList();
+            var names = await db.Users.AsNoTracking().Where(u => authorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+            return Results.Ok(msgs.Select(x => new
+            {
+                id = x.Id,
+                type = x.MessageType,
+                body = x.Body,
+                author = x.AuthorId is Guid a && names.TryGetValue(a, out var n) ? n : x.AuthorName ?? "System",
+                date = x.CreatedAt,
+                tracking = x.TrackingValues.OrderBy(t => t.Sequence).Select(t => new { field = t.Field, label = t.FieldLabel, oldValue = t.OldValue, newValue = t.NewValue })
+            }));
+        }));
+
+        chatter.MapPost("/", (PostNoteRequest req, OrmService orm, Saka.SharedKernel.Security.ITenantContext tenant, SakaDbContext db, CancellationToken ct) => Run(async () =>
+        {
+            var m = orm.Model(req.Model);
+            var body = req.Body?.Trim();
+            if (string.IsNullOrEmpty(body)) throw new OrmException("Catatan kosong.");
+            if (body.Length > 4000) throw new OrmException("Catatan maksimal 4000 karakter.");
+            if ((await orm.ByIdsAsync(m, [req.ResId], ct)).Count == 0) return Results.NotFound();
+            var msg = new MailMessage { CompanyId = tenant.CompanyId, Model = m.Name, ResId = req.ResId, MessageType = "comment", Body = body, AuthorId = tenant.UserId };
+            db.MailMessages.Add(msg);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { id = msg.Id });
+        }));
 
         // ---- Email templates ----
         var mail = endpoints.MapGroup("/api/mail/templates").RequireAuthorization().WithTags("Email Templates");
@@ -182,3 +219,5 @@ public sealed class BaseOrmModule : ISakaModule
 }
 
 public sealed record RenderRequest(Guid? ResId);
+
+public sealed record PostNoteRequest(string Model, Guid ResId, string? Body);

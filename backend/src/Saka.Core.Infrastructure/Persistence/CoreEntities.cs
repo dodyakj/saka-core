@@ -123,18 +123,18 @@ public sealed class Item
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
-    [Char("Internal Reference", Required = true, Copy = false)]
+    [Char("Internal Reference", Required = true, Copy = false, Tracking = true)]
     public string Sku { get; set; } = string.Empty;
-    [Char("Product Name", Required = true)]
+    [Char("Product Name", Required = true, Tracking = true)]
     public string Name { get; set; } = string.Empty;
-    [Selection("Product Type", "STORABLE:Storable", "CONSUMABLE:Consumable", "SERVICE:Service")]
+    [Selection("Product Type", "STORABLE:Storable", "CONSUMABLE:Consumable", "SERVICE:Service", Tracking = true)]
     public string ItemType { get; set; } = "STORABLE"; // STORABLE, CONSUMABLE, SERVICE
     public string Uom { get; set; } = "PCS";
     [Selection("Costing Method", "AVERAGE:Average Cost (AVCO)", "FIFO:First In First Out (FIFO)")]
     public string CostingMethod { get; set; } = "AVERAGE"; // AVERAGE, FIFO
-    [Monetary("Cost")]
+    [Monetary("Cost", Tracking = true)]
     public decimal StandardCost { get; set; }
-    [Monetary("Sales Price")]
+    [Monetary("Sales Price", Tracking = true)]
     public decimal SalesPrice { get; set; }
     [Many2One("account.account", "Stock Valuation Account")]
     public Guid InventoryAccountId { get; set; }
@@ -146,7 +146,7 @@ public sealed class Item
     public bool SaleOk { get; set; } = true;
     [Boolean("Can be Purchased")]
     public bool PurchaseOk { get; set; } = true;
-    [Many2One("product.category", "Product Category", OnDelete = "set null")]
+    [Many2One("product.category", "Product Category", OnDelete = "set null", Tracking = true)]
     public Guid? CategoryId { get; set; }
     [Char("Barcode", Copy = false)]
     public string? Barcode { get; set; }
@@ -199,7 +199,8 @@ public sealed class Item
     [Many2One("account.account", "Expense Account", OnDelete = "set null")]
     public Guid? ExpenseAccountId { get; set; }
 
-    [Boolean("Active")]
+    [Boolean("Active", Tracking = true)]
+
     public bool Active { get; set; } = true;
 }
 
@@ -361,23 +362,27 @@ public sealed class Partner
     public Guid CompanyId { get; set; }
     [Char("Reference", Required = true, Copy = false)]
     public string Code { get; set; } = string.Empty;
-    [Char("Name", Required = true)]
+    [Char("Name", Required = true, Tracking = true)]
     public string Name { get; set; } = string.Empty;
+    [Char("Email", Tracking = true)]
     public string? Email { get; set; }
+    [Char("Phone", Tracking = true)]
     public string? Phone { get; set; }
-    [Boolean("Is a Customer")]
+    [Boolean("Is a Customer", Tracking = true)]
     public bool IsCustomer { get; set; }
-    [Boolean("Is a Vendor")]
+    [Boolean("Is a Vendor", Tracking = true)]
     public bool IsSupplier { get; set; }
-    [Monetary("Credit Limit")]
+    [Monetary("Credit Limit", Tracking = true)]
     public decimal CreditLimit { get; set; }
-    [Integer("Payment Terms (days)")]
+    [Integer("Payment Terms (days)", Tracking = true)]
     public int PaymentTermsDays { get; set; } = 30;
 
-    [Char("Tax ID (NPWP)")]
+    [Char("Tax ID (NPWP)", Tracking = true)]
+
     public string? TaxId { get; set; }
 
-    [Boolean("Active")]
+    [Boolean("Active", Tracking = true)]
+
     public bool Active { get; set; } = true;
 
     [One2Many("res.partner.bank", nameof(PartnerBank.PartnerId), "Bank Accounts", Name = "bank_ids")]
@@ -422,21 +427,21 @@ public sealed class SalesOrder
     public Guid CompanyId { get; set; }
     [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
-    [Many2One("stock.warehouse", "Warehouse", Required = true)]
+    [Many2One("stock.warehouse", "Warehouse", Required = true, Tracking = true)]
     public Guid WarehouseId { get; set; }
-    [Many2One("res.partner", "Customer", Required = true)]
+    [Many2One("res.partner", "Customer", Required = true, Tracking = true)]
     public Guid PartnerId { get; set; }
     [Char("Order Reference", Readonly = true)]
     public string OrderNumber { get; set; } = string.Empty;
-    [Date("Order Date", Required = true)]
+    [Date("Order Date", Required = true, Tracking = true)]
     public DateOnly OrderDate { get; set; }
-    [Selection("Status", "DRAFT:Quotation", "SENT:Quotation Sent", "CONFIRMED:Sales Order", "DELIVERED:Delivered", "CANCELLED:Cancelled")]
+    [Selection("Status", "DRAFT:Quotation", "SENT:Quotation Sent", "CONFIRMED:Sales Order", "DELIVERED:Delivered", "CANCELLED:Cancelled", Tracking = true)]
     public string Status { get; set; } = "DRAFT"; // DRAFT, CONFIRMED, DELIVERED, CANCELLED
     [Monetary("Untaxed Amount", Readonly = true)]
     public decimal Subtotal { get; set; }
     [Monetary("Taxes", Readonly = true)]
     public decimal TaxAmount { get; set; }
-    [Monetary("Total", Readonly = true)]
+    [Monetary("Total", Readonly = true, Tracking = true)]
     public decimal GrandTotal { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     [One2Many("sale.order.line", nameof(SalesOrderLine.SalesOrderId), "Order Lines")]
@@ -493,18 +498,19 @@ public sealed class PurchaseOrder
     public Guid CompanyId { get; set; }
     [Many2One("res.branch", "Branch")]
     public Guid BranchId { get; set; }
-    [Many2One("stock.warehouse", "Deliver To", Required = true)]
+    [Many2One("stock.warehouse", "Deliver To", Required = true, Tracking = true)]
     public Guid WarehouseId { get; set; }
-    [Many2One("res.partner", "Vendor", Required = true)]
+    [Many2One("res.partner", "Vendor", Required = true, Tracking = true)]
     public Guid PartnerId { get; set; }
     [Char("Order Reference", Readonly = true)]
     public string OrderNumber { get; set; } = string.Empty;
+    [Date("Order Date", Tracking = true)]
     public DateOnly OrderDate { get; set; }
-    [Selection("Status", "DRAFT:RFQ", "SENT:RFQ Sent", "CONFIRMED:Purchase Order", "RECEIVED:Received", "CANCELLED:Cancelled")]
+    [Selection("Status", "DRAFT:RFQ", "SENT:RFQ Sent", "CONFIRMED:Purchase Order", "RECEIVED:Received", "CANCELLED:Cancelled", Tracking = true)]
     public string Status { get; set; } = "DRAFT"; // DRAFT, CONFIRMED, RECEIVED, CANCELLED
     public decimal Subtotal { get; set; }
     public decimal TaxAmount { get; set; }
-    [Monetary("Total", Readonly = true)]
+    [Monetary("Total", Readonly = true, Tracking = true)]
     public decimal GrandTotal { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     [One2Many("purchase.order.line", nameof(PurchaseOrderLine.PurchaseOrderId), "Order Lines")]
@@ -559,21 +565,23 @@ public sealed class Invoice
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid CompanyId { get; set; }
     public Guid BranchId { get; set; }
-    [Many2One("res.partner", "Partner", Required = true)]
+    [Many2One("res.partner", "Partner", Required = true, Tracking = true)]
     public Guid PartnerId { get; set; }
     [Selection("Type", "OUT_INVOICE:Customer Invoice", "IN_INVOICE:Vendor Bill")]
     public string InvoiceType { get; set; } = "OUT_INVOICE"; // OUT_INVOICE, IN_INVOICE
     [Char("Number", Readonly = true)]
     public string InvoiceNumber { get; set; } = string.Empty;
+    [Date("Invoice Date", Tracking = true)]
     public DateOnly InvoiceDate { get; set; }
+    [Date("Due Date", Tracking = true)]
     public DateOnly DueDate { get; set; }
     public decimal Subtotal { get; set; }
     public decimal TaxAmount { get; set; }
-    [Monetary("Total")]
+    [Monetary("Total", Tracking = true)]
     public decimal GrandTotal { get; set; }
-    [Selection("Status", "DRAFT:Draft", "POSTED:Posted", "PAID:Paid", "CANCELLED:Cancelled")]
+    [Selection("Status", "DRAFT:Draft", "POSTED:Posted", "PAID:Paid", "CANCELLED:Cancelled", Tracking = true)]
     public string Status { get; set; } = "POSTED"; // DRAFT, POSTED, PAID, CANCELLED
-    [Char("Source Document")]
+    [Char("Source Document", Tracking = true)]
     public string? SourceDocument { get; set; }
     [Many2One("account.journal.entry", "Journal Entry", Readonly = true)]
     public Guid? JournalEntryId { get; set; }
@@ -732,6 +740,35 @@ public sealed class MailTemplate
 
     [Boolean("Active")]
     public bool Active { get; set; } = true;
+}
+
+/// <summary>Chatter message of a record (mail.message): notes and field-tracking notifications.</summary>
+public sealed class MailMessage
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid? CompanyId { get; set; }
+    /// <summary>Model of the record, e.g. sale.order.</summary>
+    public string Model { get; set; } = string.Empty;
+    public Guid ResId { get; set; }
+    /// <summary>notification (tracking / created) or comment (note).</summary>
+    public string MessageType { get; set; } = "notification";
+    public string? Body { get; set; }
+    public Guid? AuthorId { get; set; }
+    public string? AuthorName { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public List<MailTrackingValue> TrackingValues { get; set; } = [];
+}
+
+/// <summary>One tracked field change: Field — old → new (mail.tracking.value).</summary>
+public sealed class MailTrackingValue
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid MessageId { get; set; }
+    public string Field { get; set; } = string.Empty;
+    public string FieldLabel { get; set; } = string.Empty;
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public int Sequence { get; set; }
 }
 
 [SakaModel("ir.cron", "Scheduled Action", Order = "Priority", ReadPermission = "apps.manage", WritePermission = "apps.manage", AllowGenericWrite = true)]

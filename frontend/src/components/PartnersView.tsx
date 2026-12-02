@@ -13,6 +13,7 @@ import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Partner } from '../types';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
+import { RecordChatter } from './RecordChatter';
 import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
@@ -542,6 +543,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
             </div>
           </div>
           </div>
+          <RecordChatter token={token} model="res.partner" resId={selected?.id} reloadKey={selected} />
         </div>
       )}
     </div>

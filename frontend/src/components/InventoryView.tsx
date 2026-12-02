@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { DeleteOutlined, HistoryOutlined, InboxOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { ProductTabs } from './ProductTabs';
+import { RecordChatter } from './RecordChatter';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { apiFetch, formatIDR } from '../api';
@@ -575,7 +576,10 @@ export const InventoryView: React.FC<Props> = ({
             </div>
           </div>
           {selectedBalance ? (
-            <ProductTabs token={token} productId={selectedBalance.itemId} debugLevel={debugLevel} onMessage={onMessage} />
+            <>
+              <ProductTabs token={token} productId={selectedBalance.itemId} debugLevel={debugLevel} onMessage={onMessage} />
+              <RecordChatter token={token} model="product.product" resId={selectedBalance.itemId} reloadKey={selectedBalance} />
+            </>
           ) : (
             <div className="text-[12px] text-[#5A6A85] italic">Isi SKU dan nama — setelah tersimpan, tab Sales, Purchase, Inventory dan Accounting muncul di sini.</div>
           )}

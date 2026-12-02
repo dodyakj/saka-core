@@ -497,4 +497,38 @@ public sealed class OrmTests : IAsyncLifetime
         Assert.False(await _db.Invoices.AnyAsync(i => i.CompanyId == company && !_db.InvoiceLines.Any(l => l.InvoiceId == i.Id)));
         await InvoiceLineService.BackfillAsync(_db, company); // idempotent
     }
+
+    [Fact]
+    public async Task FieldTracking_LogsChangedTrackedFields_ToChatter()
+    {
+        var user = Guid.NewGuid();
+        await using var db = new SakaDbContext(new DbContextOptionsBuilder<SakaDbContext>().UseSqlite(_conn)
+            .AddInterceptors(new TrackingInterceptor(() => (user, "Tester"))).Options);
+
+        var so = await db.SalesOrders.FirstAsync(o => o.Status == "DRAFT" || o.Status == "CONFIRMED");
+        var oldLabel = so.Status == "DRAFT" ? "Quotation" : "Sales Order";
+        var other = await db.Partners.FirstAsync(p => p.Id != so.PartnerId && p.CompanyId == so.CompanyId);
+        var oldPartner = await db.Partners.FirstAsync(p => p.Id == so.PartnerId);
+        so.Status = "CANCELLED";
+        so.PartnerId = other.Id;
+        so.Subtotal += 0; // untracked, unchanged
+        await db.SaveChangesAsync();
+
+        var msg = await db.MailMessages.Include(m => m.TrackingValues).SingleAsync(m => m.Model == "sale.order" && m.ResId == so.Id);
+        Assert.Equal(user, msg.AuthorId);
+        var status = msg.TrackingValues.Single(t => t.Field == "status");
+        Assert.Equal((oldLabel, "Cancelled"), (status.OldValue, status.NewValue));
+        var partner = msg.TrackingValues.Single(t => t.Field == "partner_id");
+        Assert.Contains(oldPartner.Name, partner.OldValue);
+        Assert.Contains(other.Name, partner.NewValue);
+
+        // nothing tracked changed → no message; new tracked record → "created"
+        so.Subtotal += 1;
+        await db.SaveChangesAsync();
+        Assert.Equal(1, await db.MailMessages.CountAsync(m => m.ResId == so.Id));
+        var p = new Partner { CompanyId = so.CompanyId, Code = "TRK-1", Name = "Tracked Co" };
+        db.Partners.Add(p);
+        await db.SaveChangesAsync();
+        Assert.Contains("dibuat", (await db.MailMessages.SingleAsync(m => m.ResId == p.Id)).Body);
+    }
 }

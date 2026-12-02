@@ -62,6 +62,16 @@ public sealed class Program
 
         builder.Services.AddDbContext<SakaDbContext>((sp, opts) =>
         {
+            // field tracking → chatter (author = the signed-in user; background jobs have none)
+            opts.AddInterceptors(new TrackingInterceptor(() =>
+            {
+                try
+                {
+                    var t = sp.GetService<Saka.SharedKernel.Security.ITenantContext>();
+                    return (t is { IsAuthenticated: true } && t.UserId != Guid.Empty ? t.UserId : null, null);
+                }
+                catch (Exception) { return (null, null); }
+            }));
             if (string.Equals(dbProvider, "Postgres", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(connStr))
             {
                 opts.UseNpgsql(connStr);

@@ -70,6 +70,11 @@ public abstract class FieldAttribute(FieldType type, string? label) : Attribute
     public string? Name { get; init; }
     /// <summary>Copied by copy() (<c>copy=</c>). Required strings with Copy=false get a "-COPY" suffix.</summary>
     public bool Copy { get; init; } = true;
+    /// <summary>
+    /// <c>tracking=True</c>: every change of this field is logged in the record's chatter
+    /// ("Status: Quotation → Sales Order") by the tracking interceptor, whatever API made the change.
+    /// </summary>
+    public bool Tracking { get; init; }
 }
 
 public sealed class CharAttribute(string? label = null) : FieldAttribute(FieldType.Char, label) { public int Size { get; init; } }

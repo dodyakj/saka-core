@@ -39,6 +39,8 @@ public sealed class SakaDbContext : DbContext
     public DbSet<MailTemplate> MailTemplates => Set<MailTemplate>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
+    public DbSet<MailMessage> MailMessages => Set<MailMessage>();
+    public DbSet<MailTrackingValue> MailTrackingValues => Set<MailTrackingValue>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
     public DbSet<DeliveryOrder> DeliveryOrders => Set<DeliveryOrder>();
@@ -222,6 +224,19 @@ public sealed class SakaDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.CompanyId, x.Name });
             b.HasOne<ProductCategory>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MailMessage>(b =>
+        {
+            b.ToTable("mail_messages", Schema("identity"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.Model, x.ResId, x.CreatedAt });
+            b.HasMany(x => x.TrackingValues).WithOne().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<MailTrackingValue>(b =>
+        {
+            b.ToTable("mail_tracking_values", Schema("identity"));
+            b.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<MailTemplate>(b =>

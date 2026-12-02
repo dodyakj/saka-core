@@ -25,6 +25,7 @@ import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, Item, JournalEntryDto, Partner } from '../types';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
+import { RecordChatter } from './RecordChatter';
 import { Many2OneField, ReferenceLink } from './Many2OneLink';
 import { EditLine, InvoiceLinesEditor, lineTotal } from './InvoiceLinesEditor';
 import { modelFromReference } from '../openRecord';
@@ -32,7 +33,6 @@ import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
   SakaAutosaveControls,
-  SakaChatterStrip,
   SakaDebugWrap,
   SakaFieldLabel,
   SakaStatusbar
@@ -780,10 +780,7 @@ export const InvoicingView: React.FC<Props> = ({
             </div>
           </div>
 
-          <SakaChatterStrip
-            docNumber={selectedInvoice?.invoiceNumber ?? 'New Draft'}
-            subtitle={`Document status: ${activeStatus} · Auto-journal on Post & Payment`}
-          />
+          <RecordChatter token={token} model="account.move" resId={selectedInvoice?.id} reloadKey={selectedInvoice} />
         </div>
       )}
 
