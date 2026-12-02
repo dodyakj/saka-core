@@ -65,7 +65,15 @@ public sealed class AccountingModule : ISakaModule
                     inv.JournalEntryId
                 }).ToListAsync(ct);
 
-            return Results.Ok(invoices);
+            var ids = invoices.Select(i => i.Id).ToList();
+            var lines = (await db.InvoiceLines.AsNoTracking().Where(l => ids.Contains(l.InvoiceId)).ToListAsync(ct))
+                .OrderBy(l => l.Sequence).ToLookup(l => l.InvoiceId);
+            return Results.Ok(invoices.Select(i => new
+            {
+                i.Id, i.InvoiceType, i.InvoiceNumber, i.PartnerId, i.partnerName, i.InvoiceDate, i.DueDate,
+                i.Subtotal, i.TaxAmount, i.GrandTotal, i.Status, i.SourceDocument, i.JournalEntryId,
+                lines = lines[i.Id].Select(l => new { l.Id, l.ItemId, l.Description, l.Qty, l.Uom, l.UnitPrice, l.TaxRate, l.Subtotal })
+            }));
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.read"));
 
         invGroup.MapPost("/invoices", async (SaveInvoiceRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
@@ -96,6 +104,7 @@ public sealed class AccountingModule : ISakaModule
             };
 
             db.Invoices.Add(inv);
+            await InvoiceLineService.AddLinesAsync(db, inv, ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/invoicing/invoices/{inv.Id}", inv);
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
@@ -114,6 +123,7 @@ public sealed class AccountingModule : ISakaModule
             inv.TaxAmount = Math.Round(req.Subtotal * (req.TaxRatePercent / 100m), 4);
             inv.GrandTotal = inv.Subtotal + inv.TaxAmount;
             inv.SourceDocument = req.SourceDocument;
+            await InvoiceLineService.SyncSummaryLineAsync(db, inv, ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(inv);
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));

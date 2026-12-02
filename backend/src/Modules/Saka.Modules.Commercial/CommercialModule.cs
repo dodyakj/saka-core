@@ -383,6 +383,7 @@ public sealed class CommercialModule : ISakaModule
                 JournalEntryId = journal.Id
             };
             db.Invoices.Add(invoice);
+            await InvoiceLineService.AddLinesAsync(db, invoice, ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/invoicing/invoices/{invoice.Id}", invoice);
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));

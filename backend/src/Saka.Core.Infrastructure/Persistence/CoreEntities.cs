@@ -563,6 +563,30 @@ public sealed class Invoice
     public Guid? JournalEntryId { get; set; }
 }
 
+[SakaModel("account.move.line", "Invoice Line", Order = "Sequence", ReadPermission = "invoicing.invoice.read")]
+public sealed class InvoiceLine
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Many2One("account.move", "Invoice", OnDelete = "cascade")]
+    public Guid InvoiceId { get; set; }
+    [Integer("Sequence")]
+    public int Sequence { get; set; } = 10;
+    [Many2One("product.product", "Product", OnDelete = "set null")]
+    public Guid? ItemId { get; set; }
+    [Char("Label", Required = true)]
+    public string Description { get; set; } = string.Empty;
+    [Float("Quantity")]
+    public decimal Qty { get; set; } = 1m;
+    [Char("UoM")]
+    public string? Uom { get; set; }
+    [Monetary("Unit Price")]
+    public decimal UnitPrice { get; set; }
+    [Float("Tax (%)")]
+    public decimal TaxRate { get; set; }
+    [Monetary("Amount", Readonly = true)]
+    public decimal Subtotal { get; set; }
+}
+
 // ==========================================
 // 6. TECHNICAL (ir.ui.menu, ir.config_parameter)
 // ==========================================

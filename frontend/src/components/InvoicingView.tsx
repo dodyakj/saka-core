@@ -25,7 +25,7 @@ import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
-import { Many2OneField, ReferenceLink } from './Many2OneLink';
+import { Many2OneField, Many2OneValue, ReferenceLink } from './Many2OneLink';
 import { modelFromReference } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
 import {
@@ -742,6 +742,40 @@ export const InvoicingView: React.FC<Props> = ({
                 </div>
               </div>
             </div>
+
+            {selectedInvoice && (selectedInvoice.lines?.length ?? 0) > 0 && (
+              <div>
+                <div className="text-[13px] font-semibold text-[#00A1FF] border-b-2 border-[#00A1FF] inline-block pb-1 mb-2">
+                  Invoice Lines{debugLevel !== 'off' && <span className="ml-1 font-mono text-[10px]">(invoice_line_ids)</span>}
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-[#E0E6EB] dark:border-slate-700">
+                  <table className="w-full text-[13px]">
+                    <thead className="bg-[#F6F9FC] dark:bg-slate-800/60 text-[#5A6A85] dark:text-slate-400">
+                      <tr>
+                        <th className="text-left font-semibold px-3 py-2">Product / Label</th>
+                        <th className="text-right font-semibold px-3 py-2">Quantity</th>
+                        <th className="text-right font-semibold px-3 py-2">Unit Price</th>
+                        <th className="text-right font-semibold px-3 py-2">Taxes</th>
+                        <th className="text-right font-semibold px-3 py-2">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedInvoice.lines!.map((l) => (
+                        <tr key={l.id} className="border-t border-[#EEF2F6] dark:border-slate-700/60">
+                          <td className="px-3 py-2">
+                            {l.itemId ? <Many2OneValue model="product.product" id={l.itemId}>{l.description}</Many2OneValue> : l.description}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono">{Number(l.qty).toLocaleString('id-ID')} {l.uom ?? ''}</td>
+                          <td className="px-3 py-2 text-right font-mono">Rp {formatIDR(l.unitPrice)}</td>
+                          <td className="px-3 py-2 text-right">{l.taxRate ? <Tag className="m-0">PPN {Number(l.taxRate.toFixed(2))}%</Tag> : '-'}</td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold">Rp {formatIDR(l.subtotal)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-end">
               <div className="w-80 p-4 rounded-xl border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/50 font-mono tabular-nums text-xs space-y-1.5">

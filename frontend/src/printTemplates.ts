@@ -63,8 +63,23 @@ export const invoiceDoc = (i: InvoiceDto): PrintDoc => {
       ['Source Document', i.sourceDocument ?? '-']
     ],
     table: {
-      columns: [{ title: 'Deskripsi' }, { title: 'Jumlah', align: 'right' }],
-      rows: [[i.sourceDocument ? `Tagihan atas ${i.sourceDocument}` : 'Tagihan', fmtIDR(i.subtotal)]]
+      columns: [
+        { title: 'Deskripsi' },
+        { title: 'Qty', align: 'right' },
+        { title: 'Harga Satuan', align: 'right' },
+        { title: 'Pajak', align: 'right' },
+        { title: 'Jumlah', align: 'right' }
+      ],
+      rows: (i.lines?.length
+        ? i.lines
+        : [{ description: i.sourceDocument ? `Tagihan atas ${i.sourceDocument}` : 'Tagihan', qty: 1, uom: '', unitPrice: i.subtotal, taxRate: i.subtotal ? (i.taxAmount / i.subtotal) * 100 : 0, subtotal: i.subtotal }]
+      ).map((l) => [
+        l.description,
+        qty(l.qty, l.uom ?? undefined),
+        fmtIDR(l.unitPrice),
+        l.taxRate ? `PPN ${Number(l.taxRate.toFixed(2)).toLocaleString('id-ID')}%` : '-',
+        fmtIDR(l.subtotal)
+      ])
     },
     totals: [
       ['Untaxed Amount', fmtIDR(i.subtotal)],

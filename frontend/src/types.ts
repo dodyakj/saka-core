@@ -264,6 +264,18 @@ export interface InvoiceDto {
   grandTotal: number;
   status: string;
   sourceDocument?: string;
+  lines?: InvoiceLineDto[];
+}
+
+export interface InvoiceLineDto {
+  id: string;
+  itemId?: string | null;
+  description: string;
+  qty: number;
+  uom?: string | null;
+  unitPrice: number;
+  taxRate: number;
+  subtotal: number;
 }
 
 export interface AddonDto {

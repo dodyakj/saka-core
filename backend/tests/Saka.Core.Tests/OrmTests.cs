@@ -470,4 +470,31 @@ public sealed class OrmTests : IAsyncLifetime
         await Assert.ThrowsAsync<OrmException>(() =>
             orm.WriteAsync(orm.Model("product.category", write: true), [all.Id], V($$"""{"parent_id":"{{saleable.Id}}"}"""), default));
     }
+
+    [Fact]
+    public async Task InvoiceLines_CopiedFromSourceOrder_AndBackfilled()
+    {
+        var company = DatabaseSeeder.DefaultCompanyId;
+        var so = await _db.SalesOrders.Include(o => o.Lines).FirstAsync(o => o.CompanyId == company && o.Lines.Count > 0);
+        var inv = new Invoice
+        {
+            CompanyId = company, PartnerId = so.PartnerId, InvoiceType = "OUT_INVOICE", InvoiceNumber = "INV/TEST/0001",
+            Subtotal = so.Subtotal, TaxAmount = so.Subtotal * 0.11m, GrandTotal = so.Subtotal * 1.11m, SourceDocument = so.OrderNumber
+        };
+        _db.Invoices.Add(inv);
+        Assert.Equal(so.Lines.Count, await InvoiceLineService.AddLinesAsync(_db, inv));
+        await _db.SaveChangesAsync();
+
+        var lines = await _db.InvoiceLines.Where(l => l.InvoiceId == inv.Id).OrderBy(l => l.Sequence).ToListAsync();
+        var firstItemId = so.Lines.OrderBy(l => l.Id).First().ItemId;
+        var first = await _db.Items.FirstAsync(i => i.Id == firstItemId);
+        Assert.StartsWith($"[{first.Sku}] ", lines[0].Description);
+        Assert.Equal(so.Lines.Sum(l => l.Subtotal), lines.Sum(l => l.Subtotal));
+        Assert.All(lines, l => Assert.Equal(11m, l.TaxRate));
+
+        // seeded invoices (no lines yet) get theirs; an unknown source becomes one summary line
+        await InvoiceLineService.BackfillAsync(_db, company);
+        Assert.False(await _db.Invoices.AnyAsync(i => i.CompanyId == company && !_db.InvoiceLines.Any(l => l.InvoiceId == i.Id)));
+        await InvoiceLineService.BackfillAsync(_db, company); // idempotent
+    }
 }

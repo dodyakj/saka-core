@@ -38,6 +38,7 @@ public sealed class SakaDbContext : DbContext
     public DbSet<ScheduledAction> ScheduledActions => Set<ScheduledAction>();
     public DbSet<MailTemplate> MailTemplates => Set<MailTemplate>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
     public DbSet<DeliveryOrder> DeliveryOrders => Set<DeliveryOrder>();
@@ -336,6 +337,16 @@ public sealed class SakaDbContext : DbContext
             b.Property(x => x.Subtotal).HasPrecision(18, 4);
             b.Property(x => x.TaxAmount).HasPrecision(18, 4);
             b.Property(x => x.GrandTotal).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<InvoiceLine>(b =>
+        {
+            b.ToTable("invoice_lines", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.InvoiceId);
+            b.HasOne<Invoice>().WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+            foreach (var n in new[] { nameof(InvoiceLine.Qty), nameof(InvoiceLine.UnitPrice), nameof(InvoiceLine.TaxRate), nameof(InvoiceLine.Subtotal) })
+                b.Property(n).HasPrecision(18, 4);
         });
 
         // SQLite tidak mendukung ORDER BY DateTimeOffset secara native tanpa converter

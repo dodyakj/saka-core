@@ -71,10 +71,10 @@ public sealed class DeliveryPostingService
             {
                 so.Status = "DELIVERED";
                 var invNumber = $"INV/{so.OrderDate:yyyy/MM}/{so.OrderNumber.Split('/').Last()}";
-                bool invoiceExists = await _db.Invoices.AnyAsync(i => i.CompanyId == companyId && i.InvoiceNumber == invNumber, ct);
+                bool invoiceExists = await _db.Invoices.AnyAsync(i => i.CompanyId == companyId && (i.InvoiceNumber == invNumber || i.SourceDocument == so.OrderNumber), ct);
                 if (!invoiceExists)
                 {
-                    _db.Invoices.Add(new Invoice
+                    var autoInv = new Invoice
                     {
                         CompanyId = so.CompanyId,
                         BranchId = so.BranchId,
@@ -87,8 +87,11 @@ public sealed class DeliveryPostingService
                         TaxAmount = so.TaxAmount,
                         GrandTotal = so.GrandTotal,
                         Status = "POSTED",
-                        JournalEntryId = journal.Lines.Count > 0 ? journal.Id : null
-                    });
+                        JournalEntryId = journal.Lines.Count > 0 ? journal.Id : null,
+                        SourceDocument = so.OrderNumber
+                    };
+                    _db.Invoices.Add(autoInv);
+                    await InvoiceLineService.AddLinesAsync(_db, autoInv, ct);
                 }
             }
 
@@ -179,10 +182,10 @@ public sealed class ReceiptPostingService
             {
                 po.Status = "RECEIVED";
                 var billNumber = $"BILL/{po.OrderDate:yyyy/MM}/{po.OrderNumber.Split('/').Last()}";
-                bool billExists = await _db.Invoices.AnyAsync(i => i.CompanyId == companyId && i.InvoiceNumber == billNumber, ct);
+                bool billExists = await _db.Invoices.AnyAsync(i => i.CompanyId == companyId && (i.InvoiceNumber == billNumber || i.SourceDocument == po.OrderNumber), ct);
                 if (!billExists)
                 {
-                    _db.Invoices.Add(new Invoice
+                    var autoInv = new Invoice
                     {
                         CompanyId = po.CompanyId,
                         BranchId = po.BranchId,
@@ -195,8 +198,11 @@ public sealed class ReceiptPostingService
                         TaxAmount = po.TaxAmount,
                         GrandTotal = po.GrandTotal,
                         Status = "POSTED",
-                        JournalEntryId = journal.Lines.Count > 0 ? journal.Id : null
-                    });
+                        JournalEntryId = journal.Lines.Count > 0 ? journal.Id : null,
+                        SourceDocument = po.OrderNumber
+                    };
+                    _db.Invoices.Add(autoInv);
+                    await InvoiceLineService.AddLinesAsync(_db, autoInv, ct);
                 }
             }
 
