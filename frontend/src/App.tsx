@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { loadAppSettings } from './appSettings';
 import {
   Badge,
   Button,
@@ -335,6 +336,7 @@ export function App() {
       const coRes = await safeGet<{ companies: CompanyDto[] } | null>('/api/identity/companies', null);
       const current = coRes?.companies.find((c) => c.id === session?.user.companyId) ?? coRes?.companies[0];
       setPrintCompany(current ? printCompanyFrom(current) : null);
+      void loadAppSettings(session!.accessToken);
       void loadBranding();
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';

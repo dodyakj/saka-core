@@ -32,7 +32,11 @@ import {
   CloudServerOutlined,
   SettingOutlined,
   BankOutlined,
-  ArrowRightOutlined
+  ArrowRightOutlined,
+  ShoppingOutlined,
+  ShoppingCartOutlined,
+  InboxOutlined,
+  FileTextOutlined
 } from '@ant-design/icons';
 import { CompanyForm } from './CompanyForm';
 import { BrandingSettings } from './BrandingSettings';
@@ -41,6 +45,7 @@ import { apiFetch } from '../api';
 import { AccessGroupDto, AdminOverviewDto, DebugLevel, ModelAccessRuleDto, SecurityPolicyDto } from '../types';
 import { DatabaseManagerView } from './DatabaseManagerView';
 import { SakaFieldLabel } from './SakaFormKit';
+import { AppSettingsPanel } from './AppSettingsPanel';
 
 interface Props {
   token: string;
@@ -419,6 +424,22 @@ export const SettingsAdminView: React.FC<Props> = ({
               </div>
             )
           },
+          ...(
+            [
+              ['sales', 'Sales', <ShoppingOutlined key="i" />],
+              ['purchase', 'Purchase', <ShoppingCartOutlined key="i" />],
+              ['inventory', 'Inventory', <InboxOutlined key="i" />],
+              ['invoicing', 'Invoicing', <FileTextOutlined key="i" />]
+            ] as const
+          ).map(([key, title, icon]) => ({
+            key,
+            label: (
+              <Space>
+                {icon} {title}
+              </Space>
+            ),
+            children: <AppSettingsPanel token={token} app={key} onMessage={onMessage} />
+          })),
           {
             key: 'companies',
             label: (

@@ -208,7 +208,7 @@ public sealed class CommercialModule : ISakaModule
                 });
             }
 
-            decimal tax = Math.Round(subtotal * 0.11m, 4);
+            decimal tax = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.SaleTax, ct) / 100m, 4);
             var order = new SalesOrder
             {
                 Id = orderId,
@@ -264,7 +264,7 @@ public sealed class CommercialModule : ISakaModule
             }
 
             order.Subtotal = subtotal;
-            order.TaxAmount = Math.Round(subtotal * 0.11m, 4);
+            order.TaxAmount = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.SaleTax, ct) / 100m, 4);
             order.GrandTotal = order.Subtotal + order.TaxAmount;
             await db.SaveChangesAsync(ct);
             return Results.Ok(order);
@@ -499,7 +499,7 @@ public sealed class CommercialModule : ISakaModule
                 });
             }
 
-            decimal tax = Math.Round(subtotal * 0.11m, 4);
+            decimal tax = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.PurchaseTax, ct) / 100m, 4);
             var order = new PurchaseOrder
             {
                 Id = orderId,
@@ -555,7 +555,7 @@ public sealed class CommercialModule : ISakaModule
             }
 
             order.Subtotal = subtotal;
-            order.TaxAmount = Math.Round(subtotal * 0.11m, 4);
+            order.TaxAmount = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.PurchaseTax, ct) / 100m, 4);
             order.GrandTotal = order.Subtotal + order.TaxAmount;
             await db.SaveChangesAsync(ct);
             return Results.Ok(order);

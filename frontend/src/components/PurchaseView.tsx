@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appSettingNumber } from '../appSettings';
 import { openReport } from '../reports';
 import {
   Button,
@@ -421,7 +422,8 @@ export const PurchaseView: React.FC<Props> = ({
   };
 
   const liveSubtotal = gridLines.reduce((acc, l) => acc + (Number(l.qty) || 0) * (Number(l.unitAmount) || 0), 0);
-  const liveTax = Math.round(liveSubtotal * 0.11);
+  const purchaseTax = appSettingNumber('purchase.tax_rate');
+  const liveTax = Math.round((liveSubtotal * purchaseTax) / 100);
   const liveGrandTotal = liveSubtotal + liveTax;
   const activeStatus = selected?.status ?? 'DRAFT';
   const partnerName = partners.find((p) => p.id === partnerId)?.name ?? selected?.partnerName ?? '-';
@@ -601,7 +603,7 @@ export const PurchaseView: React.FC<Props> = ({
                     );
                   })}
                   <div className="border-t pt-2 flex justify-between font-bold">
-                    <span>GRAND TOTAL (incl. 11% PPN)</span>
+                    <span>GRAND TOTAL (incl. {purchaseTax}% PPN)</span>
                     <span>Rp {formatIDR(liveGrandTotal)}</span>
                   </div>
                 </div>
@@ -984,7 +986,7 @@ export const PurchaseView: React.FC<Props> = ({
                     <span>Rp {formatIDR(liveSubtotal)}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <SakaFieldLabel label="PPN Masukan (11%):" model="purchase.order" field="amount_tax" type="monetary" dbTable="commercial.purchase_orders" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
+                    <SakaFieldLabel label={`PPN Masukan (${purchaseTax}%):`} model="purchase.order" field="amount_tax" type="monetary" dbTable="commercial.purchase_orders" dbColumn="tax_amount" readonly debugLevel={debugLevel} />
                     <span>Rp {formatIDR(liveTax)}</span>
                   </div>
                   <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">

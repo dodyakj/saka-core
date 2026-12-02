@@ -118,7 +118,9 @@ public sealed class AccountingModule : ISakaModule
                 InvoiceType = type,
                 InvoiceNumber = invoiceNumber,
                 InvoiceDate = req.InvoiceDate,
-                DueDate = req.DueDate < req.InvoiceDate ? req.InvoiceDate.AddDays(30) : req.DueDate,
+                DueDate = req.DueDate < req.InvoiceDate
+                    ? req.InvoiceDate.AddDays((int)await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, type.StartsWith("OUT") ? CompanySettings.CustomerTerms : CompanySettings.VendorTerms, ct))
+                    : req.DueDate,
                 Subtotal = subtotal,
                 TaxAmount = tax,
                 GrandTotal = subtotal + tax,

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { loadAppSettings } from '../appSettings';
 import { apiFetch } from '../api';
 import { printCompanyFrom, setPrintCompany } from '../printReport';
 import { REPORTS, parseReportPath, resolveRefs, sessionToken } from '../reports';
@@ -24,6 +25,7 @@ export const ReportViewer: React.FC = () => {
         const user = JSON.parse(localStorage.getItem('saka_session') ?? 'null')?.user;
         const current = co?.companies.find((c) => c.id === user?.companyId) ?? co?.companies[0];
         setPrintCompany(current ? printCompanyFrom(current) : null);
+        await loadAppSettings(token);
         const ids = await resolveRefs(token, def.model, route.refs);
         const docs = await def.load(token, ids);
         if (docs.length === 0) return setError('Dokumen tidak ditemukan atau Anda tidak punya akses.');

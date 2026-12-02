@@ -75,12 +75,13 @@ public sealed class InvoicingService(SakaDbContext db)
             foreach (var l in d.Items) moved[(poOfReceipt[d.ReturnOfId!.Value], l.ItemId)] = moved.GetValueOrDefault((poOfReceipt[d.ReturnOfId!.Value], l.ItemId)) - Done(l.QtyDone, l.Qty);
 
         var (invoiced, invoiceIds) = await InvoicedAsync(companyId, ids, isSale: false, ct);
+        bool billOrdered = await CompanySettings.GetAsync(db, companyId, CompanySettings.BillControl, ct) == "ordered";
         var result = new Dictionary<Guid, OrderInvoiceStatus>();
         foreach (var o in orders)
         {
             // bills follow received quantities for stocked products (purchase control policy)
             var lines = Allocate(o.Id, o.Lines.Select(l => (l.Id, l.ItemId, l.Qty)).ToList(), items, moved, invoiced,
-                confirmed: o.Status is "CONFIRMED" or "RECEIVED", purchase: true);
+                confirmed: o.Status is "CONFIRMED" or "RECEIVED", purchase: true, billOrdered: billOrdered);
             result[o.Id] = new OrderInvoiceStatus(o.Id, StatusOf(o.Status is "CONFIRMED" or "RECEIVED", lines), lines, invoiceIds.GetValueOrDefault(o.Id) ?? []);
         }
         return result;
@@ -94,7 +95,7 @@ public sealed class InvoicingService(SakaDbContext db)
 
     /// <summary>Spreads delivered qty per product over the order lines (in order) and computes to-invoice.</summary>
     private static List<OrderLineStatus> Allocate(Guid orderId, List<(Guid Id, Guid ItemId, decimal Qty)> lines, Dictionary<Guid, Item> items,
-        Dictionary<(Guid, Guid), decimal> moved, Dictionary<Guid, decimal> invoiced, bool confirmed, bool purchase = false)
+        Dictionary<(Guid, Guid), decimal> moved, Dictionary<Guid, decimal> invoiced, bool confirmed, bool purchase = false, bool billOrdered = false)
     {
         var left = new Dictionary<Guid, decimal>();
         var result = new List<OrderLineStatus>();
@@ -112,7 +113,7 @@ public sealed class InvoicingService(SakaDbContext db)
                 delivered = lastOfItem ? left[itemId] : Math.Min(qty, Math.Max(0, left[itemId]));
                 left[itemId] -= delivered;
             }
-            var policy = purchase ? (service ? "order" : "delivery") : (item?.InvoicePolicy ?? "order");
+            var policy = purchase ? (service || billOrdered ? "order" : "delivery") : (item?.InvoicePolicy ?? "order");
             var basis = policy == "delivery" ? delivered : qty;
             var inv = invoiced.GetValueOrDefault(id);
             result.Add(new OrderLineStatus(id, itemId, policy, qty, delivered, inv, confirmed ? basis - inv : 0));
@@ -189,7 +190,7 @@ public sealed class InvoicingService(SakaDbContext db)
         var inv = new Invoice
         {
             CompanyId = companyId, BranchId = branchId, PartnerId = partnerId, InvoiceType = type, InvoiceDate = Today,
-            DueDate = Today.AddDays(customer ? 30 : 14), Status = "DRAFT", SourceDocument = origin, SalesOrderId = soId, PurchaseOrderId = poId,
+            DueDate = Today.AddDays((int)await CompanySettings.GetDecimalAsync(db, companyId, customer ? CompanySettings.CustomerTerms : CompanySettings.VendorTerms, ct)), Status = "DRAFT", SourceDocument = origin, SalesOrderId = soId, PurchaseOrderId = poId,
             InvoiceNumber = await NextNumberAsync(companyId, type, Today, ct)
         };
         var seq = 10;

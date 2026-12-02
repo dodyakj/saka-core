@@ -73,7 +73,8 @@ public sealed class InventoryModule : ISakaModule
                 StandardCost = req.StandardCost,
                 SalesPrice = req.SalesPrice,
                 InventoryAccountId = invAcc.Id,
-                CogsAccountId = cogsAcc.Id
+                CogsAccountId = cogsAcc.Id,
+                InvoicePolicy = await CompanySettings.GetAsync(db, tenant.CompanyId, CompanySettings.DefaultInvoicePolicy, ct)
             };
             db.Items.Add(item);
 

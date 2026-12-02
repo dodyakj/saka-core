@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appSettingNumber } from '../appSettings';
 import { openReport } from '../reports';
 import {
   Button,
@@ -424,7 +425,8 @@ export const SalesView: React.FC<Props> = ({
   };
 
   const liveSubtotal = gridLines.reduce((acc, l) => acc + (Number(l.qty) || 0) * (Number(l.unitAmount) || 0), 0);
-  const liveTax = Math.round(liveSubtotal * 0.11);
+  const saleTax = appSettingNumber('sale.tax_rate');
+  const liveTax = Math.round((liveSubtotal * saleTax) / 100);
   const liveGrandTotal = liveSubtotal + liveTax;
   const activeStatus = selected?.status ?? 'DRAFT';
 
@@ -1018,7 +1020,7 @@ export const SalesView: React.FC<Props> = ({
                           </div>
                           <div className="flex justify-between items-center">
                             <SakaFieldLabel
-                              label="PPN (11%):"
+                              label={`PPN (${saleTax}%):`}
                               model="sale.order"
                               field="amount_tax"
                               type="monetary"

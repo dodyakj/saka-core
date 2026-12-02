@@ -66,6 +66,9 @@ public sealed class TransferService(SakaDbContext db, DeliveryPostingService del
     /// </summary>
     public async Task<Guid?> ValidateAsync(Guid companyId, string kind, Guid id, bool? createBackorder, Guid userId, CancellationToken ct)
     {
+        // Settings → Inventory → Backorders: always / never decide without asking
+        if (createBackorder is null)
+            createBackorder = await CompanySettings.GetAsync(db, companyId, CompanySettings.Backorder, ct) switch { "always" => true, "never" => false, _ => null };
         return kind switch
         {
             TransferKind.Out => await ValidateOutAsync(companyId, id, createBackorder, userId, ct),

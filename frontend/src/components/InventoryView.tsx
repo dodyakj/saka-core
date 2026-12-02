@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appSettingNumber } from '../appSettings';
 import {
   Button,
   Form,
@@ -391,7 +392,7 @@ const ProductsStockView: React.FC<Props> = ({
             { key: 'consumable', label: 'Consumable', group: 'type', predicate: (b) => b.itemType === 'CONSUMABLE' },
             { key: 'service', label: 'Service', group: 'type', predicate: (b) => b.itemType === 'SERVICE' },
             { key: 'in_stock', label: 'In Stock', group: 'stock', predicate: (b) => b.qtyOnHand > 0 },
-            { key: 'low_stock', label: 'Stok menipis (≤ 10)', group: 'stock', predicate: (b) => b.qtyOnHand > 0 && b.qtyOnHand <= 10 },
+            { key: 'low_stock', label: `Stok menipis (≤ ${appSettingNumber('stock.low_stock_threshold')})`, group: 'stock', predicate: (b) => b.qtyOnHand > 0 && b.qtyOnHand <= appSettingNumber('stock.low_stock_threshold') },
             { key: 'no_stock', label: 'Out of Stock', group: 'stock', predicate: (b) => b.qtyOnHand <= 0 }
           ]}
           groupBys={[
@@ -403,7 +404,7 @@ const ProductsStockView: React.FC<Props> = ({
             { key: 'sku', title: 'SKU', value: (b) => b.sku, render: (b) => <span className="font-mono font-bold text-[#00A1FF]">{b.sku}</span> },
             { key: 'name', title: 'Product Name', value: (b) => b.itemName, render: (b) => <span className="font-medium">{b.itemName}</span> },
             { key: 'warehouse', title: 'Warehouse', value: (b) => b.warehouseName },
-            { key: 'onhand', title: 'On Hand', align: 'right', sum: true, value: (b) => b.qtyOnHand, render: (b) => <span className={`font-mono font-bold ${b.qtyOnHand <= 10 ? 'text-amber-500' : 'text-[#00A994]'}`}>{b.qtyOnHand} {b.uom}</span> },
+            { key: 'onhand', title: 'On Hand', align: 'right', sum: true, value: (b) => b.qtyOnHand, render: (b) => <span className={`font-mono font-bold ${b.qtyOnHand <= appSettingNumber('stock.low_stock_threshold') ? 'text-amber-500' : 'text-[#00A994]'}`}>{b.qtyOnHand} {b.uom}</span> },
             { key: 'reserved', title: 'Reserved', align: 'right', optional: 'hide', value: (b) => b.qtyReserved },
             { key: 'avg', title: 'Avg Cost', align: 'right', value: (b) => b.averageCost, render: (b) => <span className="font-mono">Rp {formatIDR(b.averageCost)}</span> },
             { key: 'price', title: 'Sales Price', align: 'right', value: (b) => b.salesPrice, render: (b) => <span className="font-mono">Rp {formatIDR(b.salesPrice)}</span> },
@@ -431,7 +432,7 @@ const ProductsStockView: React.FC<Props> = ({
                 <div className="font-semibold text-[13px] truncate">{b.itemName}</div>
                 <div className="text-[11px] text-[#5A6A85] font-mono">[{b.sku}]</div>
                 <div className="text-[12px]">Rp {formatIDR(b.salesPrice)}</div>
-                <div className={`text-[11px] font-semibold ${b.qtyOnHand <= 10 ? 'text-amber-500' : 'text-[#00A994]'}`}>
+                <div className={`text-[11px] font-semibold ${b.qtyOnHand <= appSettingNumber('stock.low_stock_threshold') ? 'text-amber-500' : 'text-[#00A994]'}`}>
                   On hand: {b.qtyOnHand} {b.uom}
                 </div>
               </div>

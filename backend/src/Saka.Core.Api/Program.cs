@@ -319,6 +319,29 @@ public sealed class Program
             });
         });
 
+        // App settings per company (Sales, Purchase, Inventory, Invoicing)
+        app.MapGet("/api/settings/apps", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var values = await CompanySettings.GetAllAsync(db, tenant.CompanyId, ct);
+            return Results.Ok(new
+            {
+                values,
+                canEdit = tenant.HasPermission("apps.manage"),
+                settings = CompanySettings.All.Select(d => new
+                {
+                    d.Key, d.App, d.Section, d.Label, d.Help, d.Type, d.Default, d.Min, d.Max,
+                    options = d.Options?.Select(o => new { value = o.Value, label = o.Label })
+                })
+            });
+        }).RequireAuthorization();
+
+        app.MapPut("/api/settings/apps", async (Dictionary<string, string?> values, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            if (!tenant.HasPermission("apps.manage")) return Results.Forbid();
+            var error = await CompanySettings.SaveAsync(db, tenant.CompanyId, values, ct);
+            return error is null ? Results.Ok(await CompanySettings.GetAllAsync(db, tenant.CompanyId, ct)) : Results.BadRequest(new { error });
+        }).RequireAuthorization();
+
         app.MapPut("/api/branding", async (BrandingRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var isAdmin = tenant.Role is "SUPERADMIN" or "ADMIN";

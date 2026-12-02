@@ -1,5 +1,6 @@
 import { ChartOfAccount, InvoiceDto, JournalEntryDto, PurchaseOrderDto, SalesOrderDto } from './types';
 import { fmtDate, fmtIDR, PrintDoc } from './printReport';
+import { appSetting } from './appSettings';
 import type { TransferDetail, TransferKind } from './components/TransfersView';
 
 const SO_STATE: Record<string, string> = { DRAFT: 'Quotation', SENT: 'Quotation Sent', CONFIRMED: 'Sales Order', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' };
@@ -30,7 +31,10 @@ export const salesOrderDoc = (o: SalesOrderDto): PrintDoc => ({
     ['PPN', fmtIDR(o.taxAmount)],
     ['Total', fmtIDR(o.grandTotal), true]
   ],
-  notes: o.status === 'DRAFT' || o.status === 'SENT' ? 'Penawaran ini berlaku 30 hari sejak tanggal diterbitkan.' : undefined,
+  notes:
+    [o.status === 'DRAFT' || o.status === 'SENT' ? `Penawaran ini berlaku ${appSetting('sale.quotation_validity_days')} hari sejak tanggal diterbitkan.` : '', appSetting('sale.terms')]
+      .filter(Boolean)
+      .join('\n\n') || undefined,
   signatures: ['Disiapkan oleh', 'Disetujui oleh', 'Customer']
 });
 
@@ -98,7 +102,12 @@ export const invoiceDoc = (i: InvoiceDto): PrintDoc => {
       ...((i.creditNotes ?? []).filter((c) => (c.applied ?? 0) > 0).map((c) => [`Reversed by ${c.invoiceNumber}`, fmtIDR(c.applied ?? 0)]) as [string, string][]),
       ['Amount Due', fmtIDR(i.status === 'DRAFT' ? i.grandTotal : (i.amountResidual ?? (i.status === 'PAID' ? 0 : i.grandTotal)))]
     ],
-    notes: vendor || refund ? undefined : `Mohon lakukan pembayaran sebelum ${fmtDate(i.dueDate)} dengan mencantumkan nomor ${i.invoiceNumber} sebagai referensi.`,
+    notes:
+      vendor || refund
+        ? undefined
+        : [`Mohon lakukan pembayaran sebelum ${fmtDate(i.dueDate)} dengan mencantumkan nomor ${i.invoiceNumber} sebagai referensi.`, appSetting('account.invoice_terms')]
+            .filter(Boolean)
+            .join('\n\n'),
     signatures: vendor || refund ? undefined : ['Hormat kami']
   };
 };
