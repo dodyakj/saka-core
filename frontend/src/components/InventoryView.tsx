@@ -12,7 +12,8 @@ import {
 } from 'antd';
 import { DeleteOutlined, HistoryOutlined, InboxOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { ProductTabs } from './ProductTabs';
-import { PendingRecord } from '../openRecord';
+import { PendingRecord, useActiveRecord } from '../openRecord';
+import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, StockBalanceRow, StockLedgerRow, Warehouse } from '../types';
 import { SakaListView } from './SakaViewEngine';
@@ -74,13 +75,14 @@ export const InventoryView: React.FC<Props> = ({
     [balances, selectedItemId]
   );
   const inFormView = tab === 'balances' && (isCreatingNew || selectedBalance !== null);
+  useActiveRecord(inFormView ? selectedBalance ? { model: 'product.product', id: selectedBalance.itemId, label: selectedBalance.sku, listLabel: 'Products' } : null : null);
 
   // internal link from another document (e.g. Product on a sales order line)
   useEffect(() => {
     if (!openRecord || openRecord.model !== 'product.product') return;
     setTab('balances');
     setIsCreatingNew(false);
-    setSelectedItemId(openRecord.id);
+    setSelectedItemId(openRecord.id || null);
     setDirtyVersion(0);
   }, [openRecord]);
 
@@ -316,13 +318,11 @@ export const InventoryView: React.FC<Props> = ({
               New Product
             </Button>
           ) : (
-            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
-              Products
-            </Button>
+            <RecordBreadcrumbs rootLabel={'Products'} onRoot={() => void handleBackToList()} current={selectedBalance?.sku ?? 'New Product'} />
           )}
-          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
-            {inFormView ? `/ ${selectedBalance?.sku ?? 'New Product'}` : 'Inventory & Stock Ledger'}
-          </span>
+          {!inFormView && (
+            <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">{'Inventory & Stock Ledger'}</span>
+          )}
           {inFormView && (
             <SakaAutosaveControls
               status={saveStatus}

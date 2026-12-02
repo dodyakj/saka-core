@@ -11,7 +11,8 @@ import {
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Partner } from '../types';
-import { PendingRecord } from '../openRecord';
+import { PendingRecord, useActiveRecord } from '../openRecord';
+import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { SakaListView } from './SakaViewEngine';
 import {
   AutosaveStatus,
@@ -36,7 +37,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
   useEffect(() => {
     if (!openRecordReq) return;
     setIsCreatingNew(false);
-    setSelectedId(openRecordReq.id);
+    setSelectedId(openRecordReq.id || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRecordReq?.nonce]);
 
@@ -62,6 +63,7 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
     [partners, selectedId]
   );
   const inFormView = isCreatingNew || selected !== null;
+  useActiveRecord(inFormView ? selected ? { model: 'res.partner', id: selected.id, label: selected.name, listLabel: 'Contacts' } : null : null);
 
   useEffect(() => {
     if (isCreatingNew) return;
@@ -348,13 +350,11 @@ export const PartnersView: React.FC<Props> = ({ token, openRecord: openRecordReq
               New Contact
             </Button>
           ) : (
-            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
-              Contacts
-            </Button>
+            <RecordBreadcrumbs rootLabel={'Contacts'} onRoot={() => void handleBackToList()} current={selected?.name ?? 'New Contact'} />
           )}
-          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
-            {inFormView ? `/ ${selected?.name ?? 'New Contact'}` : 'CRM & Contacts (Customers / Vendors)'}
-          </span>
+          {!inFormView && (
+            <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">{'CRM & Contacts (Customers / Vendors)'}</span>
+          )}
           {inFormView && (
             <SakaAutosaveControls
               status={saveStatus}

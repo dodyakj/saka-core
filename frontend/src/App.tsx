@@ -130,7 +130,7 @@ export function App() {
     const onOpen = (e: Event) => {
       const { model, id } = (e as CustomEvent<OpenRecordDetail>).detail ?? {};
       const app = model ? MODEL_APP[model] : undefined;
-      if (!app || !id) return;
+      if (!app || id === undefined) return; // id '' = back to the list
       if (model === 'sale.order') setSalesTab('orders');
       if (model === 'account.move') {
         const inv = invoicesRef.current.find((i) => i.id === id);

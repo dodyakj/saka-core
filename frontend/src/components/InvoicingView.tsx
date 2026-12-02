@@ -23,7 +23,8 @@ import { AttachmentsButton } from './AttachmentsButton';
 import { invoiceDoc, journalDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, JournalEntryDto, Partner } from '../types';
-import { PendingRecord } from '../openRecord';
+import { PendingRecord, useActiveRecord } from '../openRecord';
+import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { Many2OneField, ReferenceLink } from './Many2OneLink';
 import { modelFromReference } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
@@ -72,7 +73,7 @@ export const InvoicingView: React.FC<Props> = ({
   useEffect(() => {
     if (!openRecordReq) return;
     setIsCreatingNew(false);
-    setSelectedId(openRecordReq.id);
+    setSelectedId(openRecordReq.id || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRecordReq?.nonce]);
   const [busy, setBusy] = useState(false);
@@ -98,6 +99,7 @@ export const InvoicingView: React.FC<Props> = ({
     [invoices, selectedId]
   );
   const inFormView = (subTab === 'customer' || subTab === 'vendor') && (isCreatingNew || selectedInvoice !== null);
+  useActiveRecord(inFormView ? selectedInvoice ? { model: 'account.move', id: selectedInvoice.id, label: selectedInvoice.invoiceNumber, listLabel: selectedInvoice.invoiceType === 'IN_INVOICE' ? 'Vendor Bills' : 'Customer Invoices' } : null : null);
   const isEditable = isCreatingNew || selectedInvoice?.status === 'DRAFT';
 
   const makeSnapshot = useCallback(
@@ -395,13 +397,11 @@ export const InvoicingView: React.FC<Props> = ({
               New {subTab === 'vendor' ? 'Vendor Bill' : 'Invoice'}
             </Button>
           ) : (
-            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
-              {subTab === 'vendor' ? 'Vendor Bills' : 'Customer Invoices'}
-            </Button>
+            <RecordBreadcrumbs rootLabel={subTab === 'vendor' ? 'Vendor Bills' : 'Customer Invoices'} onRoot={() => void handleBackToList()} current={selectedInvoice?.invoiceNumber ?? 'New Draft'} />
           )}
-          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
-            {inFormView ? `/ ${selectedInvoice?.invoiceNumber ?? 'New Draft'}` : 'Invoicing (SAKA Core — Free)'}
-          </span>
+          {!inFormView && (
+            <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">{'Invoicing (SAKA Core — Free)'}</span>
+          )}
           {inFormView && (
             <SakaAutosaveControls
               status={saveStatus}

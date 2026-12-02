@@ -24,7 +24,8 @@ import { AttachmentsButton } from './AttachmentsButton';
 import { salesOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, SalesOrderDto, Warehouse } from '../types';
-import { PendingRecord } from '../openRecord';
+import { PendingRecord, useActiveRecord } from '../openRecord';
+import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { Many2OneField, Many2OneValue } from './Many2OneLink';
 import { openRecord as goToRecord } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
@@ -87,7 +88,7 @@ export const SalesView: React.FC<Props> = ({
   useEffect(() => {
     if (!openRecordReq) return;
     setIsCreatingNew(false);
-    setSelectedId(openRecordReq.id);
+    setSelectedId(openRecordReq.id || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRecordReq?.nonce]);
   const [busy, setBusy] = useState(false);
@@ -110,6 +111,7 @@ export const SalesView: React.FC<Props> = ({
     [orders, selectedId]
   );
   const inFormView = isCreatingNew || selected !== null;
+  useActiveRecord(inFormView ? selected ? { model: 'sale.order', id: selected.id, label: selected.orderNumber, listLabel: 'Quotations' } : null : null);
   const isEditable = isCreatingNew || selected?.status === 'DRAFT';
 
   const makePayloadSnapshot = useCallback(
@@ -546,17 +548,13 @@ export const SalesView: React.FC<Props> = ({
               New
             </Button>
           ) : (
-            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
-              Quotations
-            </Button>
+            <RecordBreadcrumbs rootLabel={'Quotations'} onRoot={() => void handleBackToList()} current={selected?.orderNumber ?? 'New Quotation'} />
           )}
-          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
-            {inFormView
-              ? `/ ${selected?.orderNumber ?? 'New Quotation'}`
-              : subTab === 'to-invoice'
+          {!inFormView && (
+            <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">{subTab === 'to-invoice'
               ? 'Orders to Invoice'
-              : 'Quotations & Sales Orders'}
-          </span>
+              : 'Quotations & Sales Orders'}</span>
+          )}
           {inFormView && (
             <SakaAutosaveControls
               status={saveStatus}

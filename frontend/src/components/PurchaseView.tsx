@@ -24,7 +24,8 @@ import { AttachmentsButton } from './AttachmentsButton';
 import { purchaseOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
-import { PendingRecord } from '../openRecord';
+import { PendingRecord, useActiveRecord } from '../openRecord';
+import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { Many2OneField, Many2OneValue } from './Many2OneLink';
 import { SakaListView } from './SakaViewEngine';
 import {
@@ -80,7 +81,7 @@ export const PurchaseView: React.FC<Props> = ({
   useEffect(() => {
     if (!openRecordReq) return;
     setIsCreatingNew(false);
-    setSelectedId(openRecordReq.id);
+    setSelectedId(openRecordReq.id || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRecordReq?.nonce]);
   const [splitView, setSplitView] = useState(false);
@@ -104,6 +105,7 @@ export const PurchaseView: React.FC<Props> = ({
     [orders, selectedId]
   );
   const inFormView = isCreatingNew || selected !== null;
+  useActiveRecord(inFormView ? selected ? { model: 'purchase.order', id: selected.id, label: selected.orderNumber, listLabel: 'Requests for Quotation' } : null : null);
   const isEditable = isCreatingNew || selected?.status === 'DRAFT';
 
   const makePayloadSnapshot = useCallback(
@@ -507,13 +509,11 @@ export const PurchaseView: React.FC<Props> = ({
               New RFQ
             </Button>
           ) : (
-            <Button size="small" shape="round" onClick={() => void handleBackToList()}>
-              Requests for Quotation
-            </Button>
+            <RecordBreadcrumbs rootLabel={'Requests for Quotation'} onRoot={() => void handleBackToList()} current={selected?.orderNumber ?? 'New RFQ'} />
           )}
-          <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">
-            {inFormView ? `/ ${selected?.orderNumber ?? 'New RFQ'}` : 'Requests for Quotation & Purchase Orders'}
-          </span>
+          {!inFormView && (
+            <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">{'Requests for Quotation & Purchase Orders'}</span>
+          )}
           {inFormView && (
             <SakaAutosaveControls
               status={saveStatus}
