@@ -108,7 +108,10 @@ export const MODEL_APP: Record<string, string> = {
   'sale.order': 'sales',
   'purchase.order': 'purchase',
   'account.move': 'invoicing',
-  'product.product': 'inventory'
+  'product.product': 'inventory',
+  'stock.picking.out': 'inventory',
+  'stock.picking.in': 'inventory',
+  'stock.picking.internal': 'inventory'
 };
 
 export const canOpenModel = (model: string) => model in MODEL_APP;
@@ -119,5 +122,8 @@ export const modelFromReference = (ref?: string | null): string | null => {
   if (/^SO\//i.test(ref)) return 'sale.order';
   if (/^PO\//i.test(ref)) return 'purchase.order';
   if (/^(INV|BILL|RINV|RBILL)\//i.test(ref)) return 'account.move';
+  if (/^DO\//i.test(ref)) return 'stock.picking.out';
+  if (/^GR\//i.test(ref)) return 'stock.picking.in';
+  if (/^INT\//i.test(ref)) return 'stock.picking.internal';
   return null;
 };

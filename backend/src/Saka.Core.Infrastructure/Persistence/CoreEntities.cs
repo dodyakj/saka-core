@@ -322,7 +322,7 @@ public sealed class StockLedger
         ReferenceType = "DELIVERY_ORDER",
         ReferenceNo = delivery.Number,
         QtyIn = 0,
-        QtyOut = line.Qty,
+        QtyOut = line.QtyDone > 0 ? line.QtyDone : line.Qty,
         UnitCost = unitCost,
         BalanceQty = balanceAfter
     };
@@ -335,7 +335,7 @@ public sealed class StockLedger
         TransactionDate = DateTimeOffset.UtcNow,
         ReferenceType = "GOODS_RECEIPT",
         ReferenceNo = receipt.Number,
-        QtyIn = line.Qty,
+        QtyIn = line.QtyDone > 0 ? line.QtyDone : line.Qty,
         QtyOut = 0,
         UnitCost = line.UnitCost,
         BalanceQty = balanceAfter
@@ -478,19 +478,37 @@ public sealed class SalesOrderLine
     public decimal Subtotal { get; set; }
 }
 
-[SakaModel("stock.picking.out", "Delivery Order", RecName = nameof(Number), ReadPermission = "sales.order.read")]
-public sealed class DeliveryOrder
+[SakaModel("stock.picking.out", "Delivery Order", RecName = nameof(Number), Order = "DeliveryDate desc", ReadPermission = "sales.order.read")]
+public sealed class DeliveryOrder : IHasRecId
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
     public Guid CompanyId { get; set; }
     public Guid BranchId { get; set; }
-    [Many2One("stock.warehouse", "Warehouse")]
+    [Many2One("stock.warehouse", "Source Location", Tracking = true)]
     public Guid WarehouseId { get; set; }
     [Many2One("sale.order", "Source Order")]
     public Guid SalesOrderId { get; set; }
+    [Many2One("res.partner", "Delivery Address")]
+    public Guid? PartnerId { get; set; }
+    [Char("Reference", Readonly = true)]
     public string Number { get; set; } = string.Empty;
+    [Char("Source Document")]
+    public string? Origin { get; set; }
+    [Date("Scheduled Date", Tracking = true)]
     public DateOnly DeliveryDate { get; set; }
-    public string Status { get; set; } = "DRAFT"; // DRAFT, POSTED
+    [Selection("Status", "DRAFT:Ready", "POSTED:Done", "CANCELLED:Cancelled", Tracking = true)]
+    public string Status { get; set; } = "DRAFT"; // DRAFT (waiting/ready), POSTED (done), CANCELLED
+    public DateTimeOffset? DoneAt { get; set; }
+    /// <summary>Set on a backorder: the transfer it was split from.</summary>
+    [Many2One("stock.picking.out", "Back Order of")]
+    public Guid? BackorderOfId { get; set; }
+    /// <summary>Set on a vendor return: the receipt being returned.</summary>
+    [Many2One("stock.picking.in", "Return of")]
+    public Guid? ReturnOfId { get; set; }
+    [Text("Note")]
+    public string? Notes { get; set; }
     public Guid? JournalEntryId { get; set; }
     public List<DeliveryOrderLine> Items { get; set; } = [];
 }
@@ -501,7 +519,10 @@ public sealed class DeliveryOrderLine
     public Guid DeliveryOrderId { get; set; }
     public Guid ItemId { get; set; }
     public string ItemName { get; set; } = string.Empty;
+    /// <summary>Demand.</summary>
     public decimal Qty { get; set; }
+    /// <summary>Quantity actually picked (0 = not set yet).</summary>
+    public decimal QtyDone { get; set; }
     public Guid InventoryAccountId { get; set; }
     public Guid CogsAccountId { get; set; }
 }
@@ -549,18 +570,36 @@ public sealed class PurchaseOrderLine
     public decimal Subtotal { get; set; }
 }
 
-[SakaModel("stock.picking.in", "Receipt", RecName = nameof(Number), ReadPermission = "purchase.order.read")]
-public sealed class GoodsReceipt
+[SakaModel("stock.picking.in", "Receipt", RecName = nameof(Number), Order = "ReceiptDate desc", ReadPermission = "purchase.order.read")]
+public sealed class GoodsReceipt : IHasRecId
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
     public Guid CompanyId { get; set; }
     public Guid BranchId { get; set; }
+    [Many2One("stock.warehouse", "Destination Location", Tracking = true)]
     public Guid WarehouseId { get; set; }
     [Many2One("purchase.order", "Source Order")]
     public Guid PurchaseOrderId { get; set; }
+    [Many2One("res.partner", "Receive From")]
+    public Guid? PartnerId { get; set; }
+    [Char("Reference", Readonly = true)]
     public string Number { get; set; } = string.Empty;
+    [Char("Source Document")]
+    public string? Origin { get; set; }
+    [Date("Scheduled Date", Tracking = true)]
     public DateOnly ReceiptDate { get; set; }
-    public string Status { get; set; } = "DRAFT"; // DRAFT, POSTED
+    [Selection("Status", "DRAFT:Ready", "POSTED:Done", "CANCELLED:Cancelled", Tracking = true)]
+    public string Status { get; set; } = "DRAFT"; // DRAFT (ready), POSTED (done), CANCELLED
+    public DateTimeOffset? DoneAt { get; set; }
+    [Many2One("stock.picking.in", "Back Order of")]
+    public Guid? BackorderOfId { get; set; }
+    /// <summary>Set on a customer return: the delivery being returned.</summary>
+    [Many2One("stock.picking.out", "Return of")]
+    public Guid? ReturnOfId { get; set; }
+    [Text("Note")]
+    public string? Notes { get; set; }
     public Guid? JournalEntryId { get; set; }
     public List<GoodsReceiptLine> Items { get; set; } = [];
 }
@@ -572,9 +611,49 @@ public sealed class GoodsReceiptLine
     public Guid ItemId { get; set; }
     public string ItemName { get; set; } = string.Empty;
     public decimal Qty { get; set; }
+    public decimal QtyDone { get; set; }
     public decimal UnitCost { get; set; }
     public Guid InventoryAccountId { get; set; }
     public Guid AccruedPayableAccountId { get; set; }
+}
+
+/// <summary>Warehouse-to-warehouse move (internal transfer). No journal: stock stays in the same inventory account.</summary>
+[SakaModel("stock.picking.internal", "Internal Transfer", RecName = nameof(Number), Order = "ScheduledDate desc", ReadPermission = "inventory.stock.read", WritePermission = "inventory.stock.write")]
+public sealed class InternalTransfer : IHasRecId
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
+    public Guid CompanyId { get; set; }
+    [Many2One("stock.warehouse", "Source Location", Required = true, Tracking = true)]
+    public Guid SourceWarehouseId { get; set; }
+    [Many2One("stock.warehouse", "Destination Location", Required = true, Tracking = true)]
+    public Guid DestWarehouseId { get; set; }
+    [Char("Reference", Readonly = true)]
+    public string Number { get; set; } = string.Empty;
+    [Char("Source Document")]
+    public string? Origin { get; set; }
+    [Date("Scheduled Date", Tracking = true)]
+    public DateOnly ScheduledDate { get; set; }
+    [Selection("Status", "DRAFT:Draft", "POSTED:Done", "CANCELLED:Cancelled", Tracking = true)]
+    public string Status { get; set; } = "DRAFT";
+    public DateTimeOffset? DoneAt { get; set; }
+    [Many2One("stock.picking.internal", "Back Order of")]
+    public Guid? BackorderOfId { get; set; }
+    [Text("Note")]
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public List<InternalTransferLine> Items { get; set; } = [];
+}
+
+public sealed class InternalTransferLine
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid InternalTransferId { get; set; }
+    public Guid ItemId { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public decimal Qty { get; set; }
+    public decimal QtyDone { get; set; }
 }
 
 [SakaModel("account.move", "Invoice / Bill", RecName = nameof(InvoiceNumber), Order = "InvoiceDate desc", ReadPermission = "invoicing.invoice.read", WritePermission = "invoicing.invoice.write")]

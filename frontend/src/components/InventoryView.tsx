@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { DeleteOutlined, HistoryOutlined, InboxOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { ProductTabs } from './ProductTabs';
+import { InventoryOverview, MODEL_KIND, TransferSection, TransfersView } from './TransfersView';
 import { RecordChatter } from './RecordChatter';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
@@ -26,8 +27,13 @@ import {
   SakaSmartButton
 } from './SakaFormKit';
 
+export type InventorySection = 'overview' | TransferSection | 'products' | 'moves';
+
 interface Props {
   token: string;
+  section: InventorySection;
+  onSection: (s: InventorySection, quickFilter?: string | null) => void;
+  quickFilter?: string | null;
   balances: StockBalanceRow[];
   ledgers: StockLedgerRow[];
   warehouses: Warehouse[];
@@ -37,8 +43,29 @@ interface Props {
   openRecord?: PendingRecord | null;
 }
 
-export const InventoryView: React.FC<Props> = ({
+/** Inventory app: Overview, transfers (receipts / deliveries / internal), products & stock, moves history. */
+export const InventoryView: React.FC<Props> = (props) => {
+  const { section, onSection, quickFilter, token, warehouses, onMessage, onRefresh, openRecord } = props;
+  if (section === 'overview') return <InventoryOverview token={token} onOpen={(k, f) => onSection(k, f ?? null)} />;
+  if (section === 'in' || section === 'out' || section === 'internal' || section === 'all')
+    return (
+      <TransfersView
+        token={token}
+        section={section}
+        quickFilter={quickFilter}
+        warehouses={warehouses}
+        openRecord={openRecord && MODEL_KIND[openRecord.model] ? openRecord : null}
+        onMessage={onMessage}
+        onStockChanged={() => void onRefresh()}
+      />
+    );
+  return <ProductsStockView {...props} />;
+};
+
+const ProductsStockView: React.FC<Props> = ({
   token,
+  section,
+  onSection,
   balances,
   ledgers,
   warehouses,
@@ -47,7 +74,8 @@ export const InventoryView: React.FC<Props> = ({
   onMessage,
   openRecord
 }) => {
-  const [tab, setTab] = useState<'balances' | 'ledgers'>('balances');
+  const tab: 'balances' | 'ledgers' = section === 'moves' ? 'ledgers' : 'balances';
+  const setTab = (t: 'balances' | 'ledgers') => onSection(t === 'ledgers' ? 'moves' : 'products');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
 

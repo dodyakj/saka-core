@@ -31,6 +31,8 @@ public sealed class InventoryModule : ISakaModule
             .WithMetadata(new RequiresInstalledModuleAttribute("inventory"))
             .WithTags("Inventory");
 
+        TransferEndpoints.Map(group);
+
         group.MapGet("/warehouses", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
             var list = await db.Warehouses

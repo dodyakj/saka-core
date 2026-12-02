@@ -25,7 +25,7 @@ import { AttachmentsButton } from './AttachmentsButton';
 import { purchaseOrderDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { DebugLevel, Item, Partner, PurchaseOrderDto, Warehouse } from '../types';
-import { PendingRecord, useActiveRecord } from '../openRecord';
+import { PendingRecord, useActiveRecord, openRecord as goToRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { RecordChatter } from './RecordChatter';
 import { Many2OneField, Many2OneValue } from './Many2OneLink';
@@ -359,23 +359,6 @@ export const PurchaseView: React.FC<Props> = ({
     }
   };
 
-  const handlePostReceipt = async (receiptId: string) => {
-    setBusy(true);
-    try {
-      const res = await apiFetch<{ message: string; journalNumber: string }>(
-        `/api/purchase/receipts/${receiptId}/post`,
-        token,
-        { method: 'POST' }
-      );
-      await onRefresh();
-      onMessage(`${res.message} (${res.journalNumber})`);
-    } catch (err) {
-      onMessage(err instanceof Error ? err.message : 'Gagal posting penerimaan barang.', true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleCancel = async (id: string) => {
     setBusy(true);
     try {
@@ -605,8 +588,8 @@ export const PurchaseView: React.FC<Props> = ({
                   </Button>
                 )}
                 {selected?.goodsReceipt && selected.goodsReceipt.status === 'DRAFT' && selected.status !== 'CANCELLED' && (
-                  <Button size="small" type="primary" shape="round" icon={<InboxOutlined />} loading={busy} onClick={() => void handlePostReceipt(selected.goodsReceipt!.id)}>
-                    Receive Products ({selected.goodsReceipt.number})
+                  <Button size="small" type="primary" shape="round" icon={<InboxOutlined />} loading={busy} onClick={() => goToRecord('stock.picking.in', selected.goodsReceipt!.id)}>
+                    Receive Products
                   </Button>
                 )}
                 {selected && selected.status !== 'RECEIVED' && selected.status !== 'CANCELLED' && (
@@ -669,9 +652,10 @@ export const PurchaseView: React.FC<Props> = ({
                   {selected?.goodsReceipt && (
                     <SakaSmartButton
                       icon={<InboxOutlined />}
-                      value={selected.goodsReceipt.number}
-                      label={`Receipt (${selected.goodsReceipt.status})`}
+                      value={(selected.receiptCount ?? 1) > 1 ? selected.receiptCount! : selected.goodsReceipt.number}
+                      label={(selected.receiptCount ?? 1) > 1 ? 'Receipt' : `Receipt (${selected.goodsReceipt.status === 'POSTED' ? 'Done' : 'Ready'})`}
                       tone="success"
+                      onClick={() => goToRecord('stock.picking.in', selected.goodsReceipt!.id)}
                     />
                   )}
                 </div>

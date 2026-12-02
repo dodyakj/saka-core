@@ -185,6 +185,7 @@ export interface SalesOrderDto {
     invoiceNumber: string;
     status: string;
   } | null;
+  deliveryCount?: number;
   deliveryOrder?: {
     id: string;
     number: string;
@@ -216,6 +217,7 @@ export interface PurchaseOrderDto {
   subtotal: number;
   taxAmount: number;
   grandTotal: number;
+  receiptCount?: number;
   goodsReceipt?: {
     id: string;
     number: string;

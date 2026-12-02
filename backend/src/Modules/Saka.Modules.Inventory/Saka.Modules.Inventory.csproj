@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Saka.SharedKernel\Saka.SharedKernel.csproj" />
     <ProjectReference Include="..\..\Saka.Core.Infrastructure\Saka.Core.Infrastructure.csproj" />
+    <ProjectReference Include="..\Saka.Modules.Accounting\Saka.Modules.Accounting.csproj" />
   </ItemGroup>
 </Project>

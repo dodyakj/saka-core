@@ -402,6 +402,7 @@ public sealed class Program
             await Saka.Modules.Base.MailTemplateRenderer.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await Saka.Modules.Base.ProductCategoryHooks.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await InvoiceLineService.BackfillAsync(db, tenant.CompanyId, ct);
+            await TransferBackfill.RunAsync(db, tenant.CompanyId, ct);
             await db.BackfillRecIdsAsync(ct);
             if (!await db.ConfigParameters.AnyAsync(ct))
             {

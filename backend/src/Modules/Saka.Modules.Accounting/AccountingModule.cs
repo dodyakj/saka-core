@@ -31,6 +31,7 @@ public sealed class AccountingModule : ISakaModule
     {
         services.AddScoped<DeliveryPostingService>();
         services.AddScoped<ReceiptPostingService>();
+        services.AddScoped<TransferService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

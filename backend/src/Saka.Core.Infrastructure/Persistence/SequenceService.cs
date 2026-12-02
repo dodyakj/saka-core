@@ -17,6 +17,8 @@ public static class SequenceService
         ["purchase.order"] = new("Purchase Order", "PO/{yyyy}/{MM}/"),
         ["stock.picking.out"] = new("Delivery Order", "DO/{yyyy}/{MM}/"),
         ["stock.picking.in"] = new("Goods Receipt", "GR/{yyyy}/{MM}/"),
+        ["stock.picking.internal"] = new("Internal Transfer", "INT/{yyyy}/{MM}/"),
+        ["stock.picking.return"] = new("Return", "RET/{yyyy}/{MM}/"),
         ["account.move.out"] = new("Customer Invoice", "INV/{yyyy}/{MM}/"),
         ["account.move.in"] = new("Vendor Bill", "BILL/{yyyy}/{MM}/"),
         ["account.journal.entry"] = new("Journal Entry", "JRN/{yyyy}/{MM}/")

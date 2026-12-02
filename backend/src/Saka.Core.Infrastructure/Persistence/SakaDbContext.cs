@@ -5,7 +5,17 @@ namespace Saka.Core.Infrastructure.Persistence;
 
 public sealed class SakaDbContext : DbContext
 {
-    public SakaDbContext(DbContextOptions<SakaDbContext> options) : base(options) { }
+    public SakaDbContext(DbContextOptions<SakaDbContext> options) : base(options)
+    {
+        // remember the order new records are added in, for their rec_id
+        ChangeTracker.Tracked += (_, e) =>
+        {
+            if (e.Entry.State == EntityState.Added && e.Entry.Entity is IHasRecId) _addOrder[e.Entry.Entity] = ++_addSeq;
+        };
+    }
+
+    private readonly Dictionary<object, long> _addOrder = new(ReferenceEqualityComparer.Instance);
+    private long _addSeq;
 
     // Identity
     public DbSet<Company> Companies => Set<Company>();
@@ -50,6 +60,8 @@ public sealed class SakaDbContext : DbContext
     public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
     public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InternalTransfer> InternalTransfers => Set<InternalTransfer>();
+    public DbSet<InternalTransferLine> InternalTransferLines => Set<InternalTransferLine>();
 
     // ---- short numeric IDs (rec_id) ----
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
@@ -79,9 +91,10 @@ public sealed class SakaDbContext : DbContext
             var pending = ChangeTracker.Entries<IHasRecId>().Where(e => e.Entity.GetType() == group.Key && e.State == EntityState.Added && e.Entity.RecId > 0)
                 .Select(e => e.Entity.RecId).DefaultIfEmpty(0).Max();
             next = Math.Max(next, pending);
-            // creation order = UUIDv7 order
-            foreach (var e in group.OrderBy(e => e.Entity.GetType().GetProperty("Id")?.GetValue(e.Entity) as Guid? ?? Guid.Empty)) e.Entity.RecId = ++next;
+            // the order the records were added in (UUIDv7 is not ordered within one millisecond)
+            foreach (var e in group.OrderBy(e => _addOrder.TryGetValue(e.Entity, out var n) ? n : long.MaxValue)) e.Entity.RecId = ++next;
         }
+        _addOrder.Clear();
     }
 
     /// <summary>Gives existing rows (rec_id = 0) their numbers, oldest first (UUIDv7 order). Idempotent.</summary>
@@ -89,6 +102,7 @@ public sealed class SakaDbContext : DbContext
     {
         await Backfill<SalesOrder>(ct); await Backfill<PurchaseOrder>(ct); await Backfill<Invoice>(ct);
         await Backfill<Partner>(ct); await Backfill<Item>(ct);
+        await Backfill<DeliveryOrder>(ct); await Backfill<GoodsReceipt>(ct);
     }
 
     private async Task Backfill<T>(CancellationToken ct) where T : class, IHasRecId
@@ -356,6 +370,7 @@ public sealed class SakaDbContext : DbContext
             b.ToTable("delivery_order_lines", Schema("commercial"));
             b.HasKey(x => x.Id);
             b.Property(x => x.Qty).HasPrecision(18, 4);
+            b.Property(x => x.QtyDone).HasPrecision(18, 4);
         });
 
         modelBuilder.Entity<PurchaseOrder>(b =>
@@ -391,7 +406,24 @@ public sealed class SakaDbContext : DbContext
             b.ToTable("goods_receipt_lines", Schema("commercial"));
             b.HasKey(x => x.Id);
             b.Property(x => x.Qty).HasPrecision(18, 4);
+            b.Property(x => x.QtyDone).HasPrecision(18, 4);
             b.Property(x => x.UnitCost).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<InternalTransfer>(b =>
+        {
+            b.ToTable("internal_transfers", Schema("inventory"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Number }).IsUnique();
+            b.HasMany(x => x.Items).WithOne().HasForeignKey(l => l.InternalTransferId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InternalTransferLine>(b =>
+        {
+            b.ToTable("internal_transfer_lines", Schema("inventory"));
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Qty).HasPrecision(18, 4);
+            b.Property(x => x.QtyDone).HasPrecision(18, 4);
         });
 
         modelBuilder.Entity<Invoice>(b =>

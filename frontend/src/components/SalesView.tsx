@@ -363,23 +363,6 @@ export const SalesView: React.FC<Props> = ({
     }
   };
 
-  const handlePostDelivery = async (deliveryId: string) => {
-    setBusy(true);
-    try {
-      const res = await apiFetch<{ message: string; journalNumber: string }>(
-        `/api/sales/deliveries/${deliveryId}/post`,
-        token,
-        { method: 'POST' }
-      );
-      await onRefresh();
-      onMessage(`${res.message} (${res.journalNumber})`);
-    } catch (err) {
-      onMessage(err instanceof Error ? err.message : 'Gagal posting surat jalan.', true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleCreateInvoice = async (orderId: string) => {
     setBusy(true);
     try {
@@ -606,11 +589,6 @@ export const SalesView: React.FC<Props> = ({
                   Confirm
                 </Button>
               )}
-              {selected?.deliveryOrder && selected.deliveryOrder.status === 'DRAFT' && selected.status !== 'CANCELLED' && (
-                <Button size="small" type="primary" shape="round" icon={<TruckOutlined />} loading={busy} onClick={() => void handlePostDelivery(selected.deliveryOrder!.id)}>
-                  Post Surat Jalan &amp; Auto-Jurnal
-                </Button>
-              )}
               {selected && (selected.status === 'CONFIRMED' || selected.status === 'DELIVERED') && !selected.linkedInvoice && (
                 <Button size="small" type="primary" shape="round" icon={<FileTextOutlined />} loading={busy} onClick={() => void handleCreateInvoice(selected.id)}>
                   Create Invoice
@@ -678,9 +656,10 @@ export const SalesView: React.FC<Props> = ({
                 {selected?.deliveryOrder && (
                   <SakaSmartButton
                     icon={<TruckOutlined />}
-                    value={selected.deliveryOrder.number}
-                    label={`Delivery (${selected.deliveryOrder.status})`}
+                    value={(selected.deliveryCount ?? 1) > 1 ? selected.deliveryCount! : selected.deliveryOrder.number}
+                    label={(selected.deliveryCount ?? 1) > 1 ? 'Delivery' : `Delivery (${selected.deliveryOrder.status === 'POSTED' ? 'Done' : 'Ready'})`}
                     tone="success"
+                    onClick={() => goToRecord('stock.picking.out', selected.deliveryOrder!.id)}
                   />
                 )}
                 {selected?.linkedInvoice && (

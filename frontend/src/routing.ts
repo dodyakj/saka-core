@@ -14,7 +14,32 @@ const APP_SLUG: Record<string, string> = {
 const SLUG_APP: Record<string, string> = Object.fromEntries(Object.entries(APP_SLUG).map(([a, s]) => [s, a]));
 
 /** app → model whose record ids appear in the URL */
-export const APP_MODEL: Record<string, string> = Object.fromEntries(Object.entries(MODEL_APP).map(([m, a]) => [a, m]));
+export const APP_MODEL: Record<string, string> = Object.entries(MODEL_APP).reduce<Record<string, string>>((acc, [m, a]) => {
+  if (!(a in acc)) acc[a] = m; // first model of an app is its main one (inventory → product.product)
+  return acc;
+}, {});
+
+/* Inventory: /saka/inventory/deliveries (section) · /saka/inventory/out-12 (transfer) · /saka/inventory/7 (product) */
+export const INVENTORY_SECTION_SLUG: Record<string, string> = {
+  in: 'receipts',
+  out: 'deliveries',
+  internal: 'internal',
+  all: 'transfers',
+  products: 'products',
+  moves: 'moves'
+};
+export const TRANSFER_URL_PREFIX: Record<string, string> = {
+  'stock.picking.out': 'out',
+  'stock.picking.in': 'in',
+  'stock.picking.internal': 'internal'
+};
+export function parseInventorySub(sub: string): { section?: string; model?: string; ref?: string } {
+  const sec = Object.entries(INVENTORY_SECTION_SLUG).find(([, slug]) => slug === sub);
+  if (sec) return { section: sec[0] };
+  const m = /^(out|in|internal)-(.+)$/.exec(sub);
+  if (m) return { model: Object.entries(TRANSFER_URL_PREFIX).find(([, p]) => p === m[1])![0], ref: m[2] };
+  return { model: 'product.product', ref: sub };
+}
 
 export const appSlug = (app: string) => APP_SLUG[app] ?? app;
 

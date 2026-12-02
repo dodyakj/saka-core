@@ -23,6 +23,12 @@ public sealed class DeliveryPostingService
 
             if (delivery.Status == "POSTED")
                 throw new InvalidOperationException("Surat jalan sudah di-posting sebelumnya.");
+            if (delivery.Status == "CANCELLED")
+                throw new InvalidOperationException("Surat jalan sudah dibatalkan.");
+            // nothing picked yet = move the full demand (immediate transfer)
+            if (delivery.Items.All(l => l.QtyDone <= 0))
+                foreach (var l in delivery.Items) l.QtyDone = l.Qty;
+            bool vendorReturn = delivery.ReturnOfId is not null;
 
             var journal = new JournalEntry(
                 delivery.CompanyId,
@@ -34,17 +40,18 @@ public sealed class DeliveryPostingService
                 $"Auto-Jurnal HPP & Persediaan Keluar ({delivery.Number})"
             );
 
-            foreach (var line in delivery.Items)
+            foreach (var line in delivery.Items.Where(l => l.QtyDone > 0))
             {
                 // 1. Ambil saldo stok & cek concurrency
                 var stock = await _db.StockBalances
-                    .FirstAsync(s => s.CompanyId == companyId && s.WarehouseId == delivery.WarehouseId && s.ItemId == line.ItemId, ct);
+                    .FirstOrDefaultAsync(s => s.CompanyId == companyId && s.WarehouseId == delivery.WarehouseId && s.ItemId == line.ItemId, ct)
+                    ?? throw new InvalidOperationException($"Stok tidak mencukupi untuk item {line.ItemName} (tersedia 0, diminta {line.QtyDone}).");
 
-                if (stock.QtyOnHand < line.Qty)
-                    throw new InvalidOperationException($"Stok tidak mencukupi untuk item {line.ItemName} (tersedia {stock.QtyOnHand}, diminta {line.Qty}).");
+                if (stock.QtyOnHand < line.QtyDone)
+                    throw new InvalidOperationException($"Stok tidak mencukupi untuk item {line.ItemName} (tersedia {stock.QtyOnHand}, diminta {line.QtyDone}).");
 
-                decimal cogsValue = Math.Round(line.Qty * stock.AverageCost, 4);
-                stock.DeductStock(line.Qty); // Update QtyOnHand & increment RowVersion
+                decimal cogsValue = Math.Round(line.QtyDone * stock.AverageCost, 4);
+                stock.DeductStock(line.QtyDone); // Update QtyOnHand & increment RowVersion
 
                 // 2. Catat ke Stock Ledger (Immutable)
                 _db.StockLedgers.Add(StockLedger.CreateOut(delivery, line, stock.AverageCost, stock.QtyOnHand));
@@ -52,7 +59,7 @@ public sealed class DeliveryPostingService
                 // 3. Tambahkan baris Jurnal Otomatis (Debit: HPP, Credit: Persediaan)
                 if (cogsValue > 0)
                 {
-                    journal.AddLine(line.CogsAccountId, debit: cogsValue, credit: 0m, $"HPP {line.ItemName}");
+                    journal.AddLine(line.CogsAccountId, debit: cogsValue, credit: 0m, vendorReturn ? $"Retur ke vendor {line.ItemName}" : $"HPP {line.ItemName}");
                     journal.AddLine(line.InventoryAccountId, debit: 0m, credit: cogsValue, $"Persediaan Keluar {line.ItemName}");
                 }
             }
@@ -65,9 +72,14 @@ public sealed class DeliveryPostingService
             }
 
             delivery.Status = "POSTED";
+            delivery.DoneAt = DateTimeOffset.UtcNow;
 
-            var so = await _db.SalesOrders.FirstOrDefaultAsync(o => o.Id == delivery.SalesOrderId && o.CompanyId == companyId, ct);
-            if (so is not null)
+            // the order is delivered once no other delivery (e.g. a backorder) is still open
+            var so = vendorReturn ? null : await _db.SalesOrders.FirstOrDefaultAsync(o => o.Id == delivery.SalesOrderId && o.CompanyId == companyId, ct);
+            bool othersOpen = so is not null && (
+                _db.DeliveryOrders.Local.Any(d => d.SalesOrderId == so.Id && d.Id != delivery.Id && d.Status == "DRAFT" && d.ReturnOfId == null) ||
+                await _db.DeliveryOrders.AnyAsync(d => d.SalesOrderId == so.Id && d.Id != delivery.Id && d.Status == "DRAFT" && d.ReturnOfId == null, ct));
+            if (so is not null && !othersOpen)
             {
                 so.Status = "DELIVERED";
                 var invNumber = $"INV/{so.OrderDate:yyyy/MM}/{so.OrderNumber.Split('/').Last()}";
@@ -135,6 +147,11 @@ public sealed class ReceiptPostingService
 
             if (receipt.Status == "POSTED")
                 throw new InvalidOperationException("Penerimaan barang sudah di-posting.");
+            if (receipt.Status == "CANCELLED")
+                throw new InvalidOperationException("Penerimaan barang sudah dibatalkan.");
+            if (receipt.Items.All(l => l.QtyDone <= 0))
+                foreach (var l in receipt.Items) l.QtyDone = l.Qty;
+            bool customerReturn = receipt.ReturnOfId is not null;
 
             var journal = new JournalEntry(
                 receipt.CompanyId,
@@ -146,7 +163,7 @@ public sealed class ReceiptPostingService
                 $"Auto-Jurnal Penerimaan Persediaan ({receipt.Number})"
             );
 
-            foreach (var line in receipt.Items)
+            foreach (var line in receipt.Items.Where(l => l.QtyDone > 0))
             {
                 var stock = await _db.StockBalances
                     .FirstOrDefaultAsync(s => s.CompanyId == companyId && s.WarehouseId == receipt.WarehouseId && s.ItemId == line.ItemId, ct);
@@ -157,14 +174,14 @@ public sealed class ReceiptPostingService
                     _db.StockBalances.Add(stock);
                 }
 
-                stock.ReceiveStock(line.Qty, line.UnitCost);
+                stock.ReceiveStock(line.QtyDone, line.UnitCost);
                 _db.StockLedgers.Add(StockLedger.CreateIn(receipt, line, stock.QtyOnHand));
 
-                decimal receiptValue = Math.Round(line.Qty * line.UnitCost, 4);
+                decimal receiptValue = Math.Round(line.QtyDone * line.UnitCost, 4);
                 if (receiptValue > 0)
                 {
                     journal.AddLine(line.InventoryAccountId, debit: receiptValue, credit: 0m, $"Persediaan Masuk {line.ItemName}");
-                    journal.AddLine(line.AccruedPayableAccountId, debit: 0m, credit: receiptValue, $"Hutang Penerimaan {line.ItemName}");
+                    journal.AddLine(line.AccruedPayableAccountId, debit: 0m, credit: receiptValue, customerReturn ? $"Retur pelanggan {line.ItemName}" : $"Hutang Penerimaan {line.ItemName}");
                 }
             }
 
@@ -176,9 +193,13 @@ public sealed class ReceiptPostingService
             }
 
             receipt.Status = "POSTED";
+            receipt.DoneAt = DateTimeOffset.UtcNow;
 
-            var po = await _db.PurchaseOrders.FirstOrDefaultAsync(o => o.Id == receipt.PurchaseOrderId && o.CompanyId == companyId, ct);
-            if (po is not null)
+            var po = customerReturn ? null : await _db.PurchaseOrders.FirstOrDefaultAsync(o => o.Id == receipt.PurchaseOrderId && o.CompanyId == companyId, ct);
+            bool othersOpen = po is not null && (
+                _db.GoodsReceipts.Local.Any(r => r.PurchaseOrderId == po.Id && r.Id != receipt.Id && r.Status == "DRAFT" && r.ReturnOfId == null) ||
+                await _db.GoodsReceipts.AnyAsync(r => r.PurchaseOrderId == po.Id && r.Id != receipt.Id && r.Status == "DRAFT" && r.ReturnOfId == null, ct));
+            if (po is not null && !othersOpen)
             {
                 po.Status = "RECEIVED";
                 var billNumber = $"BILL/{po.OrderDate:yyyy/MM}/{po.OrderNumber.Split('/').Last()}";

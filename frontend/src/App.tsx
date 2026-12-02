@@ -60,13 +60,14 @@ import {
 } from './types';
 import { printCompanyFrom, setPrintCompany } from './printReport';
 import { Branding, getBranding, loadBranding, onBranding, safeImage } from './branding';
-import { APP_MODEL, buildPath, parsePath, recIdOf, resolveRecordRef, syncUrl } from './routing';
+import { APP_MODEL, INVENTORY_SECTION_SLUG, TRANSFER_URL_PREFIX, buildPath, parseInventorySub, parsePath, recIdOf, resolveRecordRef, syncUrl } from './routing';
 import { LoginView } from './components/LoginView';
 import { CommandAction, CommandPalette } from './components/CommandPalette';
 import { AppLauncherView } from './components/AppLauncherView';
 import { SalesSubTab, SalesView } from './components/SalesView';
 import { PurchaseView } from './components/PurchaseView';
-import { InventoryView } from './components/InventoryView';
+import { InventorySection, InventoryView } from './components/InventoryView';
+import { MODEL_KIND } from './components/TransfersView';
 import { InvoicingSubTab, InvoicingView } from './components/InvoicingView';
 import { AccountingSubTab, AccountingView } from './components/AccountingView';
 import { PartnersView } from './components/PartnersView';
@@ -147,6 +148,8 @@ export function App() {
   const [salesTab, setSalesTab] = useState<SalesSubTab>('orders');
   const [invoicingTab, setInvoicingTab] = useState<InvoicingSubTab>('customer');
   const [accountingTab, setAccountingTab] = useState<AccountingSubTab>('dashboard');
+  const [inventorySection, setInventorySection] = useState<InventorySection>('overview');
+  const [inventoryQuick, setInventoryQuick] = useState<string | null>(null);
   const [debugLevel, setDebugLevel] = useState<DebugLevel>(readInitialDebugLevel);
   const invoicesRef = useRef<{ id: string; invoiceType: string }[]>([]);
   useEffect(() => {
@@ -155,6 +158,8 @@ export function App() {
       const app = model ? MODEL_APP[model] : undefined;
       if (!app || id === undefined) return; // id '' = back to the list
       if (model === 'sale.order') setSalesTab('orders');
+      if (model === 'product.product') setInventorySection((s) => (s === 'moves' ? s : 'products'));
+      if (MODEL_KIND[model]) setInventorySection((s) => (s === 'all' || s === MODEL_KIND[model] ? s : MODEL_KIND[model]));
       if (model === 'account.move') {
         const inv = invoicesRef.current.find((i) => i.id === id);
         setInvoicingTab(inv?.invoiceType === 'IN_INVOICE' ? 'vendor' : 'customer');
@@ -555,6 +560,11 @@ export function App() {
           setActiveApp('accounting');
           setAccountingTab(a.tab as AccountingSubTab);
           break;
+        case 'inventory':
+          setActiveApp('inventory');
+          setInventorySection((a.tab || 'overview') as InventorySection);
+          setInventoryQuick(null);
+          break;
         case 'settings':
           setActiveApp('settings');
           setSettingsTab(a.tab);
@@ -609,16 +619,24 @@ export function App() {
     const recordOpen = !!activeRecord && MODEL_APP[activeRecord.model] === activeApp;
     if (recordOpen && recordRef === null) return; // wait for the numeric ID (one history entry)
     const recordId = recordOpen ? recordRef : null;
-    const sub = activeApp === 'settings' ? (settingsTab !== 'home' ? settingsTab : null) : recordId;
+    const sub =
+      activeApp === 'settings'
+        ? settingsTab !== 'home' ? settingsTab : null
+        : activeApp === 'inventory' && !recordId
+          ? INVENTORY_SECTION_SLUG[inventorySection] ?? null
+          : recordId;
     syncUrl(buildPath(activeApp, sub), window.location.pathname === '/saka/login' || window.location.pathname === '/');
-  }, [session, activeApp, activeRecord, recordRef, settingsTab, docsOpen, dbManagerOpen]);
+  }, [session, activeApp, activeRecord, recordRef, settingsTab, inventorySection, docsOpen, dbManagerOpen]);
 
   // numeric ID of the open record for the URL
   useEffect(() => {
     setRecordRef(null);
     if (!activeRecord || !session) return;
     let alive = true;
-    void recIdOf(session.accessToken, activeRecord.model, activeRecord.id).then((n) => alive && setRecordRef(n ? String(n) : activeRecord.id));
+    const prefix = TRANSFER_URL_PREFIX[activeRecord.model];
+    void recIdOf(session.accessToken, activeRecord.model, activeRecord.id).then(
+      (n) => alive && setRecordRef(prefix ? `${prefix}-${n ?? activeRecord.id}` : n ? String(n) : activeRecord.id)
+    );
     return () => {
       alive = false;
     };
@@ -627,8 +645,23 @@ export function App() {
   // open the record named in the URL (/saka/sale/12) once signed in
   const openFromUrl = useCallback(
     async (app: string, sub: string | null) => {
-      const model = APP_MODEL[app];
+      let model = APP_MODEL[app];
       if (!model || !session) return;
+      if (app === 'inventory' && !sub) {
+        setInventorySection('overview');
+        return;
+      }
+      if (app === 'inventory' && sub) {
+        const r = parseInventorySub(sub);
+        if (r.section) {
+          setInventorySection(r.section as InventorySection);
+          return;
+        }
+        model = r.model!;
+        sub = r.ref!;
+        if (MODEL_KIND[model]) setInventorySection((s) => (s === 'all' ? s : MODEL_KIND[model]));
+        else setInventorySection('products');
+      }
       if (!sub) {
         setPendingRecord({ model, id: '', nonce: Date.now() });
         return;
@@ -643,6 +676,7 @@ export function App() {
     if (!session || initialOpened.current) return;
     initialOpened.current = true;
     if (initialRoute.app && initialRoute.sub && initialRoute.app !== 'settings') void openFromUrl(initialRoute.app, initialRoute.sub);
+    else if (initialRoute.app === 'inventory' && !initialRoute.sub) setInventorySection('overview');
   }, [session, initialRoute, openFromUrl]);
 
   useEffect(() => {
@@ -1177,7 +1211,13 @@ export function App() {
               debugLevel={debugLevel}
               onRefresh={loadAll}
               onMessage={showMessage}
-              openRecord={pendingRecord?.model === 'product.product' ? pendingRecord : null}
+              section={inventorySection}
+              quickFilter={inventoryQuick}
+              onSection={(sec, quick) => {
+                setInventorySection(sec);
+                setInventoryQuick(quick ?? null);
+              }}
+              openRecord={pendingRecord && (pendingRecord.model === 'product.product' || MODEL_KIND[pendingRecord.model]) ? pendingRecord : null}
             />
           )}
 

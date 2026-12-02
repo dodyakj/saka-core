@@ -85,8 +85,12 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Fitur | Dev | QA | Test | Release |
 |---|:-:|:-:|:-:|:-:|
 | Produk CRUD, stok per gudang, Stock Ledger, Adjustment | ✅ | 🟡 | 🟡 | 🟡 |
-| Submenu Overview / Products / Operations dibedakan | 🟡 | ⬜ | ⬜ | ⬜ |
-| Transfer antar gudang | ⬜ | ⬜ | ⬜ | ⬜ |
+| Submenu Overview / Operations (Receipts, Deliveries, Internal, All Transfers) / Products / Reporting | ✅ | ✅ browser | ⬜ | 🟡 |
+| Transfers: status Waiting/Ready/Done/Cancelled, Quantity per baris, Validate, Check Availability, cetak slip | ✅ | ✅ API + browser | ✅ 1 test | 🟡 |
+| Backorder (Create Backorder / No Backorder); SO/PO baru Delivered/Received setelah semua transfer selesai | ✅ | ✅ API | ✅ | 🟡 |
+| Return (reverse transfer): retur pelanggan (kredit HPP) dan retur ke vendor | ✅ | ✅ API | ✅ | 🟡 |
+| Transfer antar gudang (Internal Transfer, nilai rata-rata, tanpa jurnal) | ✅ | ⬜ | ✅ | 🟡 |
+| SO/PO: smart button Delivery/Receipt membuka transfer; produk jasa tidak dibuatkan transfer | ✅ | ✅ browser | ⬜ | 🟡 |
 | Reorder rule / minimum stock | ⬜ | ⬜ | ⬜ | ⬜ |
 | Lot / serial number | ⬜ | ⬜ | ⬜ | ⬜ |
 

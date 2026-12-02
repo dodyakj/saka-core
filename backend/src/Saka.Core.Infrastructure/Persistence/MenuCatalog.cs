@@ -26,7 +26,11 @@ public static class MenuCatalog
     /// <summary>Menus whose default action changed: (xml id, previous default).</summary>
     private static readonly (string XmlId, string OldAction)[] MovedActions =
     [
-        ("base.menu_action_res_company_form", "settings:superadmin")
+        ("base.menu_action_res_company_form", "settings:superadmin"),
+        ("stock.stock_picking_type_menu", "app:inventory"),
+        ("stock.menu_delivery", "app:sales"),
+        ("stock.menu_receipts", "app:purchase"),
+        ("stock.menu_product_variant_config_stock", "app:inventory")
     ]; // not implemented yet → placeholder page
     private const string M = "technical:model:";
 
@@ -119,12 +123,17 @@ public static class MenuCatalog
         new("purchase.menu_purchase_general_settings", "purchase.menu_purchase_config", "Settings", 1, "settings:general", "purchase", Permission: "apps.manage"),
 
         new("stock.menu_stock_root", null, "Inventory", 30, "app:inventory", "inventory", Permission: "inventory.stock.read"),
-        new("stock.stock_picking_type_menu", "stock.menu_stock_root", "Overview", 1, "app:inventory", "inventory"),
+        new("stock.stock_picking_type_menu", "stock.menu_stock_root", "Overview", 1, "inventory:overview", "inventory"),
         new("stock.menu_stock_warehouse_mgmt", "stock.menu_stock_root", "Operations", 2, null, "inventory"),
-        new("stock.menu_delivery", "stock.menu_stock_warehouse_mgmt", "Deliveries", 1, "app:sales", "inventory"),
-        new("stock.menu_receipts", "stock.menu_stock_warehouse_mgmt", "Receipts", 2, "app:purchase", "inventory"),
+        new("stock.menu_receipts", "stock.menu_stock_warehouse_mgmt", "Receipts", 1, "inventory:in", "inventory"),
+        new("stock.menu_delivery", "stock.menu_stock_warehouse_mgmt", "Deliveries", 2, "inventory:out", "inventory"),
+        new("stock.int_picking", "stock.menu_stock_warehouse_mgmt", "Internal", 3, "inventory:internal", "inventory"),
+        new("stock.all_picking", "stock.menu_stock_warehouse_mgmt", "All Transfers", 4, "inventory:all", "inventory"),
         new("stock.menu_stock_inventory_control", "stock.menu_stock_root", "Products", 3, null, "inventory"),
-        new("stock.menu_product_variant_config_stock", "stock.menu_stock_inventory_control", "Products", 1, "app:inventory", "inventory"),
+        new("stock.menu_product_variant_config_stock", "stock.menu_stock_inventory_control", "Products", 1, "inventory:products", "inventory"),
+        new("stock.menu_warehouse_report", "stock.menu_stock_root", "Reporting", 4, null, "inventory"),
+        new("stock.menu_valuation", "stock.menu_warehouse_report", "Stock", 1, "inventory:products", "inventory"),
+        new("stock.stock_move_line_menu", "stock.menu_warehouse_report", "Moves History", 2, "inventory:moves", "inventory"),
         new("stock.menu_stock_config_settings", "stock.menu_stock_root", "Configuration", 5, null, "inventory", Permission: "apps.manage"),
         new("stock.menu_warehouse_config", "stock.menu_stock_config_settings", "Warehouses", 1, M + "stock.warehouse", "inventory", Permission: "apps.manage"),
         new("stock.menu_product_category_config_stock", "stock.menu_stock_config_settings", "Product Categories", 2, M + "product.category", "inventory", Permission: "apps.manage"),

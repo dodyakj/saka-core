@@ -145,9 +145,10 @@ public sealed class CommercialModule : ISakaModule
                     o.GrandTotal,
                     invoiceStatus = linkedInv is null ? "TO_INVOICE" : "INVOICED",
                     linkedInvoice = linkedInv is null ? null : new { linkedInv.Id, linkedInv.InvoiceNumber, linkedInv.Status },
-                    deliveryOrder = deliveries.FirstOrDefault(d => d.SalesOrderId == o.Id) is { } dOrder
+                    deliveryOrder = deliveries.Where(d => d.SalesOrderId == o.Id && d.ReturnOfId == null && d.Status != "CANCELLED").OrderBy(d => d.Status == "DRAFT" ? 0 : 1).ThenBy(d => d.Number).FirstOrDefault() is { } dOrder
                         ? new { dOrder.Id, dOrder.Number, dOrder.Status, dOrder.JournalEntryId }
                         : null,
+                    deliveryCount = deliveries.Count(d => d.SalesOrderId == o.Id && d.Status != "CANCELLED"),
                     lines = o.Lines.Select(l => new
                     {
                         l.Id,
@@ -333,10 +334,12 @@ public sealed class CommercialModule : ISakaModule
                 BranchId = order.BranchId,
                 WarehouseId = order.WarehouseId,
                 SalesOrderId = order.Id,
+                PartnerId = order.PartnerId,
+                Origin = order.OrderNumber,
                 Number = doNumber,
                 DeliveryDate = DateOnly.FromDateTime(DateTime.UtcNow),
                 Status = "DRAFT",
-                Items = order.Lines.Select(l =>
+                Items = order.Lines.Where(l => itemsById[l.ItemId].ItemType != "SERVICE").Select(l =>
                 {
                     var item = itemsById[l.ItemId];
                     return new DeliveryOrderLine
@@ -351,7 +354,8 @@ public sealed class CommercialModule : ISakaModule
                 }).ToList()
             };
 
-            db.DeliveryOrders.Add(delivery);
+            // services are not delivered from stock
+            if (delivery.Items.Count > 0) db.DeliveryOrders.Add(delivery);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { order, delivery });
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
@@ -457,9 +461,10 @@ public sealed class CommercialModule : ISakaModule
                 o.Subtotal,
                 o.TaxAmount,
                 o.GrandTotal,
-                goodsReceipt = receipts.FirstOrDefault(r => r.PurchaseOrderId == o.Id) is { } gr
+                goodsReceipt = receipts.Where(r => r.PurchaseOrderId == o.Id && r.ReturnOfId == null && r.Status != "CANCELLED").OrderBy(r => r.Status == "DRAFT" ? 0 : 1).ThenBy(r => r.Number).FirstOrDefault() is { } gr
                     ? new { gr.Id, gr.Number, gr.Status, gr.JournalEntryId }
                     : null,
+                receiptCount = receipts.Count(r => r.PurchaseOrderId == o.Id && r.Status != "CANCELLED"),
                 lines = o.Lines.Select(l => new
                 {
                     l.Id,
@@ -644,10 +649,12 @@ public sealed class CommercialModule : ISakaModule
                 BranchId = order.BranchId,
                 WarehouseId = order.WarehouseId,
                 PurchaseOrderId = order.Id,
+                PartnerId = order.PartnerId,
+                Origin = order.OrderNumber,
                 Number = grNumber,
                 ReceiptDate = DateOnly.FromDateTime(DateTime.UtcNow),
                 Status = "DRAFT",
-                Items = order.Lines.Select(l =>
+                Items = order.Lines.Where(l => itemsById[l.ItemId].ItemType != "SERVICE").Select(l =>
                 {
                     var item = itemsById[l.ItemId];
                     return new GoodsReceiptLine
@@ -663,7 +670,7 @@ public sealed class CommercialModule : ISakaModule
                 }).ToList()
             };
 
-            db.GoodsReceipts.Add(receipt);
+            if (receipt.Items.Count > 0) db.GoodsReceipts.Add(receipt);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { order, receipt });
         }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
