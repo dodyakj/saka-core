@@ -13,11 +13,11 @@ import {
 } from 'antd';
 import {
   AppstoreOutlined,
+  BankOutlined,
   BarChartOutlined,
   BookOutlined,
   BugOutlined,
   ClockCircleOutlined,
-  CrownOutlined,
   DownOutlined,
   LayoutOutlined,
   LogoutOutlined,
@@ -59,6 +59,8 @@ import {
   Warehouse
 } from './types';
 import { printCompanyFrom, setPrintCompany } from './printReport';
+import { Branding, getBranding, loadBranding, onBranding, safeImage } from './branding';
+import { APP_MODEL, buildPath, parsePath, syncUrl } from './routing';
 import { LoginView } from './components/LoginView';
 import { CommandAction, CommandPalette } from './components/CommandPalette';
 import { AppLauncherView } from './components/AppLauncherView';
@@ -72,7 +74,7 @@ import { AppsStoreView } from './components/AppsStoreView';
 import { SettingsAdminView } from './components/SettingsAdminView';
 import { DebugDrawer } from './components/DebugDrawer';
 import { AiChatView } from './components/AiChatView';
-import { MODEL_APP, OPEN_RECORD_EVENT, OpenRecordDetail, PendingRecord } from './openRecord';
+import { Crumb, MODEL_APP, OPEN_RECORD_EVENT, OpenRecordDetail, PendingRecord, onActiveRecordChange } from './openRecord';
 import { buildMenuTree, MenuNode, parseAction, rootForApp, UiMenu } from './menuActions';
 import { TechnicalModelsView, TechnicalTarget } from './components/technical/TechnicalModelsView';
 import { DocsPortalView, SAKA_VERSION } from './components/DocsPortalView';
@@ -116,10 +118,31 @@ export function App() {
 
   const [darkMode, setDarkMode] = useState(false);
   const [layoutMode, setLayoutMode] = useState<'horizontal' | 'vertical'>('horizontal');
-  const [activeApp, setActiveApp] = useState<ActiveApp>('home');
+  // initial screen from the URL: /saka/<app>[/<record id | settings tab>]
+  const initialRoute = useMemo(() => parsePath(window.location.pathname), []);
+  const [activeApp, setActiveApp] = useState<ActiveApp>(() => (initialRoute.app ?? 'home') as ActiveApp);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
-  const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(null);
-  const [settingsTab, setSettingsTab] = useState('home');
+  const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(() =>
+    initialRoute.app && initialRoute.sub && APP_MODEL[initialRoute.app]
+      ? { model: APP_MODEL[initialRoute.app], id: initialRoute.sub, nonce: Date.now() }
+      : null
+  );
+  const [settingsTab, setSettingsTab] = useState(() => (initialRoute.app === 'settings' && initialRoute.sub) || 'home');
+  const [activeRecord, setActiveRecord] = useState<Crumb | null>(null);
+  useEffect(() => {
+    const off = onActiveRecordChange(setActiveRecord);
+    return () => {
+      off();
+    };
+  }, []);
+  const [brand, setBrand] = useState<Branding>(getBranding());
+  useEffect(() => {
+    const off = onBranding(setBrand);
+    void loadBranding();
+    return () => {
+      off();
+    };
+  }, []);
   const [menus, setMenus] = useState<UiMenu[]>([]);
   /** Technical / model action target: inside Settings, or inside another app (e.g. Contacts → Contact Tags). */
   const [technicalTarget, setTechnicalTarget] = useState<(TechnicalTarget & { app: string }) | null>(null);
@@ -309,6 +332,7 @@ export function App() {
       const coRes = await safeGet<{ companies: CompanyDto[] } | null>('/api/identity/companies', null);
       const current = coRes?.companies.find((c) => c.id === session?.user.companyId) ?? coRes?.companies[0];
       setPrintCompany(current ? printCompanyFrom(current) : null);
+      void loadBranding();
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (msg.includes('401')) {
@@ -577,6 +601,30 @@ export function App() {
     );
   }, [menuTree, activeApp, menus.length, legacyMenus, runMenu]);
 
+  // ---- URL ⇄ screen ----
+  useEffect(() => {
+    if (docsOpen || dbManagerOpen) return;
+    if (!session) {
+      syncUrl('/saka/login', true);
+      return;
+    }
+    const recordId = activeRecord && MODEL_APP[activeRecord.model] === activeApp ? activeRecord.id : null;
+    const sub = activeApp === 'settings' ? (settingsTab !== 'home' ? settingsTab : null) : recordId;
+    syncUrl(buildPath(activeApp, sub), window.location.pathname === '/saka/login' || window.location.pathname === '/');
+  }, [session, activeApp, activeRecord, settingsTab, docsOpen, dbManagerOpen]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const r = parsePath(window.location.pathname);
+      if (!r.app) return;
+      setActiveApp(r.app as ActiveApp);
+      if (r.app === 'settings') setSettingsTab(r.sub || 'home');
+      else if (APP_MODEL[r.app]) setPendingRecord({ model: APP_MODEL[r.app], id: r.sub ?? '', nonce: Date.now() });
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   if (docsOpen) {
     return (
       <ConfigProvider
@@ -735,30 +783,15 @@ export function App() {
                 onClick={() => setActiveApp('home')}
                 className="font-bold text-sm px-2 py-1 rounded-full hover:bg-slate-500/10 flex items-center gap-2 shrink-0 whitespace-nowrap"
               >
-                <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-[#00A1FF] to-[#8965E5] text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                  S
-                </span>
-                <span>SAKA ERP</span>
+                {safeImage(brand.logo) ? (
+                  <img src={safeImage(brand.logo)!} alt="" className="h-6 max-w-[90px] object-contain" />
+                ) : (
+                  <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-[#00A1FF] to-[#8965E5] text-white flex items-center justify-center text-xs font-bold shadow-xs">
+                    {brand.title.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <span className="hidden sm:inline">{brand.title}</span>
               </button>
-
-              <Tag color="purple" className="hidden sm:inline-flex font-mono text-[10px] rounded-full px-2 m-0">
-                {SAKA_VERSION}
-              </Tag>
-              <Tag color={editionInfo.edition === 'PRIME' ? 'gold' : 'green'} className="hidden sm:inline-flex font-mono text-[10px] rounded-full px-2 m-0">
-                {editionInfo.edition}
-              </Tag>
-
-              <Button
-                type="text"
-                size="small"
-                shape="round"
-                icon={<LayoutOutlined />}
-                onClick={() => setLayoutMode((m) => (m === 'horizontal' ? 'vertical' : 'horizontal'))}
-                className="hidden md:inline-flex text-xs text-[#5A6A85] dark:text-slate-300"
-                title="Switch MaterialM Horizontal / Sidebar Layout"
-              >
-                {layoutMode === 'horizontal' ? 'Horizontal' : 'Sidebar'}
-              </Button>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -775,17 +808,6 @@ export function App() {
                   <span className="hidden sm:inline text-xs font-semibold">AI Chat</span>
                 </Button>
               )}
-
-              <Button
-                type="text"
-                size="small"
-                shape="round"
-                onClick={openDocsPortal}
-                icon={<BookOutlined className="text-[#8965E5]" />}
-                title={`SAKA Documentation (${SAKA_VERSION})`}
-              >
-                <span className="hidden lg:inline text-xs font-medium">Docs</span>
-              </Button>
 
               <Button
                 type="text"
@@ -858,46 +880,61 @@ export function App() {
                     }))
                   }}
                 >
-                  <button className="hidden xl:flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/70 hover:border-[#00A1FF] text-xs font-medium transition">
-                    <CrownOutlined className="text-[#FFB900]" />
-                    <span>{session.user.companyName}</span>
-                    <DownOutlined className="text-[9px]" />
+                  <button
+                    className="hidden md:flex items-center gap-1 px-2 py-1 rounded-md hover:bg-slate-500/10 text-xs font-medium transition max-w-[180px]"
+                    title={`Perusahaan: ${session.user.companyName} (klik untuk berpindah)`}
+                  >
+                    <BankOutlined className="text-[#5A6A85] dark:text-slate-400" />
+                    <span className="truncate">{session.user.companyName}</span>
+                    <DownOutlined className="text-[9px] text-[#5A6A85]" />
                   </button>
                 </Dropdown>
               ) : (
-                <span className="hidden xl:inline-flex items-center px-3 py-1 rounded-full border border-[#E0E6EB] dark:border-slate-700 bg-[#F8FAFD] dark:bg-slate-800/70 text-xs font-medium">
-                  {session.user.companyName}
+                <span className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium max-w-[180px]" title={session.user.companyName}>
+                  <BankOutlined className="text-[#5A6A85] dark:text-slate-400" />
+                  <span className="truncate">{session.user.companyName}</span>
                 </span>
               )}
-
-              <Button
-                type="text"
-                size="small"
-                shape="circle"
-                icon={darkMode ? <SunOutlined className="text-amber-400" /> : <MoonOutlined className="text-[#5A6A85]" />}
-                onClick={() => setDarkMode((v) => !v)}
-                title="Toggle Light / Dark Theme"
-              />
 
               <Dropdown
                 menu={{
                   items: [
-                    { key: 'role', disabled: true, label: `${session.user.fullName} (${session.user.role})` },
-                    { key: 'apps', label: 'SAKA Apps Store', onClick: () => setActiveApp('addons') },
-                    { key: 'docs', label: `Documentation (${SAKA_VERSION})`, icon: <BookOutlined />, onClick: openDocsPortal },
-                    { key: 'settings', label: 'Settings, Access Groups & DB Manager', onClick: () => setActiveApp('settings') },
+                    {
+                      key: 'role',
+                      disabled: true,
+                      label: (
+                        <div className="leading-tight py-0.5">
+                          <div className="font-semibold text-[#111C2D] dark:text-slate-100">{session.user.fullName}</div>
+                          <div className="text-[11px]">{session.user.email} · {session.user.role}</div>
+                        </div>
+                      )
+                    },
+                    { type: 'divider' },
+                    { key: 'docs', label: 'Documentation', icon: <BookOutlined />, onClick: openDocsPortal },
+                    { key: 'apps', label: 'Apps', icon: <AppstoreOutlined />, onClick: () => setActiveApp('addons') },
+                    { key: 'settings', label: 'Settings', icon: <SettingOutlined />, onClick: () => setActiveApp('settings') },
+                    { type: 'divider' },
+                    {
+                      key: 'theme',
+                      label: darkMode ? 'Light mode' : 'Dark mode',
+                      icon: darkMode ? <SunOutlined /> : <MoonOutlined />,
+                      onClick: () => setDarkMode((v) => !v)
+                    },
+                    {
+                      key: 'layout',
+                      label: layoutMode === 'horizontal' ? 'Sidebar layout' : 'Horizontal layout',
+                      icon: <LayoutOutlined />,
+                      onClick: () => setLayoutMode((m) => (m === 'horizontal' ? 'vertical' : 'horizontal'))
+                    },
                     { type: 'divider' },
                     { key: 'logout', label: 'Log Out', icon: <LogoutOutlined />, danger: true, onClick: handleLogout }
                   ]
                 }}
               >
-                <button className="flex items-center gap-1.5 px-2 py-1 rounded-full hover:bg-slate-500/10 text-xs">
+                <button className="flex items-center p-0.5 rounded-full hover:ring-2 hover:ring-[#00A1FF]/30 transition" title={`${session.user.fullName} (${session.user.role})`}>
                   <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#00A1FF] to-[#8965E5] text-white font-bold flex items-center justify-center text-xs shadow-xs">
                     {session.user.fullName.charAt(0)}
                   </span>
-                  <Tag color={isSuperAdmin ? 'gold' : 'blue'} className="m-0 text-[10px] rounded-full px-2 font-bold">
-                    {session.user.role}
-                  </Tag>
                 </button>
               </Dropdown>
             </div>

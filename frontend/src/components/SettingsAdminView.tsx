@@ -19,7 +19,6 @@ import {
 } from 'antd';
 import {
   BugOutlined,
-  CrownOutlined,
   DatabaseOutlined,
   DeleteOutlined,
   EditOutlined,
@@ -36,6 +35,7 @@ import {
   ArrowRightOutlined
 } from '@ant-design/icons';
 import { CompanyForm } from './CompanyForm';
+import { BrandingSettings } from './BrandingSettings';
 import { printCompanyFrom } from '../printReport';
 import { apiFetch } from '../api';
 import { AccessGroupDto, AdminOverviewDto, DebugLevel, ModelAccessRuleDto, SecurityPolicyDto } from '../types';
@@ -339,10 +339,6 @@ export const SettingsAdminView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-lg font-semibold text-[#111C2D] dark:text-slate-100">Settings</span>
-        {isSuperAdmin && <Tag color="gold" icon={<CrownOutlined />} className="m-0">SUPERADMIN</Tag>}
-      </div>
 
       <Tabs
         activeKey={activeTab}
@@ -389,6 +385,10 @@ export const SettingsAdminView: React.FC<Props> = ({
                   <SettingBlock title={`${adminOverview?.companies.length ?? 0} Companies`} help="Multi-company: setiap perusahaan datanya terpisah">
                     <SettingLink onClick={() => onChangeTab?.('companies')}>Manage Companies</SettingLink>
                   </SettingBlock>
+                </SettingsSection>
+
+                <SettingsSection title="Branding">
+                  <BrandingSettings token={token} canEdit={!!adminOverview} onMessage={onMessage} />
                 </SettingsSection>
 
                 <SettingsSection title="Integrations">

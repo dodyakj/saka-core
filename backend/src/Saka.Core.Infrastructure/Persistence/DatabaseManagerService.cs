@@ -36,6 +36,8 @@ public interface IDatabaseManagerService
     byte[] ReadDatabaseBackup(string dbName);
     bool ValidateMasterPassword(string masterPassword);
     bool IsValidDbName(string name);
+    /// <summary>True when at least one database file exists.</summary>
+    bool HasAnyDatabase { get; }
 }
 
 public sealed partial class SqliteDatabaseManagerService : IDatabaseManagerService
@@ -68,7 +70,10 @@ public sealed partial class SqliteDatabaseManagerService : IDatabaseManagerServi
                 var p = Path.Combine(_databasesDir, $"{requested}.db");
                 if (File.Exists(p)) return requested;
             }
-            return "saka_demo";
+            // no (valid) selection: the demo database, else the first existing one — never an empty new file
+            if (File.Exists(Path.Combine(_databasesDir, "saka_demo.db")) || !Directory.Exists(_databasesDir)) return "saka_demo";
+            var first = Directory.GetFiles(_databasesDir, "*.db").Select(Path.GetFileNameWithoutExtension).OrderBy(n => n).FirstOrDefault();
+            return first ?? "saka_demo";
         }
     }
 
@@ -82,6 +87,8 @@ public sealed partial class SqliteDatabaseManagerService : IDatabaseManagerServi
         var name = !string.IsNullOrWhiteSpace(dbName) && IsValidDbName(dbName) ? dbName : ActiveDatabase;
         return $"Data Source={Path.Combine(_databasesDir, $"{name}.db")}";
     }
+
+    public bool HasAnyDatabase => Directory.Exists(_databasesDir) && Directory.EnumerateFiles(_databasesDir, "*.db").Any();
 
     public IReadOnlyList<DatabaseSummaryDto> ListDatabases()
     {

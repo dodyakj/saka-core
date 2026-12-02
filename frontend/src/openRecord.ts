@@ -27,6 +27,16 @@ export interface Crumb {
 }
 
 let active: Crumb | null = null;
+const activeListeners = new Set<(c: Crumb | null) => void>();
+const setActive = (c: Crumb | null) => {
+  active = c;
+  activeListeners.forEach((l) => l(c));
+};
+/** Subscribe to the record shown in the current form (null = list). Used for the URL. */
+export const onActiveRecordChange = (l: (c: Crumb | null) => void) => {
+  activeListeners.add(l);
+  return () => activeListeners.delete(l);
+};
 let stack: Crumb[] = [];
 let navigatingUntil = 0;
 const listeners = new Set<() => void>();
@@ -78,14 +88,14 @@ export function useCrumbs(): Crumb[] {
 export function useActiveRecord(crumb: Crumb | null) {
   const key = crumb ? `${crumb.model}:${crumb.id}:${crumb.label}:${crumb.listLabel}` : '';
   useEffect(() => {
-    active = crumb;
+    setActive(crumb);
     if (!crumb && Date.now() > navigatingUntil) clearCrumbs(); // back to the list
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   useEffect(
     () => () => {
       // view unmounted: forget it; unless a link caused it, the trail is over
-      active = null;
+      setActive(null);
       if (Date.now() > navigatingUntil) clearCrumbs();
     },
     []

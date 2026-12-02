@@ -169,9 +169,16 @@ public sealed class Program
 
         var app = builder.Build();
 
-        // 5. Seed Default Demo Database (saka_demo.db)
-        using (var scope = app.Services.CreateScope())
+        // 5. Database at startup.
+        //    Managed SQLite databases: upgrade/seed the active one when it exists. With no database at all the
+        //    web client shows "Create Database" — unless SAKA_AUTO_DEMO_DB=true creates saka_demo automatically.
+        var usesDbManager = !(string.Equals(dbProvider, "Postgres", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(connStr))
+                            && (string.IsNullOrWhiteSpace(explicitSqlitePath) || explicitSqlitePath == "saka-core-dev.db");
+        var autoDemo = string.Equals(builder.Configuration["SAKA_AUTO_DEMO_DB"] ?? Environment.GetEnvironmentVariable("SAKA_AUTO_DEMO_DB"), "true", StringComparison.OrdinalIgnoreCase);
+        var dbManager = app.Services.GetRequiredService<IDatabaseManagerService>();
+        if (!usesDbManager || dbManager.HasAnyDatabase || autoDemo)
         {
+            using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<SakaDbContext>();
             await DatabaseSeeder.SeedAsync(db);
         }
@@ -197,6 +204,24 @@ public sealed class Program
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseCors();
+        // No database yet: only the database manager endpoints work (the client shows "Create Database")
+        if (usesDbManager)
+        {
+            app.Use(async (ctx, next) =>
+            {
+                var path = ctx.Request.Path;
+                if (path.StartsWithSegments("/api") && !dbManager.HasAnyDatabase
+                    && !path.StartsWithSegments("/api/databases") && !path.StartsWithSegments("/api/health")
+                    && !path.StartsWithSegments("/api/branding"))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    await ctx.Response.WriteAsJsonAsync(new { error = "Belum ada database. Buat database terlebih dahulu.", code = "no_database" });
+                    return;
+                }
+                await next();
+            });
+        }
+
         app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -264,6 +289,50 @@ public sealed class Program
             var bytes = dbMgr.ReadDatabaseBackup(name);
             return Results.File(bytes, "application/octet-stream", $"{name}-backup.db");
         });
+
+        // === BRANDING (public: used by the login page, tab title and favicon) ===
+        app.MapGet("/api/branding", async (IServiceProvider sp, CancellationToken ct) =>
+        {
+            if (usesDbManager && !dbManager.HasAnyDatabase)
+                return Results.Ok(new { title = "SAKA ERP", loginBackground = (string?)null, logo = (string?)null, companyName = (string?)null });
+            using var scope = sp.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<SakaDbContext>();
+            var cfgs = await db.ConfigParameters.AsNoTracking().Where(c => c.Key == "web.title" || c.Key == "web.login_background").ToDictionaryAsync(c => c.Key, c => c.Value, ct);
+            var company = await db.Companies.AsNoTracking().OrderBy(c => c.Id == DatabaseSeeder.DefaultCompanyId ? 0 : 1).ThenBy(c => c.Code)
+                .Select(c => new { c.Name, c.Logo }).FirstOrDefaultAsync(ct);
+            return Results.Ok(new
+            {
+                title = cfgs.GetValueOrDefault("web.title") is { Length: > 0 } t ? t : "SAKA ERP",
+                loginBackground = cfgs.GetValueOrDefault("web.login_background") is { Length: > 0 } bg ? bg : null,
+                logo = company?.Logo,
+                companyName = company?.Name
+            });
+        });
+
+        app.MapPut("/api/branding", async (BrandingRequest req, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        {
+            var isAdmin = tenant.Role is "SUPERADMIN" or "ADMIN";
+            if (!isAdmin) return Results.Forbid();
+            var title = req.Title?.Trim() ?? "";
+            if (title.Length > 60) return Results.BadRequest(new { error = "Judul maksimal 60 karakter." });
+            if (req.LoginBackground is { Length: > 0 } bg)
+            {
+                if (bg.Length > 2_800_000) return Results.BadRequest(new { error = "Gambar background terlalu besar (maks ±2 MB)." });
+                if (!System.Text.RegularExpressions.Regex.IsMatch(bg, @"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$"))
+                    return Results.BadRequest(new { error = "Background harus gambar PNG, JPEG, atau WebP." });
+            }
+            async Task Set(string key, string? value)
+            {
+                var row = await db.ConfigParameters.FirstOrDefaultAsync(c => c.Key == key, ct);
+                if (row is null) db.ConfigParameters.Add(new ConfigParameter { Key = key, Value = value ?? "" });
+                else row.Value = value ?? "";
+            }
+            await Set("web.title", title);
+            if (req.LoginBackground is not null) await Set("web.login_background", req.LoginBackground); // "" removes it
+            db.AuditLogs.Add(new AuditLog { CompanyId = tenant.CompanyId, UserId = tenant.UserId, Action = "BRANDING_UPDATED", EntityName = "ir.config_parameter", EntityId = "web.title", Detail = title });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { title });
+        }).RequireAuthorization();
 
         app.MapGet("/api/system/edition", (ILicenseService lic, PluginRegistry reg, IDatabaseManagerService dbMgr) => Results.Ok(new
         {
@@ -621,6 +690,8 @@ public sealed class Program
         app.MapGet("/documentation", ServeSpaIndexAsync);
         app.MapGet("/documentation/{**slug}", ServeSpaIndexAsync);
         app.MapGet("/web/database/manager", ServeSpaIndexAsync);
+        app.MapGet("/saka", ServeSpaIndexAsync);
+        app.MapGet("/saka/{**slug}", ServeSpaIndexAsync);
 
         app.MapFallback(context =>
         {
@@ -635,3 +706,5 @@ public sealed class Program
         await app.RunAsync();
     }
 }
+
+public sealed record BrandingRequest(string? Title, string? LoginBackground);
