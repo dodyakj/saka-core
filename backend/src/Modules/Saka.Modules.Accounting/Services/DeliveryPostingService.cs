@@ -79,33 +79,8 @@ public sealed class DeliveryPostingService
             bool othersOpen = so is not null && (
                 _db.DeliveryOrders.Local.Any(d => d.SalesOrderId == so.Id && d.Id != delivery.Id && d.Status == "DRAFT" && d.ReturnOfId == null) ||
                 await _db.DeliveryOrders.AnyAsync(d => d.SalesOrderId == so.Id && d.Id != delivery.Id && d.Status == "DRAFT" && d.ReturnOfId == null, ct));
-            if (so is not null && !othersOpen)
-            {
-                so.Status = "DELIVERED";
-                var invNumber = $"INV/{so.OrderDate:yyyy/MM}/{so.OrderNumber.Split('/').Last()}";
-                bool invoiceExists = await _db.Invoices.AnyAsync(i => i.CompanyId == companyId && (i.InvoiceNumber == invNumber || i.SourceDocument == so.OrderNumber), ct);
-                if (!invoiceExists)
-                {
-                    var autoInv = new Invoice
-                    {
-                        CompanyId = so.CompanyId,
-                        BranchId = so.BranchId,
-                        PartnerId = so.PartnerId,
-                        InvoiceType = "OUT_INVOICE",
-                        InvoiceNumber = invNumber,
-                        InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
-                        DueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30),
-                        Subtotal = so.Subtotal,
-                        TaxAmount = so.TaxAmount,
-                        GrandTotal = so.GrandTotal,
-                        Status = "POSTED",
-                        JournalEntryId = journal.Lines.Count > 0 ? journal.Id : null,
-                        SourceDocument = so.OrderNumber
-                    };
-                    _db.Invoices.Add(autoInv);
-                    await InvoiceLineService.AddLinesAsync(_db, autoInv, ct);
-                }
-            }
+            // the order is delivered; invoicing follows from Sales → Create Invoice (ordered or delivered quantities)
+            if (so is not null && !othersOpen) so.Status = "DELIVERED";
 
             _db.AuditLogs.Add(new AuditLog
             {
@@ -152,6 +127,13 @@ public sealed class ReceiptPostingService
             if (receipt.Items.All(l => l.QtyDone <= 0))
                 foreach (var l in receipt.Items) l.QtyDone = l.Qty;
             bool customerReturn = receipt.ReturnOfId is not null;
+            if (!customerReturn)
+            {
+                // received goods are owed to the vendor once billed: credit "received not billed", not payables directly
+                var grni = await new InvoicingService(_db).GrniAccountAsync(companyId, ct);
+                var ap = await _db.ChartOfAccounts.Where(a => a.CompanyId == companyId && a.Code == "2101-01").Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct);
+                foreach (var l in receipt.Items.Where(l => l.AccruedPayableAccountId == ap || l.AccruedPayableAccountId == Guid.Empty)) l.AccruedPayableAccountId = grni;
+            }
 
             var journal = new JournalEntry(
                 receipt.CompanyId,
@@ -199,33 +181,8 @@ public sealed class ReceiptPostingService
             bool othersOpen = po is not null && (
                 _db.GoodsReceipts.Local.Any(r => r.PurchaseOrderId == po.Id && r.Id != receipt.Id && r.Status == "DRAFT" && r.ReturnOfId == null) ||
                 await _db.GoodsReceipts.AnyAsync(r => r.PurchaseOrderId == po.Id && r.Id != receipt.Id && r.Status == "DRAFT" && r.ReturnOfId == null, ct));
-            if (po is not null && !othersOpen)
-            {
-                po.Status = "RECEIVED";
-                var billNumber = $"BILL/{po.OrderDate:yyyy/MM}/{po.OrderNumber.Split('/').Last()}";
-                bool billExists = await _db.Invoices.AnyAsync(i => i.CompanyId == companyId && (i.InvoiceNumber == billNumber || i.SourceDocument == po.OrderNumber), ct);
-                if (!billExists)
-                {
-                    var autoInv = new Invoice
-                    {
-                        CompanyId = po.CompanyId,
-                        BranchId = po.BranchId,
-                        PartnerId = po.PartnerId,
-                        InvoiceType = "IN_INVOICE",
-                        InvoiceNumber = billNumber,
-                        InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
-                        DueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14),
-                        Subtotal = po.Subtotal,
-                        TaxAmount = po.TaxAmount,
-                        GrandTotal = po.GrandTotal,
-                        Status = "POSTED",
-                        JournalEntryId = journal.Lines.Count > 0 ? journal.Id : null,
-                        SourceDocument = po.OrderNumber
-                    };
-                    _db.Invoices.Add(autoInv);
-                    await InvoiceLineService.AddLinesAsync(_db, autoInv, ct);
-                }
-            }
+            // bills follow from Purchase → Create Bill (received quantities)
+            if (po is not null && !othersOpen) po.Status = "RECEIVED";
 
             _db.AuditLogs.Add(new AuditLog
             {

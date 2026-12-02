@@ -21,6 +21,10 @@ public static class SequenceService
         ["stock.picking.return"] = new("Return", "RET/{yyyy}/{MM}/"),
         ["account.move.out"] = new("Customer Invoice", "INV/{yyyy}/{MM}/"),
         ["account.move.in"] = new("Vendor Bill", "BILL/{yyyy}/{MM}/"),
+        ["account.move.out_refund"] = new("Credit Note", "RINV/{yyyy}/{MM}/"),
+        ["account.move.in_refund"] = new("Vendor Refund", "RBILL/{yyyy}/{MM}/"),
+        ["account.payment.in"] = new("Customer Payment", "PBNK/{yyyy}/{MM}/"),
+        ["account.payment.out"] = new("Vendor Payment", "PBNK/OUT/{yyyy}/{MM}/"),
         ["account.journal.entry"] = new("Journal Entry", "JRN/{yyyy}/{MM}/")
     };
 

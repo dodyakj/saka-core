@@ -85,6 +85,16 @@ public static class InvoiceLineService
     {
         var taxRate = inv.Subtotal > 0 ? Math.Round(inv.TaxAmount / inv.Subtotal * 100m, 2) : 0m;
         db.InvoiceLines.RemoveRange(existing);
+        // keep the order-line links (invoiced quantities on the SO/PO) for products still on the invoice
+        var links = existing.Where(e => e.ItemId != null && (e.SaleLineId != null || e.PurchaseLineId != null)).ToList();
+        foreach (var l in lines.Where(l => l.ItemId != null))
+        {
+            var e = links.FirstOrDefault(x => x.ItemId == l.ItemId);
+            if (e is null) continue;
+            l.SaleLineId = e.SaleLineId;
+            l.PurchaseLineId = e.PurchaseLineId;
+            links.Remove(e);
+        }
         for (var n = 0; n < lines.Count; n++)
         {
             lines[n].InvoiceId = inv.Id;

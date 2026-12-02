@@ -13,7 +13,7 @@ public static class TransferBackfill
         var changed = false;
 
         var outs = await db.DeliveryOrders.Include(d => d.Items)
-            .Where(d => d.CompanyId == companyId && (d.PartnerId == null || d.Origin == null || (d.Status == "POSTED" && d.Items.Any(l => l.QtyDone == 0))))
+            .Where(d => d.CompanyId == companyId && (d.PartnerId == null || d.Origin == null || (d.Status == "POSTED" && d.DoneAt == null && d.Items.Any(l => l.QtyDone == 0))))
             .ToListAsync(ct);
         if (outs.Count > 0)
         {
@@ -27,14 +27,14 @@ public static class TransferBackfill
                     d.Origin ??= so.OrderNumber;
                 }
                 d.Origin ??= "";
-                if (d.Status == "POSTED")
+                if (d.Status == "POSTED" && d.DoneAt == null)
                     foreach (var l in d.Items.Where(l => l.QtyDone == 0)) l.QtyDone = l.Qty;
             }
             changed = true;
         }
 
         var ins = await db.GoodsReceipts.Include(r => r.Items)
-            .Where(r => r.CompanyId == companyId && (r.PartnerId == null || r.Origin == null || (r.Status == "POSTED" && r.Items.Any(l => l.QtyDone == 0))))
+            .Where(r => r.CompanyId == companyId && (r.PartnerId == null || r.Origin == null || (r.Status == "POSTED" && r.DoneAt == null && r.Items.Any(l => l.QtyDone == 0))))
             .ToListAsync(ct);
         if (ins.Count > 0)
         {
@@ -48,7 +48,7 @@ public static class TransferBackfill
                     r.Origin ??= po.OrderNumber;
                 }
                 r.Origin ??= "";
-                if (r.Status == "POSTED")
+                if (r.Status == "POSTED" && r.DoneAt == null)
                     foreach (var l in r.Items.Where(l => l.QtyDone == 0)) l.QtyDone = l.Qty;
             }
             changed = true;

@@ -363,12 +363,13 @@ export const SalesView: React.FC<Props> = ({
     }
   };
 
-  const handleCreateInvoice = async (orderId: string) => {
+  const handleCreateInvoice = async (orderId: string, open = false) => {
     setBusy(true);
     try {
-      await apiFetch(`/api/sales/orders/${orderId}/create-invoice`, token, { method: 'POST' });
+      const inv = await apiFetch<{ id: string; invoiceNumber: string; invoiceType: string }>(`/api/sales/orders/${orderId}/create-invoice`, token, { method: 'POST' });
       await onRefresh();
-      onMessage('Customer Invoice berhasil diterbitkan dari Sales Order.');
+      onMessage(`${inv.invoiceType === 'OUT_REFUND' ? 'Credit note' : 'Invoice'} draft ${inv.invoiceNumber} dibuat. Periksa lalu Post.`);
+      if (open) goToRecord('account.move', inv.id);
     } catch (err) {
       onMessage(err instanceof Error ? err.message : 'Gagal menerbitkan faktur.', true);
     } finally {
@@ -435,7 +436,8 @@ export const SalesView: React.FC<Props> = ({
   const stageLabel = (o: SalesOrderDto) =>
     o.status === 'DRAFT' ? 'Quotation' : o.status === 'CONFIRMED' ? 'Sales Order' : o.status === 'DELIVERED' ? 'Delivered' : o.status === 'CANCELLED' ? 'Cancelled' : o.status;
   const isToInvoice = (o: SalesOrderDto) =>
-    o.invoiceStatus === 'TO_INVOICE' && (o.status === 'CONFIRMED' || o.status === 'DELIVERED') && !o.linkedInvoice;
+    o.invoiceStatus === 'TO_INVOICE' && (o.status === 'CONFIRMED' || o.status === 'DELIVERED');
+  const INVOICE_STATUS: Record<string, string> = { TO_INVOICE: 'To Invoice', INVOICED: 'Fully Invoiced', NOTHING: 'Nothing to Invoice' };
   const monthOf = (d: string) => new Date(d).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 
   if (!inFormView) {
@@ -461,14 +463,14 @@ export const SalesView: React.FC<Props> = ({
           { key: 'orders', label: 'Sales Orders', group: 'state', predicate: (o) => o.status === 'CONFIRMED' || o.status === 'DELIVERED' },
           { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (o) => o.status === 'CANCELLED' },
           { key: 'to_invoice', label: 'To Invoice', group: 'invoice', predicate: isToInvoice, defaultOn: subTab === 'to-invoice' },
-          { key: 'invoiced', label: 'Fully Invoiced', group: 'invoice', predicate: (o) => !!o.linkedInvoice },
+          { key: 'invoiced', label: 'Fully Invoiced', group: 'invoice', predicate: (o) => o.invoiceStatus === 'INVOICED' },
           { key: 'this_month', label: 'Bulan ini', group: 'date', predicate: (o) => o.orderDate.slice(0, 7) === new Date().toISOString().slice(0, 7) }
         ]}
         groupBys={[
           { key: 'stage', label: 'Status', value: stageLabel },
           { key: 'customer', label: 'Customer', value: (o) => o.partnerName },
           { key: 'month', label: 'Order Date: Bulan', value: (o) => monthOf(o.orderDate) },
-          { key: 'invoice', label: 'Invoice Status', value: (o) => (o.linkedInvoice ? 'Invoiced' : isToInvoice(o) ? 'To Invoice' : 'Nothing to Invoice') }
+          { key: 'invoice', label: 'Invoice Status', value: (o) => INVOICE_STATUS[o.invoiceStatus ?? 'NOTHING'] ?? 'Nothing to Invoice' }
         ]}
         columns={[
           { key: 'number', title: 'Number', value: (o) => o.orderNumber, render: (o) => <span className="font-mono font-bold text-[#00A1FF]">{o.orderNumber}</span> },
@@ -480,12 +482,12 @@ export const SalesView: React.FC<Props> = ({
           {
             key: 'invoice',
             title: 'Invoice Status',
-            value: (o) => o.linkedInvoice?.invoiceNumber ?? o.invoiceStatus ?? '',
+            value: (o) => INVOICE_STATUS[o.invoiceStatus ?? 'NOTHING'] ?? '',
             render: (o) =>
-              o.linkedInvoice ? (
-                <Tag color="green" className="m-0">{o.linkedInvoice.invoiceNumber}</Tag>
-              ) : isToInvoice(o) ? (
+              isToInvoice(o) ? (
                 <Tag color="orange" className="m-0">To Invoice</Tag>
+              ) : o.invoiceStatus === 'INVOICED' ? (
+                <Tag color="green" className="m-0">Fully Invoiced</Tag>
               ) : (
                 <span className="text-[#5A6A85] text-xs">—</span>
               )
@@ -500,10 +502,10 @@ export const SalesView: React.FC<Props> = ({
             <div className="text-[13px] font-semibold">{o.partnerName}</div>
             <div className="flex items-center justify-between text-[11px] text-[#5A6A85]">
               <span className="font-mono">{o.orderDate}</span>
-              {o.linkedInvoice ? (
-                <Tag color="green" className="m-0 text-[10px]">{o.linkedInvoice.invoiceNumber}</Tag>
-              ) : isToInvoice(o) ? (
+              {isToInvoice(o) ? (
                 <Tag color="orange" className="m-0 text-[10px]">To Invoice</Tag>
+              ) : o.invoiceStatus === 'INVOICED' ? (
+                <Tag color="green" className="m-0 text-[10px]">Invoiced</Tag>
               ) : null}
             </div>
           </div>
@@ -589,8 +591,8 @@ export const SalesView: React.FC<Props> = ({
                   Confirm
                 </Button>
               )}
-              {selected && (selected.status === 'CONFIRMED' || selected.status === 'DELIVERED') && !selected.linkedInvoice && (
-                <Button size="small" type="primary" shape="round" icon={<FileTextOutlined />} loading={busy} onClick={() => void handleCreateInvoice(selected.id)}>
+              {selected && isToInvoice(selected) && (
+                <Button size="small" type="primary" shape="round" icon={<FileTextOutlined />} loading={busy} onClick={() => void handleCreateInvoice(selected.id, true)}>
                   Create Invoice
                 </Button>
               )}
@@ -665,8 +667,8 @@ export const SalesView: React.FC<Props> = ({
                 {selected?.linkedInvoice && (
                   <SakaSmartButton
                     icon={<FileTextOutlined />}
-                    value={selected.linkedInvoice.invoiceNumber}
-                    label={`Invoice (${selected.linkedInvoice.status})`}
+                    value={(selected.invoiceCount ?? 1) > 1 ? selected.invoiceCount! : selected.linkedInvoice.invoiceNumber}
+                    label={(selected.invoiceCount ?? 1) > 1 ? 'Invoices' : `${selected.linkedInvoice.invoiceType === 'OUT_REFUND' ? 'Credit Note' : 'Invoice'} (${selected.linkedInvoice.status})`}
                     onClick={() => goToRecord('account.move', selected.linkedInvoice!.id)}
                     tone="purple"
                   />
@@ -772,7 +774,7 @@ export const SalesView: React.FC<Props> = ({
                   />
                   <div>
                     <Tag color={selected?.invoiceStatus === 'TO_INVOICE' ? 'orange' : selected?.invoiceStatus === 'INVOICED' ? 'green' : 'default'}>
-                      {selected?.invoiceStatus ?? 'NO (Quotation)'}
+                      {INVOICE_STATUS[selected?.invoiceStatus ?? 'NOTHING'] ?? 'Nothing to Invoice'}
                     </Tag>
                   </div>
                 </div>
@@ -887,6 +889,26 @@ export const SalesView: React.FC<Props> = ({
                                 </span>
                               )
                           },
+                          ...(!isEditable && selected && selected.status !== 'DRAFT'
+                            ? [
+                                {
+                                  title: 'Delivered',
+                                  width: 95,
+                                  align: 'right' as const,
+                                  render: (_: unknown, __: unknown, idx: number) => (
+                                    <span className="font-mono tabular-nums text-[#5A6A85]">{selected.lines[idx]?.qtyDelivered ?? 0}</span>
+                                  )
+                                },
+                                {
+                                  title: 'Invoiced',
+                                  width: 95,
+                                  align: 'right' as const,
+                                  render: (_: unknown, __: unknown, idx: number) => (
+                                    <span className="font-mono tabular-nums text-[#5A6A85]">{selected.lines[idx]?.qtyInvoiced ?? 0}</span>
+                                  )
+                                }
+                              ]
+                            : []),
                           {
                             title: (
                               <SakaFieldLabel

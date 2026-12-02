@@ -111,7 +111,7 @@ public sealed class CommercialModule : ISakaModule
             .WithMetadata(new RequiresInstalledModuleAttribute("sales"))
             .WithTags("Sales");
 
-        salesGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        salesGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, InvoicingService invoicing, CancellationToken ct) =>
         {
             var orders = await db.SalesOrders
                 .Include(o => o.Lines)
@@ -122,14 +122,15 @@ public sealed class CommercialModule : ISakaModule
             var partners = await db.Partners.Where(p => p.CompanyId == tenant.CompanyId).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var items = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, i => new { i.Sku, i.Name, i.Uom }, ct);
             var deliveries = await db.DeliveryOrders.Where(d => d.CompanyId == tenant.CompanyId).ToListAsync(ct);
-            var invoices = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId && i.InvoiceType == "OUT_INVOICE").ToListAsync(ct);
+            var invoices = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId && i.SalesOrderId != null).ToDictionaryAsync(i => i.Id, ct);
+            var status = await invoicing.SaleStatusAsync(tenant.CompanyId, null, ct);
 
             return Results.Ok(orders.Select(o =>
             {
-                var linkedInv = invoices.FirstOrDefault(inv =>
-                    string.Equals(inv.SourceDocument, o.OrderNumber, StringComparison.OrdinalIgnoreCase) ||
-                    inv.InvoiceNumber.EndsWith(o.OrderNumber.Split('/').Last(), StringComparison.OrdinalIgnoreCase) &&
-                    inv.InvoiceDate >= o.OrderDate && inv.PartnerId == o.PartnerId);
+                var st = status.GetValueOrDefault(o.Id);
+                var linked = (st?.InvoiceIds ?? []).Select(x => invoices.GetValueOrDefault(x)).Where(x => x is not null).Select(x => x!).OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.InvoiceNumber).ToList();
+                var linkedInv = linked.FirstOrDefault(x => x.Status != "CANCELLED") ?? linked.FirstOrDefault();
+                var lineSt = (st?.Lines ?? []).ToDictionary(l => l.LineId);
 
                 return new
                 {
@@ -143,8 +144,9 @@ public sealed class CommercialModule : ISakaModule
                     o.Subtotal,
                     o.TaxAmount,
                     o.GrandTotal,
-                    invoiceStatus = linkedInv is null ? "TO_INVOICE" : "INVOICED",
-                    linkedInvoice = linkedInv is null ? null : new { linkedInv.Id, linkedInv.InvoiceNumber, linkedInv.Status },
+                    invoiceStatus = st?.Status switch { "to_invoice" => "TO_INVOICE", "invoiced" => "INVOICED", _ => "NOTHING" },
+                    invoiceCount = linked.Count(x => x.Status != "CANCELLED"),
+                    linkedInvoice = linkedInv is null ? null : new { linkedInv.Id, linkedInv.InvoiceNumber, linkedInv.Status, linkedInv.InvoiceType },
                     deliveryOrder = deliveries.Where(d => d.SalesOrderId == o.Id && d.ReturnOfId == null && d.Status != "CANCELLED").OrderBy(d => d.Status == "DRAFT" ? 0 : 1).ThenBy(d => d.Number).FirstOrDefault() is { } dOrder
                         ? new { dOrder.Id, dOrder.Number, dOrder.Status, dOrder.JournalEntryId }
                         : null,
@@ -158,7 +160,10 @@ public sealed class CommercialModule : ISakaModule
                         uom = it?.Uom ?? "PCS",
                         l.Qty,
                         l.UnitPrice,
-                        l.Subtotal
+                        l.Subtotal,
+                        qtyDelivered = lineSt.GetValueOrDefault(l.Id)?.Delivered ?? 0,
+                        qtyInvoiced = lineSt.GetValueOrDefault(l.Id)?.Invoiced ?? 0,
+                        invoicePolicy = lineSt.GetValueOrDefault(l.Id)?.Policy ?? "order"
                     })
                 };
             }));
@@ -361,54 +366,16 @@ public sealed class CommercialModule : ISakaModule
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
 
         // Create Customer Invoice directly from Sales Order (Sales -> To Invoice flow)
-        salesGroup.MapPost("/orders/{id:guid}/create-invoice", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        // Create Invoice: draft invoice for what is still to invoice (ordered or delivered quantities per product policy)
+        salesGroup.MapPost("/orders/{id:guid}/create-invoice", async (Guid id, ITenantContext tenant, InvoicingService svc, CancellationToken ct) =>
         {
-            var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == tenant.CompanyId, ct);
-            if (order is null) return Results.NotFound();
-            if (order.Status is not ("CONFIRMED" or "DELIVERED"))
-                return Results.BadRequest(new { error = "Konfirmasi Sales Order terlebih dahulu sebelum membuat faktur." });
-
-            bool exists = await db.Invoices.AnyAsync(i => i.CompanyId == tenant.CompanyId && i.SourceDocument == order.OrderNumber, ct);
-            if (exists)
-                return Results.BadRequest(new { error = $"Faktur untuk {order.OrderNumber} sudah dibuat." });
-
-            var invCount = await db.Invoices.CountAsync(i => i.CompanyId == tenant.CompanyId, ct);
-            var invNumber = $"INV/{order.OrderDate:yyyy/MM}/{(invCount + 1):0000}";
-
-            var arAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1103-01", ct);
-            var salesAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "4101-01", ct);
-            var taxAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2103-01", ct);
-
-            var journal = new JournalEntry(
-                order.CompanyId, order.BranchId, $"JRN-{invNumber}",
-                DateOnly.FromDateTime(DateTime.UtcNow), invNumber, tenant.UserId,
-                $"Faktur Penjualan {order.OrderNumber}");
-            journal.AddLine(arAcc.Id, order.GrandTotal, 0m, $"Piutang {invNumber}");
-            journal.AddLine(salesAcc.Id, 0m, order.Subtotal, $"Penjualan {order.OrderNumber}");
-            if (order.TaxAmount > 0) journal.AddLine(taxAcc.Id, 0m, order.TaxAmount, "PPN Keluaran 11%");
-            journal.Post();
-            db.JournalEntries.Add(journal);
-
-            var invoice = new Invoice
+            try
             {
-                CompanyId = order.CompanyId,
-                BranchId = order.BranchId,
-                PartnerId = order.PartnerId,
-                InvoiceType = "OUT_INVOICE",
-                InvoiceNumber = invNumber,
-                InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
-                DueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30),
-                Subtotal = order.Subtotal,
-                TaxAmount = order.TaxAmount,
-                GrandTotal = order.GrandTotal,
-                Status = "POSTED",
-                SourceDocument = order.OrderNumber,
-                JournalEntryId = journal.Id
-            };
-            db.Invoices.Add(invoice);
-            await InvoiceLineService.AddLinesAsync(db, invoice, ct);
-            await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/invoicing/invoices/{invoice.Id}", invoice);
+                var inv = await svc.CreateFromSaleAsync(tenant.CompanyId, tenant.BranchId, id, ct);
+                return Results.Created($"/api/invoicing/invoices/{inv.Id}", new { inv.Id, inv.InvoiceNumber, inv.InvoiceType, inv.Status, inv.GrandTotal });
+            }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).WithMetadata(new RequiresPermissionAttribute("sales.order.write"));
 
         salesGroup.MapPost("/deliveries/{id:guid}/post", async (Guid id, ITenantContext tenant, DeliveryPostingService svc, CancellationToken ct) =>
@@ -437,7 +404,7 @@ public sealed class CommercialModule : ISakaModule
             .WithMetadata(new RequiresInstalledModuleAttribute("purchase"))
             .WithTags("Purchase");
 
-        purchaseGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        purchaseGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, InvoicingService invoicing, CancellationToken ct) =>
         {
             var orders = await db.PurchaseOrders
                 .Include(o => o.Lines)
@@ -448,8 +415,16 @@ public sealed class CommercialModule : ISakaModule
             var partners = await db.Partners.Where(p => p.CompanyId == tenant.CompanyId).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var items = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, i => new { i.Sku, i.Name, i.Uom }, ct);
             var receipts = await db.GoodsReceipts.Where(r => r.CompanyId == tenant.CompanyId).ToListAsync(ct);
+            var bills = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId && i.PurchaseOrderId != null).ToDictionaryAsync(i => i.Id, ct);
+            var status = await invoicing.PurchaseStatusAsync(tenant.CompanyId, null, ct);
 
-            return Results.Ok(orders.Select(o => new
+            return Results.Ok(orders.Select(o =>
+            {
+                var st = status.GetValueOrDefault(o.Id);
+                var linked = (st?.InvoiceIds ?? []).Select(x => bills.GetValueOrDefault(x)).Where(x => x is not null).Select(x => x!).OrderByDescending(x => x.InvoiceDate).ThenByDescending(x => x.InvoiceNumber).ToList();
+                var bill = linked.FirstOrDefault(x => x.Status != "CANCELLED") ?? linked.FirstOrDefault();
+                var lineSt = (st?.Lines ?? []).ToDictionary(l => l.LineId);
+                return new
             {
                 o.Id,
                 o.OrderNumber,
@@ -465,6 +440,9 @@ public sealed class CommercialModule : ISakaModule
                     ? new { gr.Id, gr.Number, gr.Status, gr.JournalEntryId }
                     : null,
                 receiptCount = receipts.Count(r => r.PurchaseOrderId == o.Id && r.Status != "CANCELLED"),
+                billStatus = st?.Status switch { "to_invoice" => "TO_INVOICE", "invoiced" => "INVOICED", _ => "NOTHING" },
+                billCount = linked.Count(x => x.Status != "CANCELLED"),
+                linkedBill = bill is null ? null : new { bill.Id, bill.InvoiceNumber, bill.Status, bill.InvoiceType },
                 lines = o.Lines.Select(l => new
                 {
                     l.Id,
@@ -474,8 +452,11 @@ public sealed class CommercialModule : ISakaModule
                     uom = it?.Uom ?? "PCS",
                     l.Qty,
                     l.UnitCost,
-                    l.Subtotal
+                    l.Subtotal,
+                    qtyReceived = lineSt.GetValueOrDefault(l.Id)?.Delivered ?? 0,
+                    qtyInvoiced = lineSt.GetValueOrDefault(l.Id)?.Invoiced ?? 0
                 })
+            };
             }));
         }).WithMetadata(new RequiresPermissionAttribute("purchase.order.read"));
 
@@ -640,7 +621,7 @@ public sealed class CommercialModule : ISakaModule
                 n => db.GoodsReceipts.AnyAsync(r => r.CompanyId == tenant.CompanyId && r.Number == n, ct), ct);
             var grId = Guid.CreateVersion7();
             var itemsById = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, ct);
-            var apAccount = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2101-01", ct);
+            var grniAccount = await new InvoicingService(db).GrniAccountAsync(tenant.CompanyId, ct);
 
             var receipt = new GoodsReceipt
             {
@@ -665,7 +646,7 @@ public sealed class CommercialModule : ISakaModule
                         Qty = l.Qty,
                         UnitCost = l.UnitCost,
                         InventoryAccountId = item.InventoryAccountId,
-                        AccruedPayableAccountId = apAccount.Id
+                        AccruedPayableAccountId = grniAccount
                     };
                 }).ToList()
             };
@@ -673,6 +654,17 @@ public sealed class CommercialModule : ISakaModule
             if (receipt.Items.Count > 0) db.GoodsReceipts.Add(receipt);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { order, receipt });
+        }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
+
+        purchaseGroup.MapPost("/orders/{id:guid}/create-bill", async (Guid id, ITenantContext tenant, InvoicingService svc, CancellationToken ct) =>
+        {
+            try
+            {
+                var inv = await svc.CreateFromPurchaseAsync(tenant.CompanyId, tenant.BranchId, id, ct);
+                return Results.Created($"/api/invoicing/invoices/{inv.Id}", new { inv.Id, inv.InvoiceNumber, inv.InvoiceType, inv.Status, inv.GrandTotal });
+            }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).WithMetadata(new RequiresPermissionAttribute("purchase.order.write"));
 
         purchaseGroup.MapPost("/receipts/{id:guid}/post", async (Guid id, ITenantContext tenant, ReceiptPostingService svc, CancellationToken ct) =>

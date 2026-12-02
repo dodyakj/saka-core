@@ -138,4 +138,90 @@ public sealed class AccountingAndDeliveryTests
         Assert.Equal(journals, await db.JournalEntries.CountAsync());
         Assert.Equal(2, await db.StockLedgers.CountAsync(l => l.ReferenceNo == "INT/TEST/0001"));
     }
+
+    [Fact]
+    public async Task Invoicing_DeliveredPolicy_PartialPayment_CreditNote_AndBillClearsReceivedNotBilled()
+    {
+        using var db = CreateSqliteDb(out var conn);
+        await using var _ = conn;
+        await DatabaseSeeder.SeedAsync(db);
+        var company = DatabaseSeeder.DefaultCompanyId;
+        var user = Guid.CreateVersion7();
+        var inv = new InvoicingService(db);
+        var transfers = new TransferService(db, new DeliveryPostingService(db), new ReceiptPostingService(db));
+
+        var delivery = await db.DeliveryOrders.Include(d => d.Items).FirstAsync();
+        var so = await db.SalesOrders.Include(o => o.Lines).FirstAsync(o => o.Id == delivery.SalesOrderId);
+        foreach (var it in await db.Items.ToListAsync()) it.InvoicePolicy = "delivery";
+        await db.SaveChangesAsync();
+
+        // nothing delivered yet → nothing to invoice
+        Assert.Equal("no", (await inv.SaleStatusAsync(company, [so.Id], default))[so.Id].Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => inv.CreateFromSaleAsync(company, Guid.Empty, so.Id, default));
+
+        // deliver 3 of the first line, everything else goes to a backorder
+        var first = delivery.Items[0];
+        await transfers.SetQuantitiesAsync(company, TransferKind.Out, delivery.Id, [new TransferQty(first.Id, 3m)], default);
+        await transfers.ValidateAsync(company, TransferKind.Out, delivery.Id, true, user, default);
+        var st = (await inv.SaleStatusAsync(company, [so.Id], default))[so.Id];
+        Assert.Equal("to_invoice", st.Status);
+        Assert.Equal(3m, st.Lines.Single(l => l.ItemId == first.ItemId).ToInvoice);
+
+        var invoice = await inv.CreateFromSaleAsync(company, Guid.Empty, so.Id, default);
+        Assert.Equal("OUT_INVOICE", invoice.InvoiceType);
+        Assert.Equal("DRAFT", invoice.Status);
+        var price = so.Lines.Single(l => l.ItemId == first.ItemId).UnitPrice;
+        Assert.Equal(3m * price, invoice.Subtotal);
+        Assert.Equal("invoiced", (await inv.SaleStatusAsync(company, [so.Id], default))[so.Id].Status);
+
+        var journal = await inv.PostAsync(company, invoice.Id, user, default);
+        Assert.Equal(journal.TotalDebit, journal.TotalCredit);
+        Assert.Equal(invoice.GrandTotal, invoice.AmountResidual);
+
+        // partial payment, then the rest
+        await inv.RegisterPaymentAsync(company, invoice.Id, 1_000_000m, null, null, null, user, default);
+        Assert.Equal("partial", invoice.PaymentState);
+        Assert.Equal(invoice.GrandTotal - 1_000_000m, invoice.AmountResidual);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => inv.RegisterPaymentAsync(company, invoice.Id, invoice.AmountResidual + 1, null, null, null, user, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => inv.ResetToDraftAsync(company, invoice.Id, user, default));
+
+        // customer returns 1 → one unit to refund → Create Invoice makes a credit note
+        var (_, retId) = await transfers.CreateReturnAsync(company, TransferKind.Out, delivery.Id, [new ReturnLine(first.ItemId, 1m)], default);
+        await transfers.ValidateAsync(company, TransferKind.In, retId, null, user, default);
+        var refund = await inv.CreateFromSaleAsync(company, Guid.Empty, so.Id, default);
+        Assert.Equal("OUT_REFUND", refund.InvoiceType);
+        Assert.Equal(price, refund.Subtotal);
+        var rj = await inv.PostAsync(company, refund.Id, user, default);
+        Assert.Equal(rj.TotalDebit, rj.TotalCredit);
+        Assert.Equal("invoiced", (await inv.SaleStatusAsync(company, [so.Id], default))[so.Id].Status);
+
+        // full credit note of a posted, unpaid invoice offsets it completely
+        var inv2 = new Invoice
+        {
+            CompanyId = company, BranchId = so.BranchId, PartnerId = so.PartnerId, InvoiceType = "OUT_INVOICE", InvoiceNumber = "INV/TEST/0001",
+            InvoiceDate = new DateOnly(2026, 12, 1), DueDate = new DateOnly(2026, 12, 31), Status = "DRAFT", Subtotal = 100m, TaxAmount = 11m, GrandTotal = 111m
+        };
+        db.Invoices.Add(inv2);
+        await db.SaveChangesAsync();
+        await inv.PostAsync(company, inv2.Id, user, default);
+        var cn = await inv.ReverseAsync(company, inv2.Id, "salah harga", null, post: true, user, default);
+        Assert.Equal("PAID", cn.Status);
+        Assert.Equal(0m, inv2.AmountResidual);
+        Assert.Equal("reversed", inv2.PaymentState);
+        // the invoice can only be reset once its credit note is reset
+        await Assert.ThrowsAsync<InvalidOperationException>(() => inv.ResetToDraftAsync(company, inv2.Id, user, default));
+        await inv.ResetToDraftAsync(company, cn.Id, user, default);
+        Assert.Equal(111m, inv2.AmountResidual);
+
+        // purchase: receipt credits "received not billed", the bill clears it
+        var receipt = await db.GoodsReceipts.Include(r => r.Items).FirstAsync();
+        await transfers.ValidateAsync(company, TransferKind.In, receipt.Id, null, user, default);
+        var grni = await db.ChartOfAccounts.FirstAsync(a => a.Code == "2102-01");
+        decimal Balance(Guid acc) => db.JournalEntries.Include(j => j.Lines).AsEnumerable().Where(j => j.Status == JournalStatus.Posted)
+            .SelectMany(j => j.Lines).Where(l => l.AccountId == acc).Sum(l => l.Debit - l.Credit);
+        Assert.True(Balance(grni.Id) < 0);
+        var bill = await inv.CreateFromPurchaseAsync(company, Guid.Empty, receipt.PurchaseOrderId, default);
+        await inv.PostAsync(company, bill.Id, user, default);
+        Assert.Equal(0m, Balance(grni.Id));
+    }
 }

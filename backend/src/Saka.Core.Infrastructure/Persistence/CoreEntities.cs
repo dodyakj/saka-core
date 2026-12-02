@@ -667,8 +667,8 @@ public sealed class Invoice : IHasRecId
     public Guid BranchId { get; set; }
     [Many2One("res.partner", "Partner", Required = true, Tracking = true)]
     public Guid PartnerId { get; set; }
-    [Selection("Type", "OUT_INVOICE:Customer Invoice", "IN_INVOICE:Vendor Bill")]
-    public string InvoiceType { get; set; } = "OUT_INVOICE"; // OUT_INVOICE, IN_INVOICE
+    [Selection("Type", "OUT_INVOICE:Customer Invoice", "IN_INVOICE:Vendor Bill", "OUT_REFUND:Credit Note", "IN_REFUND:Vendor Refund")]
+    public string InvoiceType { get; set; } = "OUT_INVOICE"; // OUT_INVOICE, IN_INVOICE, OUT_REFUND, IN_REFUND
     [Char("Number", Readonly = true)]
     public string InvoiceNumber { get; set; } = string.Empty;
     [Date("Invoice Date", Tracking = true)]
@@ -685,6 +685,55 @@ public sealed class Invoice : IHasRecId
     public string? SourceDocument { get; set; }
     [Many2One("account.journal.entry", "Journal Entry", Readonly = true)]
     public Guid? JournalEntryId { get; set; }
+    /// <summary>Amount still to be paid (posted documents).</summary>
+    [Monetary("Amount Due", Readonly = true)]
+    public decimal AmountResidual { get; set; }
+    [Selection("Payment Status", "not_paid:Not Paid", "partial:Partially Paid", "paid:Paid", "reversed:Reversed", Readonly = true, Tracking = true)]
+    public string PaymentState { get; set; } = "not_paid";
+    /// <summary>On a credit note / refund: the invoice it reverses.</summary>
+    [Many2One("account.move", "Reversal of", Readonly = true)]
+    public Guid? ReversedEntryId { get; set; }
+    /// <summary>On a credit note: amount offset against the reversed invoice when posted.</summary>
+    public decimal ReconciledWithOrigin { get; set; }
+    [Many2One("sale.order", "Sales Order", Readonly = true)]
+    public Guid? SalesOrderId { get; set; }
+    [Many2One("purchase.order", "Purchase Order", Readonly = true)]
+    public Guid? PurchaseOrderId { get; set; }
+    [Char("Reference")]
+    public string? Ref { get; set; }
+
+    public bool IsRefund => InvoiceType is "OUT_REFUND" or "IN_REFUND";
+    public bool IsCustomer => InvoiceType is "OUT_INVOICE" or "OUT_REFUND";
+}
+
+[SakaModel("account.payment", "Payment", RecName = nameof(Number), Order = "PaymentDate desc", ReadPermission = "invoicing.invoice.read", WritePermission = "invoicing.invoice.write")]
+public sealed class Payment : IHasRecId
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    [Integer("ID", Readonly = true, Copy = false, Name = "rec_id")]
+    public int RecId { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid BranchId { get; set; }
+    [Char("Number", Readonly = true)]
+    public string Number { get; set; } = string.Empty;
+    [Selection("Payment Type", "inbound:Receive", "outbound:Send")]
+    public string PaymentType { get; set; } = "inbound";
+    [Many2One("res.partner", "Partner")]
+    public Guid PartnerId { get; set; }
+    [Many2One("account.move", "Invoice")]
+    public Guid InvoiceId { get; set; }
+    [Monetary("Amount", Tracking = true)]
+    public decimal Amount { get; set; }
+    [Date("Date")]
+    public DateOnly PaymentDate { get; set; }
+    [Many2One("account.account", "Journal (Cash/Bank)")]
+    public Guid AccountId { get; set; }
+    [Char("Memo")]
+    public string? Memo { get; set; }
+    [Selection("Status", "POSTED:Posted", "CANCELLED:Cancelled", Tracking = true)]
+    public string Status { get; set; } = "POSTED";
+    public Guid? JournalEntryId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 [SakaModel("account.move.line", "Invoice Line", Order = "Sequence", ReadPermission = "invoicing.invoice.read")]
@@ -709,6 +758,11 @@ public sealed class InvoiceLine
     public decimal TaxRate { get; set; }
     [Monetary("Amount", Readonly = true)]
     public decimal Subtotal { get; set; }
+    /// <summary>Order line this invoice line bills (for invoiced quantities).</summary>
+    [Many2One("sale.order.line", "Sales Order Line", OnDelete = "set null")]
+    public Guid? SaleLineId { get; set; }
+    [Many2One("purchase.order.line", "Purchase Order Line", OnDelete = "set null")]
+    public Guid? PurchaseLineId { get; set; }
 }
 
 // ==========================================

@@ -4,7 +4,9 @@ import {
   Drawer,
   Input,
   InputNumber,
+  Modal,
   Popconfirm,
+  Radio,
   Select,
   Space,
   Tag
@@ -24,10 +26,10 @@ import { AttachmentsButton } from './AttachmentsButton';
 import { invoiceDoc, journalDoc } from '../printTemplates';
 import { apiFetch, formatIDR } from '../api';
 import { ChartOfAccount, DebugLevel, InvoiceDto, Item, JournalEntryDto, Partner } from '../types';
-import { PendingRecord, useActiveRecord } from '../openRecord';
+import { PendingRecord, useActiveRecord, openRecord as goToRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { RecordChatter } from './RecordChatter';
-import { Many2OneField, ReferenceLink } from './Many2OneLink';
+import { Many2OneField, RecordLink, ReferenceLink } from './Many2OneLink';
 import { EditLine, InvoiceLinesEditor, lineTotal } from './InvoiceLinesEditor';
 import { modelFromReference } from '../openRecord';
 import { SakaListView } from './SakaViewEngine';
@@ -39,7 +41,24 @@ import {
   SakaStatusbar
 } from './SakaFormKit';
 
-export type InvoicingSubTab = 'customer' | 'vendor' | 'journals' | 'coa';
+export type InvoicingSubTab = 'customer' | 'customer_refund' | 'vendor' | 'vendor_refund' | 'payments_in' | 'payments_out' | 'journals' | 'coa';
+export type MoveType = 'OUT_INVOICE' | 'IN_INVOICE' | 'OUT_REFUND' | 'IN_REFUND';
+/** list (menu) → document type */
+export const TAB_TYPE: Partial<Record<InvoicingSubTab, MoveType>> = {
+  customer: 'OUT_INVOICE',
+  vendor: 'IN_INVOICE',
+  customer_refund: 'OUT_REFUND',
+  vendor_refund: 'IN_REFUND'
+};
+export const TYPE_TAB: Record<string, InvoicingSubTab> = { OUT_INVOICE: 'customer', IN_INVOICE: 'vendor', OUT_REFUND: 'customer_refund', IN_REFUND: 'vendor_refund' };
+const TYPE_LIST: Record<MoveType, string> = { OUT_INVOICE: 'Customer Invoices', IN_INVOICE: 'Vendor Bills', OUT_REFUND: 'Credit Notes', IN_REFUND: 'Vendor Refunds' };
+const TYPE_ONE: Record<MoveType, string> = { OUT_INVOICE: 'Customer Invoice', IN_INVOICE: 'Vendor Bill', OUT_REFUND: 'Credit Note', IN_REFUND: 'Vendor Refund' };
+const PAY_STATE: Record<string, { label: string; color: string }> = {
+  not_paid: { label: 'Not Paid', color: 'red' },
+  partial: { label: 'Partially Paid', color: 'orange' },
+  paid: { label: 'Paid', color: 'green' },
+  reversed: { label: 'Reversed', color: 'purple' }
+};
 
 interface Props {
   token: string;
@@ -55,6 +74,22 @@ interface Props {
   debugLevel: DebugLevel;
   onRefresh: () => Promise<void>;
   onMessage: (msg: string, isError?: boolean) => void;
+}
+
+interface PaymentRow {
+  id: string;
+  number: string;
+  paymentType: 'inbound' | 'outbound';
+  partnerId: string;
+  partnerName: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceType: string;
+  amount: number;
+  paymentDate: string;
+  memo?: string | null;
+  status: string;
+  journalName: string;
 }
 
 export const InvoicingView: React.FC<Props> = ({
@@ -83,7 +118,20 @@ export const InvoicingView: React.FC<Props> = ({
   const [busy, setBusy] = useState(false);
 
   const [partnerId, setPartnerId] = useState('');
-  const [invoiceType, setInvoiceType] = useState<'OUT_INVOICE' | 'IN_INVOICE'>('OUT_INVOICE');
+  const [invoiceType, setInvoiceType] = useState<MoveType>('OUT_INVOICE');
+  const isVendorDoc = invoiceType.startsWith('IN_');
+  const docTab = TAB_TYPE[subTab];
+  const [payOpen, setPayOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState(0);
+  const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
+  const [payJournal, setPayJournal] = useState<string | undefined>();
+  const [payMemo, setPayMemo] = useState('');
+  const [journalsForPay, setJournalsForPay] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const [refundDate, setRefundDate] = useState(new Date().toISOString().slice(0, 10));
+  const [refundMode, setRefundMode] = useState<'draft' | 'full'>('draft');
+  const [payments, setPayments] = useState<PaymentRow[] | null>(null);
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   const [subtotal, setSubtotal] = useState(10_000_000);
@@ -104,8 +152,8 @@ export const InvoicingView: React.FC<Props> = ({
     () => invoices.find((i) => i.id === selectedId) ?? null,
     [invoices, selectedId]
   );
-  const inFormView = (subTab === 'customer' || subTab === 'vendor') && (isCreatingNew || selectedInvoice !== null);
-  useActiveRecord(inFormView ? selectedInvoice ? { model: 'account.move', id: selectedInvoice.id, label: selectedInvoice.invoiceNumber, listLabel: selectedInvoice.invoiceType === 'IN_INVOICE' ? 'Vendor Bills' : 'Customer Invoices' } : null : null);
+  const inFormView = !!docTab && (isCreatingNew || selectedInvoice !== null);
+  useActiveRecord(inFormView ? selectedInvoice ? { model: 'account.move', id: selectedInvoice.id, label: selectedInvoice.invoiceNumber, listLabel: TYPE_LIST[selectedInvoice.invoiceType as MoveType] ?? 'Invoices' } : null : null);
   const isEditable = isCreatingNew || selectedInvoice?.status === 'DRAFT';
 
   const makeSnapshot = useCallback(
@@ -134,7 +182,7 @@ export const InvoicingView: React.FC<Props> = ({
     if (loadedFormKeyRef.current !== key || dirtyVersion === 0) {
       const derivedRate =
         selectedInvoice.subtotal > 0 ? Math.round((selectedInvoice.taxAmount / selectedInvoice.subtotal) * 100) : 11;
-      setInvoiceType(selectedInvoice.invoiceType as 'OUT_INVOICE' | 'IN_INVOICE');
+      setInvoiceType(selectedInvoice.invoiceType as MoveType);
       setPartnerId(selectedInvoice.partnerId);
       setInvoiceDate(selectedInvoice.invoiceDate);
       setDueDate(selectedInvoice.dueDate);
@@ -263,14 +311,14 @@ export const InvoicingView: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', handler);
   }, [inFormView, isEditable, flushSave]);
 
-  const openNewInline = (type: 'OUT_INVOICE' | 'IN_INVOICE') => {
+  const openNewInline = (type: MoveType) => {
     clearPendingTimer();
     setSelectedId(null);
     setIsCreatingNew(true);
     loadedFormKeyRef.current = 'new';
     lastPersistedSnapshotRef.current = '';
     setInvoiceType(type);
-    const matchingPartners = partners.filter((p) => (type === 'OUT_INVOICE' ? p.isCustomer : p.isSupplier));
+    const matchingPartners = partners.filter((p) => (type.startsWith('OUT_') ? p.isCustomer : p.isSupplier));
     setPartnerId(matchingPartners[0]?.id ?? partners[0]?.id ?? '');
     setInvoiceDate(new Date().toISOString().slice(0, 10));
     setDueDate(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
@@ -348,6 +396,84 @@ export const InvoicingView: React.FC<Props> = ({
     }
   };
 
+  // ---- payments & credit notes ----
+  const openPayment = async () => {
+    if (!selectedInvoice) return;
+    setPayAmount(Math.round((selectedInvoice.amountResidual ?? selectedInvoice.grandTotal) * 100) / 100);
+    setPayDate(new Date().toISOString().slice(0, 10));
+    setPayMemo(selectedInvoice.invoiceNumber);
+    setPayOpen(true);
+    try {
+      const js = await apiFetch<{ id: string; code: string; name: string }[]>('/api/invoicing/payment-journals', token);
+      setJournalsForPay(js);
+      setPayJournal((j) => j ?? js[0]?.id);
+    } catch {
+      setJournalsForPay([]);
+    }
+  };
+
+  const submitPayment = async () => {
+    if (!selectedInvoice) return;
+    setBusy(true);
+    try {
+      const r = await apiFetch<{ number: string }>(`/api/invoicing/invoices/${selectedInvoice.id}/payments`, token, {
+        method: 'POST',
+        body: JSON.stringify({ amount: payAmount, paymentDate: payDate, accountId: payJournal ?? null, memo: payMemo })
+      });
+      setPayOpen(false);
+      await onRefresh();
+      onMessage(`Pembayaran ${r.number} tercatat.`);
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal mencatat pembayaran.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitRefund = async () => {
+    if (!selectedInvoice) return;
+    setBusy(true);
+    try {
+      const r = await apiFetch<{ id: string; invoiceNumber: string }>(`/api/invoicing/invoices/${selectedInvoice.id}/reverse`, token, {
+        method: 'POST',
+        body: JSON.stringify({ reason: refundReason, date: refundDate, post: refundMode === 'full' })
+      });
+      setRefundOpen(false);
+      await onRefresh();
+      onMessage(refundMode === 'full' ? `${r.invoiceNumber} diposting dan mengimbangi faktur.` : `${r.invoiceNumber} dibuat sebagai Draft.`);
+      goToRecord('account.move', r.id); // switches to Credit Notes / Refunds and opens it
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal membuat credit note.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadPayments = useCallback(async () => {
+    try {
+      setPayments(await apiFetch<PaymentRow[]>('/api/invoicing/payments', token));
+    } catch {
+      setPayments([]);
+    }
+  }, [token]);
+  useEffect(() => {
+    if (subTab === 'payments_in' || subTab === 'payments_out') void loadPayments();
+  }, [subTab, loadPayments, invoices]);
+
+  const cancelPayment = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/invoicing/payments/${id}/cancel`, token, { method: 'POST' });
+      await onRefresh();
+      await loadPayments();
+      onMessage('Pembayaran dibatalkan; tagihan terbuka lagi.');
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal membatalkan pembayaran.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     clearPendingTimer();
     setBusy(true);
@@ -400,12 +526,12 @@ export const InvoicingView: React.FC<Props> = ({
               type="primary"
               shape="round"
               icon={<PlusOutlined />}
-              onClick={() => openNewInline(subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE')}
+              onClick={() => openNewInline(docTab ?? 'OUT_INVOICE')}
             >
-              New {subTab === 'vendor' ? 'Vendor Bill' : 'Invoice'}
+              New {TYPE_ONE[docTab ?? 'OUT_INVOICE']}
             </Button>
           ) : (
-            <RecordBreadcrumbs rootLabel={subTab === 'vendor' ? 'Vendor Bills' : 'Customer Invoices'} onRoot={() => void handleBackToList()} current={selectedInvoice?.invoiceNumber ?? 'New Draft'} />
+            <RecordBreadcrumbs rootLabel={TYPE_LIST[docTab ?? 'OUT_INVOICE']} onRoot={() => void handleBackToList()} current={selectedInvoice?.invoiceNumber ?? 'New Draft'} />
           )}
           {!inFormView && (
             <span className="text-sm font-bold text-[#111C2D] dark:text-slate-100">{'Invoicing (SAKA Core — Free)'}</span>
@@ -434,15 +560,15 @@ export const InvoicingView: React.FC<Props> = ({
       </div>
       )}
 
-      {(subTab === 'customer' || subTab === 'vendor') && !inFormView && (
+      {docTab && !inFormView && (
         <SakaListView<InvoiceDto>
           key={subTab}
           viewId={`invoicing-${subTab}`}
           printDoc={invoiceDoc}
-          title={subTab === 'vendor' ? 'Vendor Bills' : 'Customer Invoices'}
-          records={invoices.filter((i) => i.invoiceType === (subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE'))}
+          title={TYPE_LIST[docTab]}
+          records={invoices.filter((i) => i.invoiceType === docTab)}
           rowKey={(i) => i.id}
-          onNew={() => openNewInline(subTab === 'vendor' ? 'IN_INVOICE' : 'OUT_INVOICE')}
+          onNew={() => openNewInline(docTab)}
           onOpen={(i) => {
             setIsCreatingNew(false);
             setDirtyVersion(0);
@@ -453,26 +579,27 @@ export const InvoicingView: React.FC<Props> = ({
           debugTag={debugLevel !== 'off' ? <Tag color="geekblue" className="font-mono text-[10px]">model: account.move</Tag> : undefined}
           searchFields={[
             { key: 'number', label: 'Number', value: (i) => i.invoiceNumber },
-            { key: 'partner', label: subTab === 'vendor' ? 'Vendor' : 'Customer', value: (i) => i.partnerName },
+            { key: 'partner', label: docTab?.startsWith('IN_') ? 'Vendor' : 'Customer', value: (i) => i.partnerName },
             { key: 'source', label: 'Source Document', value: (i) => i.sourceDocument }
           ]}
           filters={[
             { key: 'draft', label: 'Draft', group: 'state', predicate: (i) => i.status === 'DRAFT' },
             { key: 'posted', label: 'Posted', group: 'state', predicate: (i) => i.status === 'POSTED' },
             { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (i) => i.status === 'CANCELLED' },
-            { key: 'unpaid', label: 'Not Paid', group: 'pay', predicate: (i) => i.status === 'POSTED' },
+            { key: 'unpaid', label: 'Not Paid', group: 'pay', predicate: (i) => i.status === 'POSTED' && i.paymentState !== 'partial' },
+            { key: 'partial', label: 'Partially Paid', group: 'pay', predicate: (i) => i.paymentState === 'partial' },
             { key: 'paid', label: 'Paid', group: 'pay', predicate: (i) => i.status === 'PAID' },
             { key: 'overdue', label: 'Overdue', group: 'due', predicate: (i) => i.status === 'POSTED' && i.dueDate < new Date().toISOString().slice(0, 10) }
           ]}
           groupBys={[
             { key: 'status', label: 'Status', value: (i) => i.status },
-            { key: 'partner', label: subTab === 'vendor' ? 'Vendor' : 'Customer', value: (i) => i.partnerName },
+            { key: 'partner', label: docTab?.startsWith('IN_') ? 'Vendor' : 'Customer', value: (i) => i.partnerName },
             { key: 'month', label: 'Invoice Date: Bulan', value: (i) => new Date(i.invoiceDate).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) },
             { key: 'due', label: 'Due Date', value: (i) => i.dueDate }
           ]}
           columns={[
             { key: 'number', title: 'Number', value: (i) => i.invoiceNumber, render: (i) => <span className="font-mono font-bold text-[#00A1FF]">{i.invoiceNumber}</span> },
-            { key: 'partner', title: subTab === 'vendor' ? 'Vendor' : 'Customer', value: (i) => i.partnerName, render: (i) => <span className="font-medium">{i.partnerName}</span> },
+            { key: 'partner', title: docTab?.startsWith('IN_') ? 'Vendor' : 'Customer', value: (i) => i.partnerName, render: (i) => <span className="font-medium">{i.partnerName}</span> },
             { key: 'date', title: 'Invoice Date', value: (i) => i.invoiceDate, render: (i) => <span className="font-mono">{i.invoiceDate}</span> },
             {
               key: 'due',
@@ -491,8 +618,11 @@ export const InvoicingView: React.FC<Props> = ({
               title: 'Status',
               value: (i) => i.status,
               render: (i) => (
-                <Tag className="m-0 rounded-full" color={i.status === 'PAID' ? 'green' : i.status === 'POSTED' ? 'blue' : i.status === 'CANCELLED' ? 'red' : 'default'}>
-                  {i.status === 'POSTED' ? 'Not Paid' : i.status === 'PAID' ? 'Paid' : i.status}
+                <Tag
+                  className="m-0 rounded-full"
+                  color={i.status === 'DRAFT' ? 'default' : i.status === 'CANCELLED' ? 'default' : PAY_STATE[i.paymentState ?? 'not_paid']?.color}
+                >
+                  {i.status === 'DRAFT' ? 'Draft' : i.status === 'CANCELLED' ? 'Cancelled' : PAY_STATE[i.paymentState ?? 'not_paid']?.label}
                 </Tag>
               )
             }
@@ -533,9 +663,24 @@ export const InvoicingView: React.FC<Props> = ({
                   Post
                 </Button>
               )}
-              {selectedInvoice?.status === 'POSTED' && (
-                <Button size="small" type="primary" shape="round" icon={<DollarOutlined />} loading={busy} onClick={() => void handleAction('pay')}>
+              {selectedInvoice?.status === 'POSTED' && (selectedInvoice.amountResidual ?? selectedInvoice.grandTotal) > 0 && (
+                <Button size="small" type="primary" shape="round" icon={<DollarOutlined />} loading={busy} onClick={() => void openPayment()}>
                   Register Payment
+                </Button>
+              )}
+              {selectedInvoice && (selectedInvoice.status === 'POSTED' || selectedInvoice.status === 'PAID') && !selectedInvoice.invoiceType.endsWith('REFUND') && (
+                <Button
+                  size="small"
+                  shape="round"
+                  icon={<UndoOutlined />}
+                  onClick={() => {
+                    setRefundReason('');
+                    setRefundDate(new Date().toISOString().slice(0, 10));
+                    setRefundMode(selectedInvoice.status === 'POSTED' && selectedInvoice.paymentState === 'not_paid' ? 'full' : 'draft');
+                    setRefundOpen(true);
+                  }}
+                >
+                  {selectedInvoice.invoiceType === 'IN_INVOICE' ? 'Add Refund' : 'Add Credit Note'}
                 </Button>
               )}
               {selectedInvoice && selectedInvoice.status !== 'PAID' && selectedInvoice.status !== 'CANCELLED' && (
@@ -583,7 +728,7 @@ export const InvoicingView: React.FC<Props> = ({
           <div className="saka-form-sheet p-6 space-y-5">
             <div className="border-b border-[#E0E6EB] dark:border-slate-700/60 pb-4">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A6A85] dark:text-slate-400">
-                {invoiceType === 'IN_INVOICE' ? 'Vendor Bill' : 'Customer Invoice'}
+                {TYPE_ONE[invoiceType]}
               </div>
               <SakaDebugWrap
                 model="account.move"
@@ -594,16 +739,40 @@ export const InvoicingView: React.FC<Props> = ({
                 debugLevel={debugLevel}
               >
                 <h2 className="text-2xl font-bold font-mono text-[#111C2D] dark:text-white m-0">
-                  {selectedInvoice ? selectedInvoice.invoiceNumber : `New ${invoiceType === 'IN_INVOICE' ? 'Vendor Bill' : 'Customer Invoice'}`}
+                  {selectedInvoice ? selectedInvoice.invoiceNumber : `New ${TYPE_ONE[invoiceType]}`}
                 </h2>
               </SakaDebugWrap>
+              {selectedInvoice && (selectedInvoice.status === 'POSTED' || selectedInvoice.status === 'PAID') && (
+                <Tag className="mt-2" color={PAY_STATE[selectedInvoice.paymentState ?? 'not_paid']?.color}>
+                  {PAY_STATE[selectedInvoice.paymentState ?? 'not_paid']?.label}
+                </Tag>
+              )}
+              {selectedInvoice?.reversedEntryId && (
+                <div className="mt-2 text-[13px] text-[#5A6A85]">
+                  Reversal of{' '}
+                  <RecordLink onOpen={() => goToRecord('account.move', selectedInvoice.reversedEntryId!)}>
+                    {selectedInvoice.reversedEntryNumber ?? 'invoice'}
+                  </RecordLink>
+                  {selectedInvoice.ref ? ` — ${selectedInvoice.ref}` : ''}
+                </div>
+              )}
+              {(selectedInvoice?.creditNotes?.length ?? 0) > 0 && (
+                <div className="mt-1 text-[13px] text-[#5A6A85] flex flex-wrap gap-2">
+                  Credit notes:
+                  {selectedInvoice!.creditNotes!.map((c) => (
+                    <RecordLink key={c.id} onOpen={() => goToRecord('account.move', c.id)}>
+                      {c.invoiceNumber} ({c.status})
+                    </RecordLink>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-3">
                 <div className="space-y-1">
                   <SakaFieldLabel
-                    label={invoiceType === 'IN_INVOICE' ? 'Vendor' : 'Customer'}
+                    label={isVendorDoc ? 'Vendor' : 'Customer'}
                     model="account.move"
                     field="partner_id"
                     type="many2one"
@@ -767,7 +936,7 @@ export const InvoicingView: React.FC<Props> = ({
               lines={lines}
               items={items}
               editable={isEditable}
-              vendor={invoiceType === 'IN_INVOICE'}
+              vendor={isVendorDoc}
               taxRate={taxRate}
               debug={debugLevel !== 'off'}
               onChange={(ls) => {
@@ -790,6 +959,26 @@ export const InvoicingView: React.FC<Props> = ({
                   <SakaFieldLabel label="Grand Total:" model="account.move" field="amount_total" type="monetary" dbTable="commercial.invoices" dbColumn="grand_total" readonly debugLevel={debugLevel} />
                   <span className="text-[#00A1FF]">Rp {formatIDR(liveGrandTotal)}</span>
                 </div>
+                {selectedInvoice?.payments?.map((p) => (
+                  <div key={p.id} className="flex justify-between items-center italic text-[#5A6A85]">
+                    <span>Paid on {p.paymentDate}</span>
+                    <span>Rp {formatIDR(p.amount)}</span>
+                  </div>
+                ))}
+                {selectedInvoice && (selectedInvoice.status === 'POSTED' || selectedInvoice.status === 'PAID') && (
+                  <>
+                    {(selectedInvoice.creditNotes ?? []).filter((c) => (c.applied ?? 0) > 0).map((c) => (
+                      <div key={c.id} className="flex justify-between items-center italic text-[#5A6A85]">
+                        <span>Reversed by {c.invoiceNumber}</span>
+                        <span>Rp {formatIDR(c.applied ?? 0)}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between items-center font-bold text-sm pt-2 border-t border-[#E0E6EB] dark:border-slate-700">
+                      <span>Amount Due:</span>
+                      <span className={(selectedInvoice.amountResidual ?? 0) > 0 ? 'text-rose-600' : 'text-[#00A994]'}>Rp {formatIDR(selectedInvoice.amountResidual ?? 0)}</span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -797,6 +986,132 @@ export const InvoicingView: React.FC<Props> = ({
           <RecordChatter token={token} model="account.move" resId={selectedInvoice?.id} reloadKey={selectedInvoice} />
         </div>
       )}
+
+      {(subTab === 'payments_in' || subTab === 'payments_out') && (
+        <SakaListView<PaymentRow>
+          key={subTab}
+          viewId={`invoicing-${subTab}`}
+          title={subTab === 'payments_in' ? 'Customer Payments' : 'Vendor Payments'}
+          records={(payments ?? []).filter((p) => (subTab === 'payments_in' ? p.invoiceType.startsWith('OUT_') : p.invoiceType.startsWith('IN_')))}
+          rowKey={(p) => p.id}
+          onOpen={(p) => goToRecord('account.move', p.invoiceId)}
+          searchFields={[
+            { key: 'number', label: 'Number', value: (p) => p.number },
+            { key: 'partner', label: 'Partner', value: (p) => p.partnerName },
+            { key: 'invoice', label: 'Invoice', value: (p) => p.invoiceNumber }
+          ]}
+          filters={[
+            { key: 'posted', label: 'Posted', group: 'state', predicate: (p) => p.status === 'POSTED' },
+            { key: 'cancelled', label: 'Cancelled', group: 'state', predicate: (p) => p.status === 'CANCELLED' },
+            { key: 'in', label: 'Receive', group: 'dir', predicate: (p) => p.paymentType === 'inbound' },
+            { key: 'out', label: 'Send', group: 'dir', predicate: (p) => p.paymentType === 'outbound' }
+          ]}
+          groupBys={[
+            { key: 'partner', label: 'Partner', value: (p) => p.partnerName },
+            { key: 'journal', label: 'Journal', value: (p) => p.journalName }
+          ]}
+          columns={[
+            { key: 'date', title: 'Date', value: (p) => p.paymentDate },
+            { key: 'number', title: 'Number', value: (p) => p.number, render: (p) => <span className="font-mono font-semibold">{p.number}</span> },
+            { key: 'journal', title: 'Journal', value: (p) => p.journalName },
+            { key: 'partner', title: 'Partner', value: (p) => p.partnerName },
+            { key: 'invoice', title: 'Invoice', value: (p) => p.invoiceNumber },
+            { key: 'type', title: 'Type', value: (p) => (p.paymentType === 'inbound' ? 'Receive' : 'Send'), optional: 'hide' },
+            {
+              key: 'amount',
+              title: 'Amount',
+              align: 'right',
+              sum: true,
+              value: (p) => (p.status === 'CANCELLED' ? 0 : p.amount),
+              render: (p) => <span className={`font-mono ${p.status === 'CANCELLED' ? 'line-through text-[#9CA3AF]' : ''}`}>Rp {formatIDR(p.amount)}</span>,
+              formatSum: (n) => `Rp ${formatIDR(n)}`
+            },
+            {
+              key: 'status',
+              title: 'Status',
+              value: (p) => p.status,
+              render: (p) => <Tag className="m-0 rounded-full" color={p.status === 'POSTED' ? 'green' : 'default'}>{p.status === 'POSTED' ? 'Posted' : 'Cancelled'}</Tag>
+            }
+          ]}
+          actions={[
+            {
+              key: 'cancel',
+              label: 'Cancel payment',
+              danger: true,
+              confirm: 'Batalkan {n} pembayaran? Jurnalnya dibalik dan tagihan terbuka lagi.',
+              onClick: async (rows) => {
+                for (const r of rows.filter((x) => x.status === 'POSTED')) await cancelPayment(r.id);
+              }
+            }
+          ]}
+        />
+      )}
+
+      <Modal
+        open={payOpen}
+        title="Register Payment"
+        okText="Create Payment"
+        confirmLoading={busy}
+        onOk={() => void submitPayment()}
+        onCancel={() => setPayOpen(false)}
+      >
+        <div className="space-y-3 text-[13px]">
+          <div className="grid grid-cols-[130px_1fr] items-center gap-3">
+            <span className="font-semibold">Journal</span>
+            <Select
+              value={payJournal}
+              onChange={setPayJournal}
+              options={journalsForPay.map((j) => ({ value: j.id, label: `${j.code} ${j.name}` }))}
+              placeholder="Kas / Bank"
+            />
+            <span className="font-semibold">Amount</span>
+            <InputNumber
+              className="w-full"
+              min={0}
+              max={selectedInvoice?.amountResidual ?? undefined}
+              value={payAmount}
+              formatter={(v) => `Rp ${Number(v ?? 0).toLocaleString('id-ID')}`}
+              parser={(v) => Number((v ?? '').replace(/[^0-9,]/g, '').replace(',', '.'))}
+              onChange={(v) => setPayAmount(Number(v ?? 0))}
+            />
+            <span className="font-semibold">Payment Date</span>
+            <Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+            <span className="font-semibold">Memo</span>
+            <Input value={payMemo} maxLength={200} onChange={(e) => setPayMemo(e.target.value)} />
+          </div>
+          {selectedInvoice && payAmount < (selectedInvoice.amountResidual ?? 0) && payAmount > 0 && (
+            <div className="text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              Pembayaran sebagian: sisa Rp {formatIDR((selectedInvoice.amountResidual ?? 0) - payAmount)} tetap terbuka.
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={refundOpen}
+        title={selectedInvoice?.invoiceType === 'IN_INVOICE' ? 'Add Refund' : 'Add Credit Note'}
+        okText="Reverse"
+        confirmLoading={busy}
+        onOk={() => void submitRefund()}
+        onCancel={() => setRefundOpen(false)}
+      >
+        <div className="space-y-3 text-[13px]">
+          <Radio.Group value={refundMode} onChange={(e) => setRefundMode(e.target.value)} className="flex flex-col gap-1">
+            <Radio value="draft">
+              <b>Partial Refund</b> — buat draft credit note yang bisa diedit sebelum diposting
+            </Radio>
+            <Radio value="full" disabled={selectedInvoice?.status !== 'POSTED'}>
+              <b>Full Refund</b> — posting langsung dan imbangi sisa tagihan faktur ini
+            </Radio>
+          </Radio.Group>
+          <div className="grid grid-cols-[130px_1fr] items-center gap-3">
+            <span className="font-semibold">Reason</span>
+            <Input value={refundReason} maxLength={200} placeholder="mis. barang retur, salah harga" onChange={(e) => setRefundReason(e.target.value)} />
+            <span className="font-semibold">Reversal Date</span>
+            <Input type="date" value={refundDate} onChange={(e) => setRefundDate(e.target.value)} />
+          </div>
+        </div>
+      </Modal>
 
       {subTab === 'journals' && (
         <SakaListView<JournalEntryDto>

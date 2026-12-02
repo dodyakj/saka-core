@@ -18,7 +18,8 @@ import {
   PlusOutlined,
   SplitCellsOutlined,
   PrinterOutlined,
-  UndoOutlined
+  UndoOutlined,
+  FileTextOutlined as BillIcon
 } from '@ant-design/icons';
 import { printDocuments } from '../printReport';
 import { AttachmentsButton } from './AttachmentsButton';
@@ -359,6 +360,20 @@ export const PurchaseView: React.FC<Props> = ({
     }
   };
 
+  const handleCreateBill = async (orderId: string) => {
+    setBusy(true);
+    try {
+      const bill = await apiFetch<{ id: string; invoiceNumber: string; invoiceType: string }>(`/api/purchase/orders/${orderId}/create-bill`, token, { method: 'POST' });
+      await onRefresh();
+      onMessage(`${bill.invoiceType === 'IN_REFUND' ? 'Refund' : 'Bill'} draft ${bill.invoiceNumber} dibuat. Periksa lalu Post.`);
+      goToRecord('account.move', bill.id);
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : 'Gagal membuat bill.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCancel = async (id: string) => {
     setBusy(true);
     try {
@@ -457,6 +472,19 @@ export const PurchaseView: React.FC<Props> = ({
           { key: 'untaxed', title: 'Untaxed', align: 'right', optional: 'hide', sum: true, value: (o) => o.subtotal, render: (o) => <span className="font-mono">Rp {formatIDR(o.subtotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
           { key: 'total', title: 'Total', align: 'right', sum: true, value: (o) => o.grandTotal, render: (o) => <span className="font-mono font-bold">Rp {formatIDR(o.grandTotal)}</span>, formatSum: (n) => `Rp ${formatIDR(n)}` },
           { key: 'status', title: 'Status', value: (o) => o.status, render: (o) => <Tag color={STATUS_COLOR[o.status] ?? 'default'} className="m-0 rounded-full">{stageLabel(o)}</Tag> },
+          {
+            key: 'billing',
+            title: 'Billing Status',
+            value: (o) => o.billStatus ?? '',
+            render: (o) =>
+              o.billStatus === 'TO_INVOICE' ? (
+                <Tag color="orange" className="m-0">Waiting Bills</Tag>
+              ) : o.billStatus === 'INVOICED' ? (
+                <Tag color="green" className="m-0">Fully Billed</Tag>
+              ) : (
+                <span className="text-[#5A6A85] text-xs">—</span>
+              )
+          },
           {
             key: 'receipt',
             title: 'Receipt',
@@ -592,6 +620,11 @@ export const PurchaseView: React.FC<Props> = ({
                     Receive Products
                   </Button>
                 )}
+                {selected?.billStatus === 'TO_INVOICE' && (
+                  <Button size="small" type="primary" shape="round" icon={<BillIcon />} loading={busy} onClick={() => void handleCreateBill(selected.id)}>
+                    Create Bill
+                  </Button>
+                )}
                 {selected && selected.status !== 'RECEIVED' && selected.status !== 'CANCELLED' && (
                   <Button size="small" shape="round" icon={<CloseOutlined />} loading={busy} onClick={() => void handleCancel(selected.id)}>
                     Cancel
@@ -656,6 +689,15 @@ export const PurchaseView: React.FC<Props> = ({
                       label={(selected.receiptCount ?? 1) > 1 ? 'Receipt' : `Receipt (${selected.goodsReceipt.status === 'POSTED' ? 'Done' : 'Ready'})`}
                       tone="success"
                       onClick={() => goToRecord('stock.picking.in', selected.goodsReceipt!.id)}
+                    />
+                  )}
+                  {selected?.linkedBill && (
+                    <SakaSmartButton
+                      icon={<BillIcon />}
+                      value={(selected.billCount ?? 1) > 1 ? selected.billCount! : selected.linkedBill.invoiceNumber}
+                      label={(selected.billCount ?? 1) > 1 ? 'Vendor Bills' : `Vendor Bill (${selected.linkedBill.status})`}
+                      tone="purple"
+                      onClick={() => goToRecord('account.move', selected.linkedBill!.id)}
                     />
                   )}
                 </div>

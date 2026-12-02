@@ -76,7 +76,7 @@ public sealed class OverdueInvoicesJob : ICronJob
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var overdue = await db.Invoices
             .Where(i => i.CompanyId == companyId && i.InvoiceType == "OUT_INVOICE" && i.Status == "POSTED" && i.DueDate < today)
-            .Select(i => new { i.InvoiceNumber, i.GrandTotal, i.DueDate })
+            .Select(i => new { i.InvoiceNumber, GrandTotal = i.AmountResidual, i.DueDate })
             .ToListAsync(ct);
         if (overdue.Count == 0) return "Tidak ada faktur jatuh tempo.";
         var total = overdue.Sum(o => o.GrandTotal);

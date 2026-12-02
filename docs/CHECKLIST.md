@@ -99,6 +99,10 @@ Legenda: ✅ selesai · 🟡 parsial · ⬜ belum · 🔁 gagal, balik ke Dev
 | Fitur | Dev | QA | Test | Release |
 |---|:-:|:-:|:-:|:-:|
 | Customer Invoice & Vendor Bill: CRUD, post, pay, cancel | ✅ | ⬜ | 🟡 | 🟡 |
+| Create Invoice/Bill dari SO/PO sesuai kebijakan produk (ordered / delivered qty); kolom Delivered & Invoiced; status To Invoice / Fully Invoiced | ✅ | ✅ API | ✅ | 🟡 |
+| Credit Note / Vendor Refund (Add Credit Note: partial = draft, full = posting + imbangi faktur); retur barang → Create Invoice jadi credit note | ✅ | ✅ API + browser | ✅ | 🟡 |
+| Register Payment sebagian/penuh, Amount Due, status Not Paid / Partially Paid / Paid / Reversed, menu Payments, batal pembayaran | ✅ | ✅ browser | ✅ | 🟡 |
+| Jurnal: bill dari PO mengosongkan akun "Penerimaan Barang Belum Difaktur" (2102-01), PPN Masukan (1105-01); cancel faktur posted membalik jurnal | ✅ | ⬜ | ✅ | 🟡 |
 | Journal Entries, COA, ekspor CSV aman | ✅ | ⬜ | 🟡 | 🟡 |
 | Payment terms & aging piutang/hutang | ⬜ | ⬜ | ⬜ | ⬜ |
 | Cetak PDF invoice | ⬜ | ⬜ | ⬜ | ⬜ |

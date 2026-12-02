@@ -19,6 +19,8 @@ public sealed record CreateJournalRequest(DateOnly PostingDate, string? Referenc
 public sealed record SaveInvoiceRequest(Guid PartnerId, string InvoiceType, DateOnly InvoiceDate, DateOnly DueDate, decimal Subtotal, decimal TaxRatePercent, string? SourceDocument, List<InvoiceLineInput>? Lines = null);
 /// <summary>Editable invoice line (draft invoices). Lines replace the existing ones and drive the subtotal.</summary>
 public sealed record InvoiceLineInput(Guid? ItemId, string? Description, decimal Qty, decimal UnitPrice);
+public sealed record RegisterPaymentRequest(decimal? Amount, DateOnly? PaymentDate, Guid? AccountId, string? Memo);
+public sealed record ReverseInvoiceRequest(string? Reason, DateOnly? Date, bool Post);
 
 public sealed class AccountingModule : ISakaModule
 {
@@ -32,6 +34,7 @@ public sealed class AccountingModule : ISakaModule
         services.AddScoped<DeliveryPostingService>();
         services.AddScoped<ReceiptPostingService>();
         services.AddScoped<TransferService>();
+        services.AddScoped<InvoicingService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -65,16 +68,31 @@ public sealed class AccountingModule : ISakaModule
                     inv.GrandTotal,
                     inv.Status,
                     inv.SourceDocument,
-                    inv.JournalEntryId
+                    inv.JournalEntryId,
+                    inv.AmountResidual,
+                    inv.PaymentState,
+                    inv.ReversedEntryId,
+                    inv.SalesOrderId,
+                    inv.PurchaseOrderId,
+                    inv.Ref
                 }).ToListAsync(ct);
 
             var ids = invoices.Select(i => i.Id).ToList();
             var lines = (await db.InvoiceLines.AsNoTracking().Where(l => ids.Contains(l.InvoiceId)).ToListAsync(ct))
                 .OrderBy(l => l.Sequence).ToLookup(l => l.InvoiceId);
+            var payments = (await db.Payments.AsNoTracking().Where(p => p.CompanyId == tenant.CompanyId && p.Status == "POSTED").ToListAsync(ct))
+                .ToLookup(p => p.InvoiceId);
+            var numbers = invoices.ToDictionary(i => i.Id, i => i.InvoiceNumber);
+            var refundsOf = invoices.Where(i => i.ReversedEntryId != null).ToLookup(i => i.ReversedEntryId!.Value);
+            var reconciled = await db.Invoices.Where(i => i.CompanyId == tenant.CompanyId && i.ReconciledWithOrigin > 0).ToDictionaryAsync(i => i.Id, i => i.ReconciledWithOrigin, ct);
             return Results.Ok(invoices.Select(i => new
             {
                 i.Id, i.InvoiceType, i.InvoiceNumber, i.PartnerId, i.partnerName, i.InvoiceDate, i.DueDate,
                 i.Subtotal, i.TaxAmount, i.GrandTotal, i.Status, i.SourceDocument, i.JournalEntryId,
+                i.AmountResidual, i.PaymentState, i.ReversedEntryId, i.SalesOrderId, i.PurchaseOrderId, i.Ref,
+                reversedEntryNumber = i.ReversedEntryId is { } r ? numbers.GetValueOrDefault(r) : null,
+                creditNotes = refundsOf[i.Id].Select(c => new { c.Id, c.InvoiceNumber, c.Status, c.GrandTotal, applied = reconciled.GetValueOrDefault(c.Id) }),
+                payments = payments[i.Id].OrderBy(p => p.PaymentDate).Select(p => new { p.Id, p.Number, p.PaymentDate, p.Amount, p.Memo, p.PaymentType }),
                 lines = lines[i.Id].Select(l => new { l.Id, l.ItemId, l.Description, l.Qty, l.Uom, l.UnitPrice, l.TaxRate, l.Subtotal })
             }));
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.read"));
@@ -88,9 +106,8 @@ public sealed class AccountingModule : ISakaModule
             var subtotal = built is { Count: > 0 } ? built.Sum(l => l.Subtotal) : req.Subtotal;
             if (subtotal <= 0) return Results.BadRequest(new { error = "Subtotal harus > 0." });
 
-            var type = req.InvoiceType == "IN_INVOICE" ? "IN_INVOICE" : "OUT_INVOICE";
-            var invoiceNumber = await SequenceService.NextAsync(db, tenant.CompanyId, type == "OUT_INVOICE" ? "account.move.out" : "account.move.in", req.InvoiceDate,
-                n => db.Invoices.AnyAsync(i => i.CompanyId == tenant.CompanyId && i.InvoiceNumber == n, ct), ct);
+            var type = req.InvoiceType is "IN_INVOICE" or "OUT_REFUND" or "IN_REFUND" ? req.InvoiceType : "OUT_INVOICE";
+            var invoiceNumber = await new InvoicingService(db).NextNumberAsync(tenant.CompanyId, type, req.InvoiceDate, ct);
             decimal tax = Math.Round(subtotal * (req.TaxRatePercent / 100m), 4);
 
             var inv = new Invoice
@@ -155,108 +172,102 @@ public sealed class AccountingModule : ISakaModule
             return Results.Ok(new { message = $"Faktur {inv.InvoiceNumber} berhasil dihapus." });
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
 
-        invGroup.MapPost("/invoices/{id:guid}/post", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        static IResult Fail(Exception ex) => ex is KeyNotFoundException ? Results.NotFound(new { error = ex.Message }) : Results.BadRequest(new { error = ex.Message });
+
+        invGroup.MapPost("/invoices/{id:guid}/post", async (Guid id, ITenantContext tenant, InvoicingService svc, SakaDbContext db, CancellationToken ct) =>
         {
-            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
-            if (inv is null) return Results.NotFound();
-            if (inv.Status != "DRAFT") return Results.BadRequest(new { error = "Faktur bukan berstatus DRAFT." });
-
-            var arAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1103-01", ct);
-            var apAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2101-01", ct);
-            var salesAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "4101-01", ct);
-            var invAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1104-01", ct);
-            var taxAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2103-01", ct);
-
-            var journal = new JournalEntry(
-                inv.CompanyId, inv.BranchId, $"JRN-{inv.InvoiceNumber}",
-                inv.InvoiceDate, inv.InvoiceNumber, tenant.UserId, $"Posting {inv.InvoiceNumber}");
-
-            if (inv.InvoiceType == "OUT_INVOICE")
+            try
             {
-                journal.AddLine(arAcc.Id, inv.GrandTotal, 0m, $"Piutang {inv.InvoiceNumber}");
-                journal.AddLine(salesAcc.Id, 0m, inv.Subtotal, "Pendapatan Penjualan");
-                if (inv.TaxAmount > 0) journal.AddLine(taxAcc.Id, 0m, inv.TaxAmount, "PPN Keluaran");
+                await svc.PostAsync(tenant.CompanyId, id, tenant.UserId, ct);
+                return Results.Ok(await db.Invoices.FirstAsync(i => i.Id == id, ct));
             }
-            else
-            {
-                journal.AddLine(invAcc.Id, inv.GrandTotal, 0m, $"Pembelian {inv.InvoiceNumber}");
-                journal.AddLine(apAcc.Id, 0m, inv.GrandTotal, $"Hutang {inv.InvoiceNumber}");
-            }
-
-            journal.Post();
-            db.JournalEntries.Add(journal);
-            inv.Status = "POSTED";
-            inv.JournalEntryId = journal.Id;
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(inv);
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { return Fail(ex); }
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
 
-        invGroup.MapPost("/invoices/{id:guid}/pay", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        // Register Payment (partial or full); /pay = pay the full amount due
+        invGroup.MapPost("/invoices/{id:guid}/payments", async (Guid id, RegisterPaymentRequest req, ITenantContext tenant, InvoicingService svc, CancellationToken ct) =>
         {
-            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
-            if (inv is null) return Results.NotFound();
-            if (inv.Status != "POSTED") return Results.BadRequest(new { error = "Hanya faktur POSTED yang dapat dibayar." });
-
-            var cashAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1101-01", ct);
-            var arAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "1103-01", ct);
-            var apAcc = await db.ChartOfAccounts.FirstAsync(a => a.CompanyId == tenant.CompanyId && a.Code == "2101-01", ct);
-
-            var journal = new JournalEntry(
-                inv.CompanyId, inv.BranchId, $"PAY-{inv.InvoiceNumber}",
-                DateOnly.FromDateTime(DateTime.UtcNow), inv.InvoiceNumber, tenant.UserId, $"Pembayaran {inv.InvoiceNumber}");
-
-            if (inv.InvoiceType == "OUT_INVOICE")
+            try
             {
-                journal.AddLine(cashAcc.Id, inv.GrandTotal, 0m, $"Kas Masuk {inv.InvoiceNumber}");
-                journal.AddLine(arAcc.Id, 0m, inv.GrandTotal, $"Pelunasan Piutang {inv.InvoiceNumber}");
+                var p = await svc.RegisterPaymentAsync(tenant.CompanyId, id, req.Amount, req.PaymentDate, req.AccountId, req.Memo, tenant.UserId, ct);
+                return Results.Ok(new { p.Id, p.Number, p.Amount });
             }
-            else
-            {
-                journal.AddLine(apAcc.Id, inv.GrandTotal, 0m, $"Pelunasan Hutang {inv.InvoiceNumber}");
-                journal.AddLine(cashAcc.Id, 0m, inv.GrandTotal, $"Kas Keluar {inv.InvoiceNumber}");
-            }
-
-            journal.Post();
-            db.JournalEntries.Add(journal);
-            inv.Status = "PAID";
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(inv);
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { return Fail(ex); }
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
 
-        invGroup.MapPost("/invoices/{id:guid}/cancel", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        invGroup.MapPost("/invoices/{id:guid}/pay", async (Guid id, ITenantContext tenant, InvoicingService svc, CancellationToken ct) =>
         {
-            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
-            if (inv is null) return Results.NotFound();
-            if (inv.Status == "PAID") return Results.BadRequest(new { error = "Faktur yang sudah lunas tidak dapat dibatalkan." });
-            inv.Status = "CANCELLED";
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(inv);
+            try
+            {
+                var p = await svc.RegisterPaymentAsync(tenant.CompanyId, id, null, null, null, null, tenant.UserId, ct);
+                return Results.Ok(new { p.Id, p.Number, p.Amount });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { return Fail(ex); }
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
 
-        // Posted (unpaid) or cancelled → Draft. A posted journal is reversed so the books stay balanced.
-        invGroup.MapPost("/invoices/{id:guid}/reset-draft", async (Guid id, ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+        invGroup.MapGet("/payments", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
         {
-            var inv = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == tenant.CompanyId, ct);
-            if (inv is null) return Results.NotFound();
-            if (inv.Status is not ("POSTED" or "CANCELLED"))
-                return Results.BadRequest(new { error = inv.Status == "PAID" ? "Faktur yang sudah lunas tidak bisa dikembalikan ke Draft." : "Faktur sudah Draft." });
-            if (inv.JournalEntryId is Guid jid)
-            {
-                var journal = await db.JournalEntries.Include(j => j.Lines).FirstOrDefaultAsync(j => j.Id == jid && j.CompanyId == tenant.CompanyId, ct);
-                if (journal is not null && journal.Status == JournalStatus.Posted)
+            var list = await (
+                from p in db.Payments
+                join partner in db.Partners on p.PartnerId equals partner.Id
+                join inv in db.Invoices on p.InvoiceId equals inv.Id
+                join acc in db.ChartOfAccounts on p.AccountId equals acc.Id
+                where p.CompanyId == tenant.CompanyId
+                orderby p.PaymentDate descending, p.Number descending
+                select new
                 {
-                    var reversal = new JournalEntry(inv.CompanyId, inv.BranchId, $"REV-{journal.JournalNumber}", DateOnly.FromDateTime(DateTime.UtcNow),
-                        inv.InvoiceNumber, tenant.UserId, $"Pembalik {journal.JournalNumber} (reset ke Draft)");
-                    foreach (var l in journal.Lines) reversal.AddLine(l.AccountId, l.Credit, l.Debit, $"Pembalik: {l.Description}", l.PartnerId);
-                    reversal.Post();
-                    db.JournalEntries.Add(reversal);
-                    journal.MarkReversed();
-                }
-                inv.JournalEntryId = null;
+                    p.Id, p.RecId, p.Number, p.PaymentType, p.PartnerId, partnerName = partner.Name, p.InvoiceId, invoiceNumber = inv.InvoiceNumber,
+                    inv.InvoiceType, p.Amount, p.PaymentDate, p.Memo, p.Status, journalName = acc.Code + " " + acc.Name
+                }).ToListAsync(ct);
+            return Results.Ok(list);
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.read"));
+
+        invGroup.MapPost("/payments/{id:guid}/cancel", async (Guid id, ITenantContext tenant, InvoicingService svc, CancellationToken ct) =>
+        {
+            try
+            {
+                await svc.CancelPaymentAsync(tenant.CompanyId, id, tenant.UserId, ct);
+                return Results.Ok(new { ok = true });
             }
-            inv.Status = "DRAFT";
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(inv);
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { return Fail(ex); }
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        // Cash / bank accounts to pay with
+        invGroup.MapGet("/payment-journals", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
+            Results.Ok(await db.ChartOfAccounts.Where(a => a.CompanyId == tenant.CompanyId && a.AccountType == "ASSET" && (a.Code.StartsWith("1101") || a.Code.StartsWith("1102")))
+                .OrderBy(a => a.Code).Select(a => new { a.Id, a.Code, a.Name }).ToListAsync(ct)))
+            .WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.read"));
+
+        // Add Credit Note (reverse): draft, or full refund posted and offset against the invoice
+        invGroup.MapPost("/invoices/{id:guid}/reverse", async (Guid id, ReverseInvoiceRequest req, ITenantContext tenant, InvoicingService svc, CancellationToken ct) =>
+        {
+            try
+            {
+                var r = await svc.ReverseAsync(tenant.CompanyId, id, req.Reason, req.Date, req.Post, tenant.UserId, ct);
+                return Results.Ok(new { r.Id, r.InvoiceNumber, r.Status });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { return Fail(ex); }
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        invGroup.MapPost("/invoices/{id:guid}/cancel", async (Guid id, ITenantContext tenant, InvoicingService svc, SakaDbContext db, CancellationToken ct) =>
+        {
+            try
+            {
+                await svc.CancelAsync(tenant.CompanyId, id, tenant.UserId, ct);
+                return Results.Ok(await db.Invoices.FirstAsync(i => i.Id == id, ct));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { return Fail(ex); }
+        }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
+
+        // Posted or cancelled → Draft. A posted journal is reversed so the books stay balanced.
+        invGroup.MapPost("/invoices/{id:guid}/reset-draft", async (Guid id, ITenantContext tenant, InvoicingService svc, SakaDbContext db, CancellationToken ct) =>
+        {
+            try
+            {
+                await svc.ResetToDraftAsync(tenant.CompanyId, id, tenant.UserId, ct);
+                return Results.Ok(await db.Invoices.FirstAsync(i => i.Id == id, ct));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { return Fail(ex); }
         }).WithMetadata(new RequiresPermissionAttribute("invoicing.invoice.write"));
 
         invGroup.MapGet("/accounts", async (ITenantContext tenant, SakaDbContext db, CancellationToken ct) =>
@@ -377,7 +388,7 @@ public sealed class AccountingModule : ISakaModule
                 {
                     toValidate = salesOrders.Count(s => s.Status == "DRAFT"),
                     unpaidCount = outInvoices.Count(i => i.Status == "POSTED"),
-                    unpaidAmount = outInvoices.Where(i => i.Status == "POSTED").Sum(i => i.GrandTotal),
+                    unpaidAmount = outInvoices.Where(i => i.Status == "POSTED").Sum(i => i.AmountResidual),
                     lateCount = outInvoices.Count(i => i.Status == "POSTED" && i.DueDate < DateOnly.FromDateTime(DateTime.UtcNow)),
                     series = new[]
                     {

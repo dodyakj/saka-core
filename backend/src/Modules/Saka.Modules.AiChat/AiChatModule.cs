@@ -401,10 +401,11 @@ public sealed class AiChatModule : ISakaModule
                         i.InvoiceDate,
                         i.DueDate,
                         i.GrandTotal,
+                        i.AmountResidual,
                         i.Status
                     }).ToListAsync(ct);
 
-                decimal unpaidOut = invs.Where(i => i.InvoiceType == "OUT_INVOICE" && i.Status == "POSTED").Sum(i => i.GrandTotal);
+                decimal unpaidOut = invs.Where(i => i.InvoiceType == "OUT_INVOICE" && i.Status == "POSTED").Sum(i => i.AmountResidual);
                 decimal paidOut = invs.Where(i => i.InvoiceType == "OUT_INVOICE" && i.Status == "PAID").Sum(i => i.GrandTotal);
                 decimal billsTotal = invs.Where(i => i.InvoiceType == "IN_INVOICE" && i.Status != "CANCELLED").Sum(i => i.GrandTotal);
 
@@ -425,7 +426,7 @@ public sealed class AiChatModule : ISakaModule
                         invs.Select(i => new Dictionary<string, string>
                         {
                             ["Nomor"] = i.InvoiceNumber,
-                            ["Tipe"] = i.InvoiceType == "OUT_INVOICE" ? "Customer Invoice" : "Vendor Bill",
+                            ["Tipe"] = i.InvoiceType switch { "OUT_INVOICE" => "Customer Invoice", "OUT_REFUND" => "Credit Note", "IN_REFUND" => "Vendor Refund", _ => "Vendor Bill" },
                             ["Partner"] = i.Partner,
                             ["Jatuh Tempo"] = i.DueDate.ToString("yyyy-MM-dd"),
                             ["Status"] = i.Status,

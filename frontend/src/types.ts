@@ -166,6 +166,9 @@ export interface SalesOrderLineDto {
   qty: number;
   unitPrice: number;
   subtotal: number;
+  qtyDelivered?: number;
+  qtyInvoiced?: number;
+  invoicePolicy?: string;
 }
 
 export interface SalesOrderDto {
@@ -180,9 +183,11 @@ export interface SalesOrderDto {
   taxAmount: number;
   grandTotal: number;
   invoiceStatus?: string;
+  invoiceCount?: number;
   linkedInvoice?: {
     id: string;
     invoiceNumber: string;
+    invoiceType?: string;
     status: string;
   } | null;
   deliveryCount?: number;
@@ -218,6 +223,9 @@ export interface PurchaseOrderDto {
   taxAmount: number;
   grandTotal: number;
   receiptCount?: number;
+  billStatus?: string;
+  billCount?: number;
+  linkedBill?: { id: string; invoiceNumber: string; status: string; invoiceType?: string } | null;
   goodsReceipt?: {
     id: string;
     number: string;
@@ -267,6 +275,15 @@ export interface InvoiceDto {
   status: string;
   sourceDocument?: string;
   lines?: InvoiceLineDto[];
+  amountResidual?: number;
+  paymentState?: 'not_paid' | 'partial' | 'paid' | 'reversed';
+  reversedEntryId?: string | null;
+  reversedEntryNumber?: string | null;
+  salesOrderId?: string | null;
+  purchaseOrderId?: string | null;
+  ref?: string | null;
+  creditNotes?: { id: string; invoiceNumber: string; status: string; grandTotal: number; applied?: number }[];
+  payments?: { id: string; number: string; paymentDate: string; amount: number; memo?: string | null; paymentType: string }[];
 }
 
 export interface InvoiceLineDto {

@@ -68,7 +68,7 @@ import { SalesSubTab, SalesView } from './components/SalesView';
 import { PurchaseView } from './components/PurchaseView';
 import { InventorySection, InventoryView } from './components/InventoryView';
 import { MODEL_KIND } from './components/TransfersView';
-import { InvoicingSubTab, InvoicingView } from './components/InvoicingView';
+import { InvoicingSubTab, InvoicingView, TYPE_TAB } from './components/InvoicingView';
 import { AccountingSubTab, AccountingView } from './components/AccountingView';
 import { PartnersView } from './components/PartnersView';
 import { AppsStoreView } from './components/AppsStoreView';
@@ -162,7 +162,7 @@ export function App() {
       if (MODEL_KIND[model]) setInventorySection((s) => (s === 'all' || s === MODEL_KIND[model] ? s : MODEL_KIND[model]));
       if (model === 'account.move') {
         const inv = invoicesRef.current.find((i) => i.id === id);
-        setInvoicingTab(inv?.invoiceType === 'IN_INVOICE' ? 'vendor' : 'customer');
+        setInvoicingTab(TYPE_TAB[inv?.invoiceType ?? ''] ?? 'customer');
       }
       setActiveApp(app as ActiveApp);
       setPendingRecord({ model, id, nonce: Date.now() });

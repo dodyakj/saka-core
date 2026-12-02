@@ -61,6 +61,7 @@ public sealed class SakaDbContext : DbContext
     public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InternalTransfer> InternalTransfers => Set<InternalTransfer>();
+    public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<InternalTransferLine> InternalTransferLines => Set<InternalTransferLine>();
 
     // ---- short numeric IDs (rec_id) ----
@@ -102,7 +103,7 @@ public sealed class SakaDbContext : DbContext
     {
         await Backfill<SalesOrder>(ct); await Backfill<PurchaseOrder>(ct); await Backfill<Invoice>(ct);
         await Backfill<Partner>(ct); await Backfill<Item>(ct);
-        await Backfill<DeliveryOrder>(ct); await Backfill<GoodsReceipt>(ct);
+        await Backfill<DeliveryOrder>(ct); await Backfill<GoodsReceipt>(ct); await Backfill<InternalTransfer>(ct); await Backfill<Payment>(ct);
     }
 
     private async Task Backfill<T>(CancellationToken ct) where T : class, IHasRecId
@@ -410,6 +411,15 @@ public sealed class SakaDbContext : DbContext
             b.Property(x => x.UnitCost).HasPrecision(18, 4);
         });
 
+        modelBuilder.Entity<Payment>(b =>
+        {
+            b.ToTable("payments", Schema("commercial"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CompanyId, x.Number }).IsUnique();
+            b.HasIndex(x => x.InvoiceId);
+            b.Property(x => x.Amount).HasPrecision(18, 4);
+        });
+
         modelBuilder.Entity<InternalTransfer>(b =>
         {
             b.ToTable("internal_transfers", Schema("inventory"));
@@ -433,6 +443,10 @@ public sealed class SakaDbContext : DbContext
             b.Property(x => x.Subtotal).HasPrecision(18, 4);
             b.Property(x => x.TaxAmount).HasPrecision(18, 4);
             b.Property(x => x.GrandTotal).HasPrecision(18, 4);
+            b.Property(x => x.AmountResidual).HasPrecision(18, 4);
+            b.Property(x => x.ReconciledWithOrigin).HasPrecision(18, 4);
+            b.Ignore(x => x.IsRefund);
+            b.Ignore(x => x.IsCustomer);
         });
 
         modelBuilder.Entity<InvoiceLine>(b =>
