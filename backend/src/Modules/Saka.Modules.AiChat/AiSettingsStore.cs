@@ -95,9 +95,16 @@ public sealed class AiSettingsStore
         var s = Get(companyId);
         if (s.Source == "settings")
         {
-            if (string.IsNullOrEmpty(s.ApiKeyProtected)) return null;
-            try { return _protector.Unprotect(s.ApiKeyProtected); }
-            catch (System.Security.Cryptography.CryptographicException) { return null; }
+            string? stored = null;
+            if (!string.IsNullOrEmpty(s.ApiKeyProtected))
+            {
+                try { stored = _protector.Unprotect(s.ApiKeyProtected); }
+                catch (System.Security.Cryptography.CryptographicException) { stored = null; }
+            }
+            if (stored is not null && KeyProblem(s.Provider, stored) is null) return stored;
+            // no usable stored key (e.g. an autofilled password was saved): fall back to the server key
+            var env = Environment.GetEnvironmentVariable("SAKA_AI_API_KEY");
+            return !string.IsNullOrWhiteSpace(env) && KeyProblem(s.Provider, env.Trim()) is null ? env.Trim() : stored;
         }
         return Environment.GetEnvironmentVariable("SAKA_AI_API_KEY");
     }
@@ -115,6 +122,21 @@ public sealed class AiSettingsStore
         if (input.MaxTokens is < 64 or > 32000) return "Max tokens harus 64 – 32000.";
         if (input.SystemPrompt?.Length > 4000) return "Instruksi tambahan maks 4000 karakter.";
         if (input.ApiKey?.Length > 500) return "API key terlalu panjang.";
+        if (!string.IsNullOrWhiteSpace(input.ApiKey) && KeyProblem(input.Provider!, input.ApiKey.Trim()) is { } problem) return problem;
+        return null;
+    }
+
+    /// <summary>
+    /// Rejects values that are clearly not an API key for the provider — typically a login password the browser
+    /// autofilled into the key field. Null = looks fine.
+    /// </summary>
+    public static string? KeyProblem(string provider, string key)
+    {
+        if (key.Any(char.IsWhiteSpace)) return "API key tidak boleh mengandung spasi.";
+        var prefix = provider switch { "openrouter" => "sk-or-", "anthropic" => "sk-ant-", _ => null };
+        if (prefix is not null && !key.StartsWith(prefix, StringComparison.Ordinal))
+            return $"Ini bukan API key {Providers[provider].Label} (harus diawali \"{prefix}\"). Kemungkinan browser mengisi password login secara otomatis — kosongkan kolomnya lalu tempel key yang benar.";
+        if (key.Length < 20) return "API key terlalu pendek.";
         return null;
     }
 
@@ -125,7 +147,7 @@ public sealed class AiSettingsStore
         var def = Providers.GetValueOrDefault(input.Provider ?? "", Providers["openrouter"]);
         var key = !string.IsNullOrWhiteSpace(input.ApiKey) ? input.ApiKey.Trim()
             : input.ClearApiKey == true ? null
-            : GetApiKey(companyId);
+            : StoredKeyFor(companyId, input.Provider ?? current.Provider);
         var s = current with
         {
             Provider = input.Provider ?? current.Provider,
@@ -136,6 +158,13 @@ public sealed class AiSettingsStore
             SystemPrompt = input.SystemPrompt
         };
         return (s, key);
+    }
+
+    /// <summary>The stored key only if it suits the provider (so an invalid saved value is not kept on the next save).</summary>
+    private string? StoredKeyFor(Guid companyId, string provider)
+    {
+        var k = GetApiKey(companyId);
+        return k is not null && KeyProblem(provider, k) is null ? k : null;
     }
 
     public AiSettings Save(Guid companyId, AiSettingsInput input)
@@ -168,11 +197,20 @@ public sealed class AiSettingsStore
         maxTokens = s.MaxTokens,
         systemPrompt = s.SystemPrompt,
         hasApiKey = s.ApiKeyHint is not null,
-        apiKeyHint = s.ApiKeyHint,
+        // a saved value that is not a key for this provider (e.g. an autofilled password): flag it, never echo its start
+        apiKeyInvalid = HintLooksWrong(s),
+        apiKeyHint = HintLooksWrong(s) ? "••••" : s.ApiKeyHint,
         updatedAt = s.UpdatedAt,
         source = s.Source,
         providers = Providers.Select(p => new { id = p.Key, label = p.Value.Label, baseUrl = p.Value.BaseUrl, defaultModel = p.Value.Model })
     };
+
+    private static bool HintLooksWrong(AiSettings s)
+    {
+        if (s.ApiKeyHint is null || s.Source != "settings") return false;
+        var prefix = s.Provider switch { "openrouter" => "sk-or-", "anthropic" => "sk-ant", _ => null };
+        return prefix is not null && !s.ApiKeyHint.StartsWith(prefix, StringComparison.Ordinal);
+    }
 
     private static string Hint(string key) =>
         key.Length <= 8 ? "••••" : $"{key[..Math.Min(6, key.Length / 3)]}••••{key[^4..]}";

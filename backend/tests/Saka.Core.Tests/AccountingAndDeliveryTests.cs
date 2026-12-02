@@ -224,4 +224,44 @@ public sealed class AccountingAndDeliveryTests
         await inv.PostAsync(company, bill.Id, user, default);
         Assert.Equal(0m, Balance(grni.Id));
     }
+
+    [Fact]
+    public async Task InvoiceBackfill_PostsMissingReceivableJournal_Once()
+    {
+        using var db = CreateSqliteDb(out var conn);
+        await using var _ = conn;
+        await DatabaseSeeder.SeedAsync(db);
+        var company = DatabaseSeeder.DefaultCompanyId;
+        // demo INV/2026/11/0099 is PAID without a journal
+        var inv = await db.Invoices.FirstAsync(i => i.InvoiceNumber == "INV/2026/11/0099");
+        Assert.Null(inv.JournalEntryId);
+
+        await InvoiceBackfill.RunAsync(db, company);
+        await db.Entry(inv).ReloadAsync();
+        Assert.NotNull(inv.JournalEntryId);
+        var j = await db.JournalEntries.Include(x => x.Lines).FirstAsync(x => x.Id == inv.JournalEntryId);
+        Assert.Equal(JournalStatus.Posted, j.Status);
+        Assert.Equal(inv.GrandTotal, j.TotalDebit);
+        Assert.Equal(j.TotalDebit, j.TotalCredit);
+
+        // it is Paid, so its settlement is booked too: receivable for this invoice nets to zero
+        var arId = (await db.ChartOfAccounts.FirstAsync(a => a.Code == "1103-01")).Id;
+        var arNet = db.JournalEntries.Include(x => x.Lines).AsEnumerable()
+            .Where(x => x.ReferenceDoc == inv.InvoiceNumber && x.Status == JournalStatus.Posted)
+            .SelectMany(x => x.Lines).Where(l => l.AccountId == arId).Sum(l => l.Debit - l.Credit);
+        Assert.Equal(0m, arNet);
+        Assert.Single(await db.Payments.Where(p => p.InvoiceId == inv.Id).ToListAsync());
+
+        var count = await db.JournalEntries.CountAsync();
+        await InvoiceBackfill.RunAsync(db, company);
+        Assert.Equal(count, await db.JournalEntries.CountAsync());
+
+        // a database repaired by an earlier version (receivable journal present, settlement missing) is completed too
+        var pay = await db.Payments.SingleAsync(p => p.InvoiceId == inv.Id);
+        db.JournalEntries.Remove(await db.JournalEntries.FirstAsync(x => x.Id == pay.JournalEntryId));
+        db.Payments.Remove(pay);
+        await db.SaveChangesAsync();
+        await InvoiceBackfill.RunAsync(db, company);
+        Assert.Single(await db.Payments.Where(p => p.InvoiceId == inv.Id).ToListAsync());
+    }
 }

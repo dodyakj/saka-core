@@ -26,6 +26,7 @@ export interface AiSettingsView {
   maxTokens: number;
   systemPrompt?: string | null;
   hasApiKey: boolean;
+  apiKeyInvalid?: boolean;
   apiKeyHint?: string | null;
   updatedAt?: string | null;
   source: 'settings' | 'env' | 'default';
@@ -80,6 +81,8 @@ export const AiSettingsDrawer: React.FC<Props> = ({ inline, open, token, onClose
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
+  /** read-only until focused: stops browsers from autofilling the login password into the key field */
+  const [keyLocked, setKeyLocked] = useState(true);
   const [clearKey, setClearKey] = useState(false);
   const [temperature, setTemperature] = useState(0.2);
   const [maxTokens, setMaxTokens] = useState(1200);
@@ -263,7 +266,19 @@ export const AiSettingsDrawer: React.FC<Props> = ({ inline, open, token, onClose
                   </span>
                 )}
               </div>
+              {current?.apiKeyInvalid && !clearKey && (
+                <div className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-md px-2 py-1.5">
+                  Key yang tersimpan bukan API key {provider === 'anthropic' ? 'Anthropic' : 'OpenRouter'} (kemungkinan password yang diisi otomatis oleh browser).
+                  Sementara memakai key server bila ada. Klik Hapus lalu Simpan, atau tempel key yang benar.
+                </div>
+              )}
               <Input.Password
+                name="saka-ai-api-key"
+                readOnly={keyLocked}
+                onFocus={() => setKeyLocked(false)}
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="other"
                 value={apiKey}
                 onChange={(e) => {
                   setApiKey(e.target.value);
@@ -278,7 +293,7 @@ export const AiSettingsDrawer: React.FC<Props> = ({ inline, open, token, onClose
                     ? 'sk-ant-...'
                     : 'sk-...'
                 }
-                autoComplete="off"
+                autoComplete="new-password"
               />
               {clearKey && <div className="text-[12px] text-red-500">API key akan dihapus saat disimpan.</div>}
               <div className="text-[11px] text-[#5A6A85] dark:text-slate-400">

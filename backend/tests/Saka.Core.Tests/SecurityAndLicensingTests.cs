@@ -99,4 +99,12 @@ public sealed class SecurityAndLicensingTests
         Assert.False(svc2.ActivateLicense(tamperedLic).Success);
         Assert.Equal(SakaEdition.Core, svc2.CurrentEdition);
     }
+
+    [Theory]
+    [InlineData("openrouter", "SuperAdmin#2026!", false)]
+    [InlineData("openrouter", "sk-or-v1-0123456789abcdef0123", true)]
+    [InlineData("anthropic", "sk-or-v1-0123456789abcdef0123", false)]
+    [InlineData("openai", "sk-proj-0123456789abcdef", true)]
+    public void AiApiKey_RejectsValuesThatAreNotKeys(string provider, string key, bool ok) =>
+        Assert.Equal(ok, Saka.Modules.AiChat.AiSettingsStore.KeyProblem(provider, key) is null);
 }
