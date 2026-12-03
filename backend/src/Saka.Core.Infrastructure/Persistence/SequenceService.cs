@@ -27,7 +27,10 @@ public static class SequenceService
         ["account.payment.out"] = new("Vendor Payment", "PBNK/OUT/{yyyy}/{MM}/"),
         ["account.journal.entry"] = new("Journal Entry", "JRN/{yyyy}/{MM}/"),
         ["mrp.production"] = new("Manufacturing Order", "MO/{yyyy}/{MM}/"),
-        ["mrp.unbuild"] = new("Unbuild Order", "UB/{yyyy}/{MM}/")
+        ["mrp.unbuild"] = new("Unbuild Order", "UB/{yyyy}/{MM}/"),
+        ["quality.check"] = new("Quality Check", "QC/{yyyy}/{MM}/"),
+        ["quality.alert"] = new("Quality Alert", "QA/{yyyy}/{MM}/"),
+        ["mrp.eco"] = new("Engineering Change Order", "ECO/{yyyy}/", "year")
     };
 
     public static string Format(string pattern, DateOnly date) => pattern

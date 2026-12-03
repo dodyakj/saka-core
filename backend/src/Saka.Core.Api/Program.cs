@@ -63,6 +63,7 @@ public sealed class Program
         builder.Services.AddDbContext<SakaDbContext>((sp, opts) =>
         {
             // field tracking → chatter (author = the signed-in user; background jobs have none)
+            opts.AddInterceptors(new ProductMasterSyncInterceptor());
             opts.AddInterceptors(new TrackingInterceptor(() =>
             {
                 try
@@ -426,8 +427,10 @@ public sealed class Program
             await Saka.Modules.Base.MailTemplateRenderer.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await Saka.Modules.Base.ProductCategoryHooks.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await ConfigModels.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
+            await ProductMasterDefaults.BackfillAsync(db, tenant.CompanyId, ct);
             await AccountingPrimeModels.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await ManufacturingModels.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
+            await QualityPlmModels.EnsureDefaultsAsync(db, tenant.CompanyId, ct);
             await InvoiceLineService.BackfillAsync(db, tenant.CompanyId, ct);
             await TransferBackfill.RunAsync(db, tenant.CompanyId, ct);
             await InvoiceBackfill.RunAsync(db, tenant.CompanyId, ct);

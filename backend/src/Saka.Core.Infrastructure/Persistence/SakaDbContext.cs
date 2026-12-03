@@ -65,12 +65,34 @@ public sealed class SakaDbContext : DbContext
     public DbSet<InternalTransferLine> InternalTransferLines => Set<InternalTransferLine>();
 
     // ---- short numeric IDs (rec_id) ----
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         AssignRecIds();
+        await AssignNumbersAsync(cancellationToken);
         CheckLockDates();
         FillBomNames();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>New quality checks / alerts and ECOs get their sequence number ("New" → QC/2026/12/0001).</summary>
+    private async Task AssignNumbersAsync(CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var e in ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+        {
+            switch (e.Entity)
+            {
+                case QualityCheck c when c.Name is "New" or "":
+                    c.Name = await SequenceService.NextAsync(this, c.CompanyId, "quality.check", today, n => Set<QualityCheck>().AnyAsync(x => x.CompanyId == c.CompanyId && x.Name == n, ct), ct);
+                    break;
+                case QualityAlert a when a.Name is "New" or "":
+                    a.Name = await SequenceService.NextAsync(this, a.CompanyId, "quality.alert", today, n => Set<QualityAlert>().AnyAsync(x => x.CompanyId == a.CompanyId && x.Name == n, ct), ct);
+                    break;
+                case Eco o when o.Name is "New" or "":
+                    o.Name = await SequenceService.NextAsync(this, o.CompanyId, "mrp.eco", today, n => Set<Eco>().AnyAsync(x => x.CompanyId == o.CompanyId && x.Name == n, ct), ct);
+                    break;
+            }
+        }
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -93,7 +115,7 @@ public sealed class SakaDbContext : DbContext
             var b = e.Entity;
             var product = Items.Local.FirstOrDefault(i => i.Id == b.ProductId)?.Name
                           ?? Items.AsNoTracking().Where(i => i.Id == b.ProductId).Select(i => i.Name).FirstOrDefault() ?? "?";
-            var name = string.IsNullOrWhiteSpace(b.Code) ? product : $"{b.Code.Trim()}: {product}";
+            var name = (string.IsNullOrWhiteSpace(b.Code) ? product : $"{b.Code.Trim()}: {product}") + (b.Version > 1 ? $" (v{b.Version})" : "");
             if (b.Name != name) b.Name = name;
         }
     }
@@ -354,6 +376,7 @@ public sealed class SakaDbContext : DbContext
         ConfigModels.Map(modelBuilder, s => Schema(s));
         AccountingPrimeModels.Map(modelBuilder, s => Schema(s));
         ManufacturingModels.Map(modelBuilder, s => Schema(s));
+        QualityPlmModels.Map(modelBuilder, s => Schema(s));
 
         modelBuilder.Entity<MailMessage>(b =>
         {
@@ -418,6 +441,16 @@ public sealed class SakaDbContext : DbContext
         {
             b.ToTable("sales_order_lines", Schema("commercial"));
             b.HasKey(x => x.Id);
+            b.HasMany(x => x.Taxes).WithMany().UsingEntity<Dictionary<string, object>>(
+                "sale_order_line_tax_rel",
+                r => r.HasOne<Tax>().WithMany().HasForeignKey("TaxId").OnDelete(DeleteBehavior.Cascade),
+                l => l.HasOne<SalesOrderLine>().WithMany().HasForeignKey("LineId").OnDelete(DeleteBehavior.Cascade),
+                j =>
+                {
+                    j.ToTable("sale_order_line_tax_rel", Schema("commercial"));
+                    j.HasKey("LineId", "TaxId");
+                });
+            foreach (var n in new[] { "Discount", "PriceTax", "PriceTotal" }) b.Property(n).HasPrecision(18, 4);
             b.Property(x => x.Qty).HasPrecision(18, 4);
             b.Property(x => x.UnitPrice).HasPrecision(18, 4);
             b.Property(x => x.Subtotal).HasPrecision(18, 4);
@@ -454,6 +487,16 @@ public sealed class SakaDbContext : DbContext
         {
             b.ToTable("purchase_order_lines", Schema("commercial"));
             b.HasKey(x => x.Id);
+            b.HasMany(x => x.Taxes).WithMany().UsingEntity<Dictionary<string, object>>(
+                "purchase_order_line_tax_rel",
+                r => r.HasOne<Tax>().WithMany().HasForeignKey("TaxId").OnDelete(DeleteBehavior.Cascade),
+                l => l.HasOne<PurchaseOrderLine>().WithMany().HasForeignKey("LineId").OnDelete(DeleteBehavior.Cascade),
+                j =>
+                {
+                    j.ToTable("purchase_order_line_tax_rel", Schema("commercial"));
+                    j.HasKey("LineId", "TaxId");
+                });
+            foreach (var n in new[] { "Discount", "PriceTax", "PriceTotal" }) b.Property(n).HasPrecision(18, 4);
             b.Property(x => x.Qty).HasPrecision(18, 4);
             b.Property(x => x.UnitCost).HasPrecision(18, 4);
             b.Property(x => x.Subtotal).HasPrecision(18, 4);
@@ -518,6 +561,16 @@ public sealed class SakaDbContext : DbContext
         {
             b.ToTable("invoice_lines", Schema("commercial"));
             b.HasKey(x => x.Id);
+            b.HasMany(x => x.Taxes).WithMany().UsingEntity<Dictionary<string, object>>(
+                "account_move_line_tax_rel",
+                r => r.HasOne<Tax>().WithMany().HasForeignKey("TaxId").OnDelete(DeleteBehavior.Cascade),
+                l => l.HasOne<InvoiceLine>().WithMany().HasForeignKey("LineId").OnDelete(DeleteBehavior.Cascade),
+                j =>
+                {
+                    j.ToTable("account_move_line_tax_rel", Schema("commercial"));
+                    j.HasKey("LineId", "TaxId");
+                });
+            foreach (var n in new[] { "Discount", "PriceTax", "PriceTotal" }) b.Property(n).HasPrecision(18, 4);
             b.HasIndex(x => x.InvoiceId);
             b.HasOne<Invoice>().WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
             foreach (var n in new[] { nameof(InvoiceLine.Qty), nameof(InvoiceLine.UnitPrice), nameof(InvoiceLine.TaxRate), nameof(InvoiceLine.Subtotal) })

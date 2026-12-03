@@ -76,6 +76,7 @@ public sealed class InventoryModule : ISakaModule
                 CogsAccountId = cogsAcc.Id,
                 InvoicePolicy = await CompanySettings.GetAsync(db, tenant.CompanyId, CompanySettings.DefaultInvoicePolicy, ct)
             };
+            await ProductMasterDefaults.ApplyAsync(db, item, ct);
             db.Items.Add(item);
 
             var warehouses = await db.Warehouses.Where(w => w.CompanyId == tenant.CompanyId).ToListAsync(ct);

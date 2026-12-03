@@ -127,6 +127,8 @@ export function App() {
   // initial screen from the URL: /saka/<app>[/<record id | settings tab>]
   const initialRoute = useMemo(() => parsePath(window.location.pathname), []);
   const [activeApp, setActiveApp] = useState<ActiveApp>(() => (initialRoute.app ?? 'home') as ActiveApp);
+  const activeAppRef = useRef(activeApp);
+  activeAppRef.current = activeApp;
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
   const [pendingRecord, setPendingRecord] = useState<PendingRecord | null>(null);
   const [settingsTab, setSettingsTab] = useState(() => (initialRoute.app === 'settings' && initialRoute.sub) || 'home');
@@ -163,11 +165,24 @@ export function App() {
     const onOpen = (e: Event) => {
       const { model, id } = (e as CustomEvent<OpenRecordDetail>).detail ?? {};
       const app = model ? MODEL_APP[model] : undefined;
+      if (!app && model && id) {
+        // config / master model without its own app view (account.tax, uom.uom, …): generic form inside the current app
+        const here = activeAppRef.current;
+        const t = { target: 'model' as const, value: model, recordId: id, nonce: Date.now() };
+        if (here === 'home' || here === 'settings') {
+          setActiveApp('settings');
+          setSettingsTab('technical');
+          setTechnicalTarget({ ...t, app: 'settings' });
+        } else setTechnicalTarget({ ...t, app: here });
+        return;
+      }
       if (!app || id === undefined) return; // id '' = back to the list
+      setTechnicalTarget(null); // leave a master form opened from a link
       if (model === 'sale.order') setSalesTab((t) => (t.startsWith('report') ? 'orders' : t));
       if (model === 'purchase.order') setPurchaseTab((t) => (t === 'report' ? 'rfq' : t));
       if (model === 'product.product') setInventorySection((s) => (s === 'moves' ? s : 'products'));
       if (MODEL_KIND[model]) setInventorySection((s) => (s === 'all' || s === MODEL_KIND[model] ? s : MODEL_KIND[model]));
+      if (model === 'account.account') setInvoicingTab('coa');
       if (model === 'account.move') {
         const inv = invoicesRef.current.find((i) => i.id === id);
         setInvoicingTab(TYPE_TAB[inv?.invoiceType ?? ''] ?? 'customer');
@@ -1182,7 +1197,7 @@ export function App() {
           {activeApp === 'invoicing' && (
             <InvoicingView
               token={token}
-              openRecord={pendingRecord?.model === 'account.move' ? pendingRecord : null}
+              openRecord={pendingRecord?.model === 'account.move' || pendingRecord?.model === 'account.account' ? pendingRecord : null}
               subTab={invoicingTab}
               onChangeSubTab={setInvoicingTab}
               invoices={invoices}
@@ -1204,7 +1219,7 @@ export function App() {
           {activeApp === 'accounting' && accountingTab.startsWith('inv/') && (
             <InvoicingView
               token={token}
-              openRecord={pendingRecord?.model === 'account.move' ? pendingRecord : null}
+              openRecord={pendingRecord?.model === 'account.move' || pendingRecord?.model === 'account.account' ? pendingRecord : null}
               subTab={accountingTab.slice(4) as InvoicingSubTab}
               onChangeSubTab={(t) => setAccountingTab(`inv/${t}`)}
               invoices={invoices}

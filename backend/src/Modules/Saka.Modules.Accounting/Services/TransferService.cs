@@ -69,6 +69,15 @@ public sealed class TransferService(SakaDbContext db, DeliveryPostingService del
         // Settings → Inventory → Backorders: always / never decide without asking
         if (createBackorder is null)
             createBackorder = await CompanySettings.GetAsync(db, companyId, CompanySettings.Backorder, ct) switch { "always" => true, "never" => false, _ => null };
+        // quality control points on receipts / deliveries: checks are created here and must be done before validating
+        var (qcType, qcRef, qcItems) = kind switch
+        {
+            TransferKind.Out => await LoadOutAsync(companyId, id, ct) is var o ? ("OUTGOING", o.Number, o.Items.Select(l => l.ItemId).ToList()) : default,
+            TransferKind.In => await LoadInAsync(companyId, id, ct) is var r ? ("INCOMING", r.Number, r.Items.Select(l => l.ItemId).ToList()) : default,
+            _ => ((string?)null, (string?)null, new List<Guid>())
+        };
+        if (qcType is not null && await QualityService.PickingGateAsync(db, companyId, qcType, qcRef!, qcItems, ct) is > 0 and var openChecks)
+            throw new InvalidOperationException($"Ada {openChecks} quality check untuk {qcRef} yang belum dikerjakan (Quality › Quality Checks).");
         return kind switch
         {
             TransferKind.Out => await ValidateOutAsync(companyId, id, createBackorder, userId, ct),

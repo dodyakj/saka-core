@@ -53,6 +53,8 @@ public sealed class Bom
     [Char("Name", Readonly = true, Copy = false, Help = "Otomatis: Reference: Produk")] public string Name { get; set; } = string.Empty;
     [Many2One("product.product", "Product", Required = true, OnDelete = "restrict", Tracking = true)] public Guid ProductId { get; set; }
     [Char("Reference")] public string? Code { get; set; }
+    [Integer("Version", Readonly = true, Copy = false)] public int Version { get; set; } = 1;
+    [Many2One("mrp.bom", "Previous Version", Readonly = true, Copy = false, OnDelete = "set null")] public Guid? PreviousBomId { get; set; }
     [Float("Quantity", Required = true, Help = "Jumlah produk jadi yang dihasilkan oleh komponen di bawah")] public decimal ProductQty { get; set; } = 1m;
     [Selection("BoM Type", "NORMAL:Manufacture this product", "PHANTOM:Kit", Required = true)] public string BomType { get; set; } = "NORMAL";
     [Selection("Flexible Consumption", "FLEXIBLE:Allowed", "WARNING:Allowed with warning", "STRICT:Blocked", Required = true)] public string Consumption { get; set; } = "WARNING";

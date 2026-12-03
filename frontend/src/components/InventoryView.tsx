@@ -18,6 +18,7 @@ import { RecordChatter } from './RecordChatter';
 import { PendingRecord, useActiveRecord } from '../openRecord';
 import { RecordBreadcrumbs } from './RecordBreadcrumbs';
 import { apiFetch, formatIDR } from '../api';
+import { orm } from '../orm';
 import { DebugLevel, StockBalanceRow, StockLedgerRow, Warehouse } from '../types';
 import { SakaListView } from './SakaViewEngine';
 import {
@@ -89,6 +90,13 @@ const ProductsStockView: React.FC<Props> = ({
   const [name, setName] = useState('');
   const [itemType, setItemType] = useState('STORABLE');
   const [uom, setUom] = useState('PCS');
+  // units come from the uom.uom master (Inventory ▸ Configuration ▸ UoM)
+  const [uomOptions, setUomOptions] = useState<{ value: string }[]>([]);
+  useEffect(() => {
+    orm(token).nameSearch('uom.uom', '', 200)
+      .then((r) => setUomOptions(r.map((u) => ({ value: u.display_name }))))
+      .catch(() => setUomOptions([]));
+  }, [token]);
   const [standardCost, setStandardCost] = useState(0);
   const [salesPrice, setSalesPrice] = useState(0);
 
@@ -562,7 +570,8 @@ const ProductsStockView: React.FC<Props> = ({
                 className="w-full"
                 value={uom}
                 onChange={(v) => { setUom(v); markDirty(); }}
-                options={[{ value: 'PCS' }, { value: 'UNIT' }, { value: 'BOX' }, { value: 'KG' }]}
+                showSearch
+                options={uom && !uomOptions.some((o) => o.value.toUpperCase() === uom.toUpperCase()) ? [{ value: uom }, ...uomOptions] : uomOptions}
               />
             </div>
 

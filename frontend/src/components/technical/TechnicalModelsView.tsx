@@ -9,6 +9,8 @@ export interface TechnicalTarget {
   target: 'models' | 'model' | 'page';
   value?: string;
   label?: string;
+  /** open this record's form directly (link from a many2one of another app) */
+  recordId?: string;
   nonce: number;
 }
 
@@ -241,7 +243,7 @@ export const TechnicalModelsView: React.FC<Props> = ({ token, target, embedded, 
     }
     const act = parseModelAction(target.value);
     const m = models.find((x) => x.model === act.model);
-    if (m) void openModel(m, undefined, { domain: act.domain, defaults: act.defaults, label: target.label });
+    if (m) void openModel(m, target.recordId, { domain: act.domain, defaults: act.defaults, label: target.label });
     else onMessage(`Model ${act.model} tidak tersedia / tidak ada akses.`, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.nonce, models]);

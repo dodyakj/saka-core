@@ -159,6 +159,10 @@ public sealed class Item : IHasRecId
     public Guid? CategoryId { get; set; }
     [Char("Barcode", Copy = false)]
     public string? Barcode { get; set; }
+    [Many2One("account.tax", "Customer Taxes", OnDelete = "set null", Help = "Pajak penjualan dari master Taxes (Accounting ▸ Configuration ▸ Taxes)")]
+    public Guid? TaxId { get; set; }
+    [Many2One("account.tax", "Vendor Taxes", OnDelete = "set null", Help = "Pajak pembelian dari master Taxes (Accounting ▸ Configuration ▸ Taxes)")]
+    public Guid? SupplierTaxId { get; set; }
     [Float("Customer Taxes (%)", Help = "PPN keluaran, mis. 11")]
     public decimal CustomerTaxRate { get; set; } = 11m;
     [Float("Vendor Taxes (%)", Help = "PPN masukan, mis. 11")]
@@ -386,8 +390,12 @@ public sealed class Partner : IHasRecId
     public bool IsSupplier { get; set; }
     [Monetary("Credit Limit", Tracking = true)]
     public decimal CreditLimit { get; set; }
-    [Integer("Payment Terms (days)", Tracking = true)]
+    [Integer("Payment Terms (days)", Tracking = true, Help = "Lama; diisi otomatis dari Customer Payment Terms")]
     public int PaymentTermsDays { get; set; } = 30;
+    [Many2One("account.payment.term", "Customer Payment Terms", OnDelete = "set null", Tracking = true, Name = "property_payment_term_id")]
+    public Guid? PaymentTermId { get; set; }
+    [Many2One("account.payment.term", "Vendor Payment Terms", OnDelete = "set null", Tracking = true, Name = "property_supplier_payment_term_id")]
+    public Guid? SupplierPaymentTermId { get; set; }
 
     [Char("Tax ID (NPWP)", Tracking = true)]
 
@@ -452,6 +460,8 @@ public sealed class SalesOrder : IHasRecId
     public Guid? TeamId { get; set; }
     [Char("Order Reference", Readonly = true)]
     public string OrderNumber { get; set; } = string.Empty;
+    [Many2One("account.payment.term", "Payment Terms", OnDelete = "set null", Tracking = true)]
+    public Guid? PaymentTermId { get; set; }
     [Date("Order Date", Required = true, Tracking = true)]
     public DateOnly OrderDate { get; set; }
     [Selection("Status", "DRAFT:Quotation", "SENT:Quotation Sent", "CONFIRMED:Sales Order", "DELIVERED:Delivered", "CANCELLED:Cancelled", Tracking = true)]
@@ -475,6 +485,21 @@ public sealed class SalesOrderLine
     public Guid SalesOrderId { get; set; }
     [Many2One("product.product", "Product", Required = true)]
     public Guid ItemId { get; set; }
+    [Char("Description", Help = "Default: deskripsi penjualan/pembelian produk")]
+    public string? Name { get; set; }
+    [Integer("Sequence")]
+    public int Sequence { get; set; } = 10;
+    [Many2One("uom.uom", "Unit of Measure", OnDelete = "restrict")]
+    public Guid? UomId { get; set; }
+    [Float("Disc.%", Digits = 2)]
+    public decimal Discount { get; set; }
+    [Many2Many("account.tax", "Taxes", Name = "tax_ids", Relation = "sale_order_line_tax_rel")]
+    public List<Tax> Taxes { get; set; } = [];
+    [Monetary("Tax", Readonly = true)]
+    public decimal PriceTax { get; set; }
+    [Monetary("Total", Readonly = true)]
+    public decimal PriceTotal { get; set; }
+    [Float("Quantity")]
     public decimal Qty { get; set; }
     [Monetary("Unit Price")]
     public decimal UnitPrice { get; set; }
@@ -547,6 +572,8 @@ public sealed class PurchaseOrder : IHasRecId
     public Guid PartnerId { get; set; }
     [Char("Order Reference", Readonly = true)]
     public string OrderNumber { get; set; } = string.Empty;
+    [Many2One("account.payment.term", "Payment Terms", OnDelete = "set null", Tracking = true)]
+    public Guid? PaymentTermId { get; set; }
     [Date("Order Date", Tracking = true)]
     public DateOnly OrderDate { get; set; }
     [Selection("Status", "DRAFT:RFQ", "SENT:RFQ Sent", "CONFIRMED:Purchase Order", "RECEIVED:Received", "CANCELLED:Cancelled", Tracking = true)]
@@ -568,9 +595,27 @@ public sealed class PurchaseOrderLine
     public Guid PurchaseOrderId { get; set; }
     [Many2One("product.product", "Product", Required = true)]
     public Guid ItemId { get; set; }
+    [Char("Description", Help = "Default: deskripsi penjualan/pembelian produk")]
+    public string? Name { get; set; }
+    [Integer("Sequence")]
+    public int Sequence { get; set; } = 10;
+    [Many2One("uom.uom", "Unit of Measure", OnDelete = "restrict")]
+    public Guid? UomId { get; set; }
+    [Float("Disc.%", Digits = 2)]
+    public decimal Discount { get; set; }
+    [Many2Many("account.tax", "Taxes", Name = "tax_ids", Relation = "purchase_order_line_tax_rel")]
+    public List<Tax> Taxes { get; set; } = [];
+    [Monetary("Tax", Readonly = true)]
+    public decimal PriceTax { get; set; }
+    [Monetary("Total", Readonly = true)]
+    public decimal PriceTotal { get; set; }
+    [Date("Expected Arrival")]
+    public DateOnly? DatePlanned { get; set; }
+    [Float("Quantity")]
     public decimal Qty { get; set; }
     [Monetary("Unit Price")]
     public decimal UnitCost { get; set; }
+    [Monetary("Subtotal", Readonly = true)]
     public decimal Subtotal { get; set; }
 }
 
@@ -679,6 +724,8 @@ public sealed class Invoice : IHasRecId
     public DateOnly InvoiceDate { get; set; }
     [Date("Due Date", Tracking = true)]
     public DateOnly DueDate { get; set; }
+    [Many2One("account.payment.term", "Payment Terms", OnDelete = "set null", Tracking = true)]
+    public Guid? PaymentTermId { get; set; }
     public decimal Subtotal { get; set; }
     public decimal TaxAmount { get; set; }
     [Monetary("Total", Tracking = true)]
@@ -756,10 +803,20 @@ public sealed class InvoiceLine
     public decimal Qty { get; set; } = 1m;
     [Char("UoM")]
     public string? Uom { get; set; }
+    [Many2One("uom.uom", "Unit of Measure", OnDelete = "restrict")]
+    public Guid? UomId { get; set; }
     [Monetary("Unit Price")]
     public decimal UnitPrice { get; set; }
-    [Float("Tax (%)")]
+    [Float("Disc.%", Digits = 2)]
+    public decimal Discount { get; set; }
+    [Many2Many("account.tax", "Taxes", Name = "tax_ids", Relation = "account_move_line_tax_rel")]
+    public List<Tax> Taxes { get; set; } = [];
+    [Float("Tax (%)", Help = "Ringkasan tarif dari Taxes (persen)")]
     public decimal TaxRate { get; set; }
+    [Monetary("Tax", Readonly = true)]
+    public decimal PriceTax { get; set; }
+    [Monetary("Total", Readonly = true)]
+    public decimal PriceTotal { get; set; }
     [Monetary("Amount", Readonly = true)]
     public decimal Subtotal { get; set; }
     /// <summary>Order line this invoice line bills (for invoiced quantities).</summary>

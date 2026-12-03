@@ -125,6 +125,11 @@ export const InvoicingView: React.FC<Props> = ({
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   useEffect(() => {
     if (!openRecordReq) return;
+    if (openRecordReq.model === 'account.account') {
+      // link from a many2one (e.g. product accounts) → COA master, account detail
+      setDetailAccount(accounts.find((a) => a.id === openRecordReq.id) ?? null);
+      return;
+    }
     setIsCreatingNew(false);
     setSelectedId(openRecordReq.id || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps

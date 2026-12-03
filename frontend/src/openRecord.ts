@@ -108,6 +108,7 @@ export const MODEL_APP: Record<string, string> = {
   'sale.order': 'sales',
   'purchase.order': 'purchase',
   'account.move': 'invoicing',
+  'account.account': 'invoicing',
   'product.product': 'inventory',
   'stock.picking.out': 'inventory',
   'stock.picking.in': 'inventory',

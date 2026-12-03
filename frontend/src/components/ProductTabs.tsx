@@ -1,3 +1,4 @@
+import { openRecord } from '../openRecord';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Checkbox, Spin, Tabs, Tooltip } from 'antd';
 import { CheckCircleOutlined, QuestionCircleOutlined, SyncOutlined } from '@ant-design/icons';
@@ -15,7 +16,7 @@ const LAYOUT: { key: string; label: string; groups: { title: string; fields: str
     label: 'General Information',
     groups: [
       [{ title: 'Product', fields: ['item_type', 'category_id', 'barcode'] }],
-      [{ title: 'Taxes', fields: ['customer_tax_rate', 'vendor_tax_rate'] }]
+      [{ title: 'Taxes', fields: ['tax_id', 'supplier_tax_id'] }]
     ]
   },
   {
@@ -154,7 +155,7 @@ export const ProductTabs: React.FC<{
             )}
           </label>
         )}
-        <FieldWidget token={token} name={n} def={def} value={value(n)} readonly={!!readonly || def.readonly} onChange={(v) => set(n, v)} />
+        <FieldWidget token={token} name={n} def={def} value={value(n)} readonly={!!readonly || def.readonly} onChange={(v) => set(n, v)} onOpenRelated={openRecord} />
       </div>
     );
   };

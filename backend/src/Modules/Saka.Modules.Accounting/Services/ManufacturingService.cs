@@ -116,9 +116,11 @@ public static class ManufacturingService
             mo.Name = await SequenceService.NextAsync(db, company, "mrp.production", DateOnly.FromDateTime(mo.DatePlannedStart.UtcDateTime),
                 n => db.Set<Production>().AnyAsync(p => p.CompanyId == company && p.Name == n, ct), ct);
         mo.State = "CONFIRMED";
+        var checks = await QualityService.GenerateForProductionAsync(db, company, mo,
+            db.ChangeTracker.Entries<Workorder>().Select(e => e.Entity).Where(w => w.ProductionId == mo.Id).ToList(), ct);
         await db.SaveChangesAsync(ct);
         var availability = await CheckAvailabilityAsync(db, company, id, ct);
-        return $"{mo.Name} dikonfirmasi. {availability}";
+        return $"{mo.Name} dikonfirmasi. {availability}" + (checks > 0 ? $" {checks} quality check dibuat." : "");
     }
 
     /// <summary>BoM lines × factor; components that are kits (PHANTOM BoM) are exploded into their own components.</summary>
@@ -177,6 +179,8 @@ public static class ManufacturingService
         var mo = await LoadMoAsync(db, company, id, ct);
         if (mo.State == "DRAFT") await ConfirmAsync(db, company, id, ct);
         if (!OpenStates.Contains(mo.State)) throw new InvalidOperationException("MO ini tidak dapat diselesaikan.");
+        if (await QualityService.PendingForProductionAsync(db, mo.Id, null, ct) is > 0 and var pending)
+            throw new InvalidOperationException($"Masih ada {pending} quality check yang belum dikerjakan untuk {mo.Name}.");
         var bom = mo.BomId is { } bid ? await db.Set<Bom>().FirstOrDefaultAsync(b => b.Id == bid, ct) : null;
         var wh = mo.WarehouseId ?? await DefaultWarehouseAsync(db, company, ct);
         var branch = await db.Warehouses.Where(w => w.Id == wh).Select(w => w.BranchId).FirstAsync(ct);
@@ -352,6 +356,8 @@ public static class ManufacturingService
         if (wo.State is "DONE" or "CANCEL") throw new InvalidOperationException("Work order sudah selesai.");
         var mo = await db.Set<Production>().Include(p => p.Workorders).FirstAsync(p => p.Id == wo.ProductionId, ct);
         if (!OpenStates.Contains(mo.State)) throw new InvalidOperationException("Konfirmasi MO terlebih dahulu.");
+        if (await QualityService.PendingForProductionAsync(db, mo.Id, wo.Id, ct) is > 0 and var pending)
+            throw new InvalidOperationException($"Kerjakan dulu {pending} quality check pada {wo.Name}.");
         await FinishWorkorderAsync(db, company, user, wo, ct);
         if (mo.Workorders.All(w => w.State is "DONE" or "CANCEL")) mo.State = "TO_CLOSE";
         else if (mo.State == "CONFIRMED") mo.State = "PROGRESS";

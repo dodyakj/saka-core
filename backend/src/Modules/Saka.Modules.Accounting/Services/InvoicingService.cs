@@ -26,6 +26,7 @@ public sealed class InvoicingService(SakaDbContext db)
     {
         var orders = await db.SalesOrders.AsNoTracking().Include(o => o.Lines)
             .Where(o => o.CompanyId == companyId && (orderIds == null || orderIds.Contains(o.Id))).ToListAsync(ct);
+        var uoms = await UomConverter.LoadAsync(db, companyId, ct);
         var ids = orders.Select(o => o.Id).ToList();
         var items = await db.Items.AsNoTracking().Where(i => i.CompanyId == companyId).ToDictionaryAsync(i => i.Id, ct);
 
@@ -47,7 +48,7 @@ public sealed class InvoicingService(SakaDbContext db)
         var result = new Dictionary<Guid, OrderInvoiceStatus>();
         foreach (var o in orders)
         {
-            var lines = Allocate(o.Id, o.Lines.Select(l => (l.Id, l.ItemId, l.Qty)).ToList(), items, moved, invoiced,
+            var lines = Allocate(o.Id, o.Lines.OrderBy(l => l.Sequence).Select(l => (l.Id, l.ItemId, l.Qty, SafeFactor(uoms, items, l.ItemId, l.UomId))).ToList(), items, moved, invoiced,
                 confirmed: o.Status is "CONFIRMED" or "DELIVERED");
             result[o.Id] = new OrderInvoiceStatus(o.Id, StatusOf(o.Status is "CONFIRMED" or "DELIVERED", lines), lines, invoiceIds.GetValueOrDefault(o.Id) ?? []);
         }
@@ -59,6 +60,7 @@ public sealed class InvoicingService(SakaDbContext db)
     {
         var orders = await db.PurchaseOrders.AsNoTracking().Include(o => o.Lines)
             .Where(o => o.CompanyId == companyId && (orderIds == null || orderIds.Contains(o.Id))).ToListAsync(ct);
+        var uoms = await UomConverter.LoadAsync(db, companyId, ct);
         var ids = orders.Select(o => o.Id).ToList();
         var items = await db.Items.AsNoTracking().Where(i => i.CompanyId == companyId).ToDictionaryAsync(i => i.Id, ct);
 
@@ -80,11 +82,18 @@ public sealed class InvoicingService(SakaDbContext db)
         foreach (var o in orders)
         {
             // bills follow received quantities for stocked products (purchase control policy)
-            var lines = Allocate(o.Id, o.Lines.Select(l => (l.Id, l.ItemId, l.Qty)).ToList(), items, moved, invoiced,
+            var lines = Allocate(o.Id, o.Lines.OrderBy(l => l.Sequence).Select(l => (l.Id, l.ItemId, l.Qty, SafeFactor(uoms, items, l.ItemId, l.UomId))).ToList(), items, moved, invoiced,
                 confirmed: o.Status is "CONFIRMED" or "RECEIVED", purchase: true, billOrdered: billOrdered);
             result[o.Id] = new OrderInvoiceStatus(o.Id, StatusOf(o.Status is "CONFIRMED" or "RECEIVED", lines), lines, invoiceIds.GetValueOrDefault(o.Id) ?? []);
         }
         return result;
+    }
+
+    /// <summary>Product units in one line unit; 1 when the units cannot be converted (kept as entered).</summary>
+    private static decimal SafeFactor(UomConverter uoms, Dictionary<Guid, Item> items, Guid itemId, Guid? uomId)
+    {
+        try { return uoms.Factor(items.GetValueOrDefault(itemId)?.Uom, uomId); }
+        catch (InvalidOperationException) { return 1m; }
     }
 
     // posted transfers always carry their done quantity (0 = that line was not moved)
@@ -94,14 +103,16 @@ public sealed class InvoicingService(SakaDbContext db)
         !confirmed ? "no" : lines.Any(l => l.ToInvoice != 0) ? "to_invoice" : lines.Any(l => l.Invoiced != 0) ? "invoiced" : "no";
 
     /// <summary>Spreads delivered qty per product over the order lines (in order) and computes to-invoice.</summary>
-    private static List<OrderLineStatus> Allocate(Guid orderId, List<(Guid Id, Guid ItemId, decimal Qty)> lines, Dictionary<Guid, Item> items,
+    /// <remarks>Stock moves are in product units; ordered / delivered / invoiced are reported in the line's unit.</remarks>
+    private static List<OrderLineStatus> Allocate(Guid orderId, List<(Guid Id, Guid ItemId, decimal Qty, decimal Factor)> lines, Dictionary<Guid, Item> items,
         Dictionary<(Guid, Guid), decimal> moved, Dictionary<Guid, decimal> invoiced, bool confirmed, bool purchase = false, bool billOrdered = false)
     {
         var left = new Dictionary<Guid, decimal>();
         var result = new List<OrderLineStatus>();
         for (var i = 0; i < lines.Count; i++)
         {
-            var (id, itemId, qty) = lines[i];
+            var (id, itemId, qty, factor) = lines[i];
+            if (factor <= 0) factor = 1m;
             var item = items.GetValueOrDefault(itemId);
             bool service = item?.ItemType == "SERVICE";
             if (!left.ContainsKey(itemId)) left[itemId] = moved.GetValueOrDefault((orderId, itemId));
@@ -110,8 +121,9 @@ public sealed class InvoicingService(SakaDbContext db)
             if (service) delivered = confirmed ? qty : 0;
             else
             {
-                delivered = lastOfItem ? left[itemId] : Math.Min(qty, Math.Max(0, left[itemId]));
-                left[itemId] -= delivered;
+                var deliveredP = lastOfItem ? left[itemId] : Math.Min(qty * factor, Math.Max(0, left[itemId]));
+                left[itemId] -= deliveredP;
+                delivered = Math.Round(deliveredP / factor, 4);
             }
             var policy = purchase ? (service || billOrdered ? "order" : "delivery") : (item?.InvoicePolicy ?? "order");
             var basis = policy == "delivery" ? delivered : qty;
@@ -152,11 +164,11 @@ public sealed class InvoicingService(SakaDbContext db)
         var todo = st.Lines.Where(l => l.ToInvoice != 0).ToList();
         if (todo.Count == 0)
             throw new InvalidOperationException("Tidak ada yang perlu ditagih. Untuk produk dengan kebijakan 'Delivered quantities', validasi pengiriman terlebih dahulu.");
-        var taxRate = so.Subtotal > 0 ? Math.Round(so.TaxAmount / so.Subtotal * 100m, 2) : 0m;
         var items = await db.Items.Where(i => i.CompanyId == companyId).ToDictionaryAsync(i => i.Id, ct);
-        var prices = so.Lines.ToDictionary(l => l.Id, l => l.UnitPrice);
+        var src = (await db.SalesOrderLines.Include(l => l.Taxes).Where(l => l.SalesOrderId == so.Id).ToListAsync(ct))
+            .ToDictionary(l => l.Id, l => new SourceLine(l.Name, l.UomId, l.UnitPrice, l.Discount, l.Taxes));
         return await BuildFromOrderAsync(companyId, so.BranchId == Guid.Empty ? branchId : so.BranchId, so.PartnerId, customer: true, so.OrderNumber, so.Id, null,
-            todo.Select(l => (l, prices[l.LineId])).ToList(), items, taxRate, date ?? Today, ct);
+            todo.Select(l => (l, src[l.LineId])).ToList(), items, so.PaymentTermId, date ?? Today, ct);
     }
 
     /// <summary>"Create Bill" on a purchase order.</summary>
@@ -168,17 +180,19 @@ public sealed class InvoicingService(SakaDbContext db)
         var st = (await PurchaseStatusAsync(companyId, [orderId], ct))[orderId];
         var todo = st.Lines.Where(l => l.ToInvoice != 0).ToList();
         if (todo.Count == 0) throw new InvalidOperationException("Tidak ada yang perlu ditagihkan. Terima barangnya terlebih dahulu (Receipt).");
-        var taxRate = po.Subtotal > 0 ? Math.Round(po.TaxAmount / po.Subtotal * 100m, 2) : 0m;
         var items = await db.Items.Where(i => i.CompanyId == companyId).ToDictionaryAsync(i => i.Id, ct);
-        var prices = po.Lines.ToDictionary(l => l.Id, l => l.UnitCost);
+        var src = (await db.PurchaseOrderLines.Include(l => l.Taxes).Where(l => l.PurchaseOrderId == po.Id).ToListAsync(ct))
+            .ToDictionary(l => l.Id, l => new SourceLine(l.Name, l.UomId, l.UnitCost, l.Discount, l.Taxes));
         return await BuildFromOrderAsync(companyId, po.BranchId == Guid.Empty ? branchId : po.BranchId, po.PartnerId, customer: false, po.OrderNumber, null, po.Id,
-            todo.Select(l => (l, prices[l.LineId])).ToList(), items, taxRate, date ?? Today, ct);
+            todo.Select(l => (l, src[l.LineId])).ToList(), items, po.PaymentTermId, date ?? Today, ct);
     }
 
+    private sealed record SourceLine(string? Name, Guid? UomId, decimal Price, decimal Discount, List<Tax> Taxes);
+
     private async Task<Invoice> BuildFromOrderAsync(Guid companyId, Guid branchId, Guid partnerId, bool customer, string origin, Guid? soId, Guid? poId,
-        List<(OrderLineStatus L, decimal Price)> todo, Dictionary<Guid, Item> items, decimal taxRate, DateOnly date, CancellationToken ct)
+        List<(OrderLineStatus L, SourceLine Src)> todo, Dictionary<Guid, Item> items, Guid? termId, DateOnly date, CancellationToken ct)
     {
-        var net = todo.Sum(t => t.L.ToInvoice * t.Price);
+        var net = todo.Sum(t => TaxEngine.Compute(t.Src.Price, t.L.ToInvoice, t.Src.Discount, t.Src.Taxes).Untaxed);
         bool refund = net < 0;
         var type = (customer, refund) switch
         {
@@ -187,26 +201,38 @@ public sealed class InvoicingService(SakaDbContext db)
             (false, false) => "IN_INVOICE",
             _ => "IN_REFUND"
         };
+        var partner = await db.Partners.FirstOrDefaultAsync(p => p.Id == partnerId, ct);
+        termId ??= partner is null ? null : OrderLineBuilder.PartnerTerm(partner, purchase: !customer);
+        var uoms = await UomConverter.LoadAsync(db, companyId, ct);
         var inv = new Invoice
         {
             CompanyId = companyId, BranchId = branchId, PartnerId = partnerId, InvoiceType = type, InvoiceDate = date,
-            DueDate = date.AddDays((int)await CompanySettings.GetDecimalAsync(db, companyId, customer ? CompanySettings.CustomerTerms : CompanySettings.VendorTerms, ct)), Status = "DRAFT", SourceDocument = origin, SalesOrderId = soId, PurchaseOrderId = poId,
+            PaymentTermId = termId,
+            DueDate = await OrderLineBuilder.DueDateAsync(db, companyId, termId, partner, customer, date, ct),
+            Status = "DRAFT", SourceDocument = origin, SalesOrderId = soId, PurchaseOrderId = poId,
             InvoiceNumber = await NextNumberAsync(companyId, type, date, ct)
         };
         var seq = 10;
-        foreach (var (l, price) in todo)
+        decimal untaxed = 0, tax = 0;
+        foreach (var (l, src) in todo)
         {
             var it = items.GetValueOrDefault(l.ItemId);
             var q = refund ? -l.ToInvoice : l.ToInvoice;
+            var amounts = TaxEngine.Compute(src.Price, q, src.Discount, src.Taxes);
+            untaxed += amounts.Untaxed;
+            tax += amounts.Tax;
             db.InvoiceLines.Add(new InvoiceLine
             {
-                InvoiceId = inv.Id, Sequence = seq++, ItemId = l.ItemId, Description = it is null ? "Produk" : $"[{it.Sku}] {it.Name}",
-                Qty = q, Uom = it?.Uom, UnitPrice = price, TaxRate = taxRate, Subtotal = Math.Round(q * price, 4),
+                InvoiceId = inv.Id, Sequence = seq++, ItemId = l.ItemId,
+                Description = !string.IsNullOrWhiteSpace(src.Name) ? src.Name : it is null ? "Produk" : $"[{it.Sku}] {it.Name}",
+                Qty = q, UomId = src.UomId, Uom = uoms.NameOf(src.UomId) ?? it?.Uom, UnitPrice = src.Price, Discount = src.Discount,
+                Taxes = src.Taxes.ToList(), TaxRate = TaxEngine.Rate(src.Taxes),
+                Subtotal = amounts.Untaxed, PriceTax = amounts.Tax, PriceTotal = amounts.Total,
                 SaleLineId = soId is null ? null : l.LineId, PurchaseLineId = poId is null ? null : l.LineId
             });
         }
-        inv.Subtotal = Math.Round(Math.Abs(net), 4);
-        inv.TaxAmount = Math.Round(inv.Subtotal * taxRate / 100m, 4);
+        inv.Subtotal = Math.Round(Math.Abs(untaxed), 4);
+        inv.TaxAmount = Math.Round(Math.Abs(tax), 4);
         inv.GrandTotal = inv.Subtotal + inv.TaxAmount;
         db.Invoices.Add(inv);
         await db.SaveChangesAsync(ct);
@@ -260,11 +286,34 @@ public sealed class InvoicingService(SakaDbContext db)
         var j = new JournalEntry(inv.CompanyId, inv.BranchId, $"JRN-{inv.InvoiceNumber}", inv.InvoiceDate, inv.InvoiceNumber, userId, $"Posting {inv.InvoiceNumber}");
         // amounts on the "normal" side of an invoice; a refund swaps debit and credit
         var lines = new List<(Guid Acc, decimal Debit, decimal Credit, string Label)>();
+        // taxes per account of the tax master (Accounting ▸ Configuration ▸ Taxes); anything not covered by
+        // line taxes (older invoices with only a tax rate) goes to the default PPN account
+        var taxLines = await db.InvoiceLines.Include(l => l.Taxes).Where(l => l.InvoiceId == inv.Id).ToListAsync(ct);
+        var taxByAccount = new List<(Guid Acc, decimal Amount, string Label)>();
+        foreach (var g in taxLines.SelectMany(l => TaxEngine.Compute(l.UnitPrice, Math.Abs(l.Qty), l.Discount, l.Taxes).Taxes)
+                     .GroupBy(t => (t.Tax.AccountId ?? (inv.IsCustomer ? taxOut : taxIn), t.Tax.InvoiceLabel ?? t.Tax.Name)))
+            taxByAccount.Add((g.Key.Item1, g.Sum(x => x.Amount), g.Key.Item2));
+        var taxCovered = taxByAccount.Sum(t => t.Amount);
+        if (taxCovered > inv.TaxAmount || taxByAccount.Count == 0) { taxByAccount.Clear(); taxCovered = 0; }
+        if (inv.TaxAmount - taxCovered > 0) taxByAccount.Add((inv.IsCustomer ? taxOut : taxIn, inv.TaxAmount - taxCovered, inv.IsCustomer ? "PPN Keluaran" : "PPN Masukan"));
         if (inv.IsCustomer)
         {
             lines.Add((ar, inv.GrandTotal, 0, $"Piutang {inv.InvoiceNumber}"));
-            lines.Add((sales, 0, inv.Subtotal, "Pendapatan Penjualan"));
-            if (inv.TaxAmount > 0) lines.Add((taxOut, 0, inv.TaxAmount, "PPN Keluaran"));
+            // revenue goes to each product's income account (COA master); the rest to the default sales account
+            var invLines = await db.InvoiceLines.Where(l => l.InvoiceId == inv.Id && l.ItemId != null).ToListAsync(ct);
+            var lineItemIds = invLines.Select(l => l.ItemId!.Value).Distinct().ToList();
+            var incomeOf = await db.Items.Where(i => lineItemIds.Contains(i.Id) && i.IncomeAccountId != null && i.IncomeAccountId != sales)
+                .ToDictionaryAsync(i => i.Id, i => i.IncomeAccountId!.Value, ct);
+            var remaining = inv.Subtotal;
+            foreach (var g in invLines.Where(l => incomeOf.ContainsKey(l.ItemId!.Value)).GroupBy(l => incomeOf[l.ItemId!.Value]))
+            {
+                var amt = Math.Min(remaining, g.Sum(l => l.Subtotal));
+                if (amt <= 0) continue;
+                lines.Add((g.Key, 0, amt, "Pendapatan Penjualan"));
+                remaining -= amt;
+            }
+            if (remaining > 0) lines.Add((sales, 0, remaining, "Pendapatan Penjualan"));
+            foreach (var (acc, amt, label) in taxByAccount.Where(t => t.Amount > 0)) lines.Add((acc, 0, amt, label));
         }
         else
         {
@@ -276,7 +325,7 @@ public sealed class InvoicingService(SakaDbContext db)
             viaReceipt = Math.Min(Math.Max(0, viaReceipt), inv.Subtotal);
             if (viaReceipt > 0) lines.Add((grni, viaReceipt, 0, "Penerimaan barang difakturkan"));
             if (inv.Subtotal - viaReceipt > 0) lines.Add((stock, inv.Subtotal - viaReceipt, 0, $"Pembelian {inv.InvoiceNumber}"));
-            if (inv.TaxAmount > 0) lines.Add((taxIn, inv.TaxAmount, 0, "PPN Masukan"));
+            foreach (var (acc, amt, label) in taxByAccount.Where(t => t.Amount > 0)) lines.Add((acc, amt, 0, label));
             lines.Add((ap, 0, inv.GrandTotal, $"Hutang {inv.InvoiceNumber}"));
         }
         foreach (var (acc, debit, credit, label) in lines)
@@ -415,11 +464,12 @@ public sealed class InvoicingService(SakaDbContext db)
             InvoiceNumber = await NextNumberAsync(companyId, type, d, ct)
         };
         db.Invoices.Add(refund);
-        foreach (var l in await db.InvoiceLines.AsNoTracking().Where(l => l.InvoiceId == inv.Id).OrderBy(l => l.Sequence).ToListAsync(ct))
+        foreach (var l in await db.InvoiceLines.Include(l => l.Taxes).Where(l => l.InvoiceId == inv.Id).OrderBy(l => l.Sequence).ToListAsync(ct))
             db.InvoiceLines.Add(new InvoiceLine
             {
-                InvoiceId = refund.Id, Sequence = l.Sequence, ItemId = l.ItemId, Description = l.Description, Qty = l.Qty, Uom = l.Uom,
-                UnitPrice = l.UnitPrice, TaxRate = l.TaxRate, Subtotal = l.Subtotal, SaleLineId = l.SaleLineId, PurchaseLineId = l.PurchaseLineId
+                InvoiceId = refund.Id, Sequence = l.Sequence, ItemId = l.ItemId, Description = l.Description, Qty = l.Qty, Uom = l.Uom, UomId = l.UomId,
+                UnitPrice = l.UnitPrice, Discount = l.Discount, Taxes = l.Taxes.ToList(), TaxRate = l.TaxRate,
+                Subtotal = l.Subtotal, PriceTax = l.PriceTax, PriceTotal = l.PriceTotal, SaleLineId = l.SaleLineId, PurchaseLineId = l.PurchaseLineId
             });
         await db.SaveChangesAsync(ct);
         if (post) await PostAsync(companyId, refund.Id, userId, ct);

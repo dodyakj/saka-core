@@ -14,8 +14,7 @@ using Saka.SharedKernel.Security;
 namespace Saka.Modules.Commercial;
 
 public sealed record CreatePartnerRequest(string Code, string Name, string? Email, string? Phone, bool IsCustomer, bool IsSupplier, decimal CreditLimit, int PaymentTermsDays);
-public sealed record OrderLineInput(Guid ItemId, decimal Qty, decimal UnitAmount);
-public sealed record CreateOrderRequest(Guid PartnerId, Guid WarehouseId, DateOnly OrderDate, List<OrderLineInput> Lines);
+public sealed record CreateOrderRequest(Guid PartnerId, Guid WarehouseId, DateOnly OrderDate, List<OrderLineInput> Lines, Guid? PaymentTermId = null);
 
 public sealed class CommercialModule : ISakaModule
 {
@@ -114,10 +113,11 @@ public sealed class CommercialModule : ISakaModule
         salesGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, InvoicingService invoicing, CancellationToken ct) =>
         {
             var orders = await db.SalesOrders
-                .Include(o => o.Lines)
+                .Include(o => o.Lines).ThenInclude(l => l.Taxes)
                 .Where(o => o.CompanyId == tenant.CompanyId)
                 .OrderByDescending(o => o.CreatedAt)
                 .ToListAsync(ct);
+            var uoms = await UomConverter.LoadAsync(db, tenant.CompanyId, ct);
 
             var partners = await db.Partners.Where(p => p.CompanyId == tenant.CompanyId).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var users = await db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
@@ -143,6 +143,7 @@ public sealed class CommercialModule : ISakaModule
                     o.UserId,
                     salespersonName = o.UserId is { } uid ? users.GetValueOrDefault(uid) : null,
                     o.WarehouseId,
+                    o.PaymentTermId,
                     o.Status,
                     o.Subtotal,
                     o.TaxAmount,
@@ -154,13 +155,21 @@ public sealed class CommercialModule : ISakaModule
                         ? new { dOrder.Id, dOrder.Number, dOrder.Status, dOrder.JournalEntryId }
                         : null,
                     deliveryCount = deliveries.Count(d => d.SalesOrderId == o.Id && d.Status != "CANCELLED"),
-                    lines = o.Lines.Select(l => new
+                    lines = o.Lines.OrderBy(l => l.Sequence).Select(l => new
                     {
                         l.Id,
                         l.ItemId,
                         sku = items.TryGetValue(l.ItemId, out var it) ? it.Sku : "",
                         itemName = it?.Name ?? "",
-                        uom = it?.Uom ?? "PCS",
+                        l.Name,
+                        l.Sequence,
+                        l.UomId,
+                        uom = uoms.NameOf(l.UomId) ?? it?.Uom ?? "PCS",
+                        l.Discount,
+                        taxIds = l.Taxes.Select(t => t.Id),
+                        taxNames = l.Taxes.OrderBy(t => t.Sequence).Select(t => t.Name),
+                        l.PriceTax,
+                        l.PriceTotal,
                         l.Qty,
                         l.UnitPrice,
                         l.Subtotal,
@@ -186,32 +195,12 @@ public sealed class CommercialModule : ISakaModule
             var soNumber = await SequenceService.NextAsync(db, tenant.CompanyId, "sale.order", req.OrderDate,
                 n => db.SalesOrders.AnyAsync(o => o.CompanyId == tenant.CompanyId && o.OrderNumber == n, ct), ct);
             var orderId = Guid.CreateVersion7();
-            var lines = new List<SalesOrderLine>();
-            decimal subtotal = 0m;
-
-            foreach (var input in req.Lines)
-            {
-                if (input.Qty <= 0 || input.UnitAmount < 0)
-                    return Results.BadRequest(new { error = "Qty harus > 0 dan harga tidak boleh negatif." });
-
-                var item = await db.Items.FirstOrDefaultAsync(i => i.Id == input.ItemId && i.CompanyId == tenant.CompanyId, ct);
-                if (item is null) return Results.BadRequest(new { error = $"Item {input.ItemId} tidak ditemukan." });
-
-                decimal price = input.UnitAmount > 0 ? input.UnitAmount : item.SalesPrice;
-                decimal lineSub = Math.Round(input.Qty * price, 4);
-                subtotal += lineSub;
-
-                lines.Add(new SalesOrderLine
-                {
-                    SalesOrderId = orderId,
-                    ItemId = item.Id,
-                    Qty = input.Qty,
-                    UnitPrice = price,
-                    Subtotal = lineSub
-                });
-            }
-
-            decimal tax = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.SaleTax, ct) / 100m, 4);
+            var builder = await OrderLineBuilder.CreateAsync(db, tenant.CompanyId, purchase: false, ct);
+            var (lineErr, built) = builder.BuildAll(req.Lines);
+            if (lineErr is not null) return Results.BadRequest(new { error = lineErr });
+            var lines = built.Select((l, n) => builder.ToSale(orderId, l, (n + 1) * 10)).ToList();
+            decimal subtotal = lines.Sum(l => l.Subtotal);
+            decimal tax = lines.Sum(l => l.PriceTax);
             var order = new SalesOrder
             {
                 Id = orderId,
@@ -222,6 +211,7 @@ public sealed class CommercialModule : ISakaModule
                 UserId = tenant.UserId == Guid.Empty ? null : tenant.UserId,
                 OrderNumber = soNumber,
                 OrderDate = req.OrderDate,
+                PaymentTermId = req.PaymentTermId ?? OrderLineBuilder.PartnerTerm(partner, purchase: false),
                 Status = "DRAFT",
                 Subtotal = subtotal,
                 TaxAmount = tax,
@@ -244,31 +234,20 @@ public sealed class CommercialModule : ISakaModule
             if (req.Lines is null || req.Lines.Count == 0)
                 return Results.BadRequest(new { error = "Minimal satu baris item diperlukan." });
 
+            var builder = await OrderLineBuilder.CreateAsync(db, tenant.CompanyId, purchase: false, ct);
+            var (lineErr, built) = builder.BuildAll(req.Lines);
+            if (lineErr is not null) return Results.BadRequest(new { error = lineErr });
+
             order.PartnerId = req.PartnerId;
             order.WarehouseId = req.WarehouseId;
             order.OrderDate = req.OrderDate;
+            if (req.PaymentTermId is not null) order.PaymentTermId = req.PaymentTermId;
 
             db.SalesOrderLines.RemoveRange(order.Lines);
-            decimal subtotal = 0m;
-            foreach (var input in req.Lines)
-            {
-                var item = await db.Items.FirstOrDefaultAsync(i => i.Id == input.ItemId && i.CompanyId == tenant.CompanyId, ct);
-                if (item is null) return Results.BadRequest(new { error = "Item tidak ditemukan." });
-                decimal price = input.UnitAmount > 0 ? input.UnitAmount : item.SalesPrice;
-                decimal lineSub = Math.Round(input.Qty * price, 4);
-                subtotal += lineSub;
-                db.SalesOrderLines.Add(new SalesOrderLine
-                {
-                    SalesOrderId = order.Id,
-                    ItemId = item.Id,
-                    Qty = input.Qty,
-                    UnitPrice = price,
-                    Subtotal = lineSub
-                });
-            }
-
-            order.Subtotal = subtotal;
-            order.TaxAmount = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.SaleTax, ct) / 100m, 4);
+            foreach (var l in built.Select((l, n) => builder.ToSale(order.Id, l, (n + 1) * 10))) db.SalesOrderLines.Add(l);
+            var newLines = db.SalesOrderLines.Local.Where(l => db.Entry(l).State == EntityState.Added).ToList();
+            order.Subtotal = newLines.Sum(l => l.Subtotal);
+            order.TaxAmount = newLines.Sum(l => l.PriceTax);
             order.GrandTotal = order.Subtotal + order.TaxAmount;
             await db.SaveChangesAsync(ct);
             return Results.Ok(order);
@@ -335,6 +314,7 @@ public sealed class CommercialModule : ISakaModule
                 n => db.DeliveryOrders.AnyAsync(d => d.CompanyId == tenant.CompanyId && d.Number == n, ct), ct);
             var doId = Guid.CreateVersion7();
             var itemsById = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, ct);
+            var uoms = await UomConverter.LoadAsync(db, tenant.CompanyId, ct);
 
             var delivery = new DeliveryOrder
             {
@@ -356,7 +336,7 @@ public sealed class CommercialModule : ISakaModule
                         DeliveryOrderId = doId,
                         ItemId = item.Id,
                         ItemName = item.Name,
-                        Qty = l.Qty,
+                        Qty = l.Qty * uoms.Factor(item.Uom, l.UomId), // line unit → product unit
                         InventoryAccountId = item.InventoryAccountId,
                         CogsAccountId = item.CogsAccountId
                     };
@@ -411,10 +391,11 @@ public sealed class CommercialModule : ISakaModule
         purchaseGroup.MapGet("/orders", async (ITenantContext tenant, SakaDbContext db, InvoicingService invoicing, CancellationToken ct) =>
         {
             var orders = await db.PurchaseOrders
-                .Include(o => o.Lines)
+                .Include(o => o.Lines).ThenInclude(l => l.Taxes)
                 .Where(o => o.CompanyId == tenant.CompanyId)
                 .OrderByDescending(o => o.CreatedAt)
                 .ToListAsync(ct);
+            var uoms = await UomConverter.LoadAsync(db, tenant.CompanyId, ct);
 
             var partners = await db.Partners.Where(p => p.CompanyId == tenant.CompanyId).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var items = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, i => new { i.Sku, i.Name, i.Uom }, ct);
@@ -436,6 +417,7 @@ public sealed class CommercialModule : ISakaModule
                 o.PartnerId,
                 partnerName = partners.GetValueOrDefault(o.PartnerId, "-"),
                 o.WarehouseId,
+                o.PaymentTermId,
                 o.Status,
                 o.Subtotal,
                 o.TaxAmount,
@@ -447,13 +429,22 @@ public sealed class CommercialModule : ISakaModule
                 billStatus = st?.Status switch { "to_invoice" => "TO_INVOICE", "invoiced" => "INVOICED", _ => "NOTHING" },
                 billCount = linked.Count(x => x.Status != "CANCELLED"),
                 linkedBill = bill is null ? null : new { bill.Id, bill.InvoiceNumber, bill.Status, bill.InvoiceType },
-                lines = o.Lines.Select(l => new
+                lines = o.Lines.OrderBy(l => l.Sequence).Select(l => new
                 {
                     l.Id,
                     l.ItemId,
                     sku = items.TryGetValue(l.ItemId, out var it) ? it.Sku : "",
                     itemName = it?.Name ?? "",
-                    uom = it?.Uom ?? "PCS",
+                    l.Name,
+                    l.Sequence,
+                    l.UomId,
+                    uom = uoms.NameOf(l.UomId) ?? it?.Uom ?? "PCS",
+                    l.Discount,
+                    taxIds = l.Taxes.Select(t => t.Id),
+                    taxNames = l.Taxes.OrderBy(t => t.Sequence).Select(t => t.Name),
+                    l.PriceTax,
+                    l.PriceTotal,
+                    l.DatePlanned,
                     l.Qty,
                     l.UnitCost,
                     l.Subtotal,
@@ -478,32 +469,12 @@ public sealed class CommercialModule : ISakaModule
             var poNumber = await SequenceService.NextAsync(db, tenant.CompanyId, "purchase.order", req.OrderDate,
                 n => db.PurchaseOrders.AnyAsync(o => o.CompanyId == tenant.CompanyId && o.OrderNumber == n, ct), ct);
             var orderId = Guid.CreateVersion7();
-            var lines = new List<PurchaseOrderLine>();
-            decimal subtotal = 0m;
-
-            foreach (var input in req.Lines)
-            {
-                if (input.Qty <= 0 || input.UnitAmount < 0)
-                    return Results.BadRequest(new { error = "Qty harus > 0 dan biaya tidak boleh negatif." });
-
-                var item = await db.Items.FirstOrDefaultAsync(i => i.Id == input.ItemId && i.CompanyId == tenant.CompanyId, ct);
-                if (item is null) return Results.BadRequest(new { error = $"Item {input.ItemId} tidak ditemukan." });
-
-                decimal cost = input.UnitAmount > 0 ? input.UnitAmount : item.StandardCost;
-                decimal lineSub = Math.Round(input.Qty * cost, 4);
-                subtotal += lineSub;
-
-                lines.Add(new PurchaseOrderLine
-                {
-                    PurchaseOrderId = orderId,
-                    ItemId = item.Id,
-                    Qty = input.Qty,
-                    UnitCost = cost,
-                    Subtotal = lineSub
-                });
-            }
-
-            decimal tax = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.PurchaseTax, ct) / 100m, 4);
+            var builder = await OrderLineBuilder.CreateAsync(db, tenant.CompanyId, purchase: true, ct);
+            var (lineErr, built) = builder.BuildAll(req.Lines);
+            if (lineErr is not null) return Results.BadRequest(new { error = lineErr });
+            var lines = built.Select((l, n) => builder.ToPurchase(orderId, l, (n + 1) * 10)).ToList();
+            decimal subtotal = lines.Sum(l => l.Subtotal);
+            decimal tax = lines.Sum(l => l.PriceTax);
             var order = new PurchaseOrder
             {
                 Id = orderId,
@@ -513,6 +484,7 @@ public sealed class CommercialModule : ISakaModule
                 PartnerId = partner.Id,
                 OrderNumber = poNumber,
                 OrderDate = req.OrderDate,
+                PaymentTermId = req.PaymentTermId ?? OrderLineBuilder.PartnerTerm(partner, purchase: true),
                 Status = "DRAFT",
                 Subtotal = subtotal,
                 TaxAmount = tax,
@@ -535,31 +507,20 @@ public sealed class CommercialModule : ISakaModule
             if (req.Lines is null || req.Lines.Count == 0)
                 return Results.BadRequest(new { error = "Minimal satu baris item diperlukan." });
 
+            var builder = await OrderLineBuilder.CreateAsync(db, tenant.CompanyId, purchase: true, ct);
+            var (lineErr, built) = builder.BuildAll(req.Lines);
+            if (lineErr is not null) return Results.BadRequest(new { error = lineErr });
+
             order.PartnerId = req.PartnerId;
             order.WarehouseId = req.WarehouseId;
             order.OrderDate = req.OrderDate;
+            if (req.PaymentTermId is not null) order.PaymentTermId = req.PaymentTermId;
 
             db.PurchaseOrderLines.RemoveRange(order.Lines);
-            decimal subtotal = 0m;
-            foreach (var input in req.Lines)
-            {
-                var item = await db.Items.FirstOrDefaultAsync(i => i.Id == input.ItemId && i.CompanyId == tenant.CompanyId, ct);
-                if (item is null) return Results.BadRequest(new { error = "Item tidak ditemukan." });
-                decimal cost = input.UnitAmount > 0 ? input.UnitAmount : item.StandardCost;
-                decimal lineSub = Math.Round(input.Qty * cost, 4);
-                subtotal += lineSub;
-                db.PurchaseOrderLines.Add(new PurchaseOrderLine
-                {
-                    PurchaseOrderId = order.Id,
-                    ItemId = item.Id,
-                    Qty = input.Qty,
-                    UnitCost = cost,
-                    Subtotal = lineSub
-                });
-            }
-
-            order.Subtotal = subtotal;
-            order.TaxAmount = Math.Round(subtotal * await CompanySettings.GetDecimalAsync(db, tenant.CompanyId, CompanySettings.PurchaseTax, ct) / 100m, 4);
+            foreach (var l in built.Select((l, n) => builder.ToPurchase(order.Id, l, (n + 1) * 10))) db.PurchaseOrderLines.Add(l);
+            var newLines = db.PurchaseOrderLines.Local.Where(l => db.Entry(l).State == EntityState.Added).ToList();
+            order.Subtotal = newLines.Sum(l => l.Subtotal);
+            order.TaxAmount = newLines.Sum(l => l.PriceTax);
             order.GrandTotal = order.Subtotal + order.TaxAmount;
             await db.SaveChangesAsync(ct);
             return Results.Ok(order);
@@ -625,6 +586,7 @@ public sealed class CommercialModule : ISakaModule
                 n => db.GoodsReceipts.AnyAsync(r => r.CompanyId == tenant.CompanyId && r.Number == n, ct), ct);
             var grId = Guid.CreateVersion7();
             var itemsById = await db.Items.Where(i => i.CompanyId == tenant.CompanyId).ToDictionaryAsync(i => i.Id, ct);
+            var uoms = await UomConverter.LoadAsync(db, tenant.CompanyId, ct);
             var grniAccount = await new InvoicingService(db).GrniAccountAsync(tenant.CompanyId, ct);
 
             var receipt = new GoodsReceipt
@@ -647,8 +609,9 @@ public sealed class CommercialModule : ISakaModule
                         GoodsReceiptId = grId,
                         ItemId = item.Id,
                         ItemName = item.Name,
-                        Qty = l.Qty,
-                        UnitCost = l.UnitCost,
+                        Qty = l.Qty * uoms.Factor(item.Uom, l.UomId), // line unit → product unit
+                        // valuation per product unit: untaxed line amount (after discount, without price-included tax)
+                        UnitCost = l.Qty == 0 ? l.UnitCost : Math.Round(l.Subtotal / (l.Qty * uoms.Factor(item.Uom, l.UomId)), 4),
                         InventoryAccountId = item.InventoryAccountId,
                         AccruedPayableAccountId = grniAccount
                     };
